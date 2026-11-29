@@ -1,12 +1,15 @@
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::fmt;
 use core::str;
 
-use ftl_arrayvec::ArrayVec;
+use ftl_driver::device::Bus;
+use ftl_driver::device::Device;
+use ftl_driver::device::MmioRegion;
 use ftl_driver::dma::DmaBuf;
-use ftl_driver::net::Driver;
+use ftl_driver::net;
 use ftl_netmux::Ipv4Addr;
 use ftl_netmux::NetMask;
 use ftl_netmux::PollNotifier;
@@ -15,11 +18,6 @@ use ftl_utils::alignment::align_up;
 use ftl_utils::cmdline::Parser;
 use ftl_utils::reserve_slot::ReserveSlot;
 use ftl_utils::spinlock::SpinLock;
-use ftl_virtio::DeviceType;
-use ftl_virtio::VirtioMmio;
-#[cfg(target_arch = "x86_64")]
-use ftl_virtio::VirtioPci;
-use virtio_net::VirtioNet;
 
 use crate::address::PAddr;
 use crate::arch;
@@ -32,6 +30,12 @@ use crate::nic::GLOBAL_NIC;
 static DMA_FREE_LIST: SpinLock<VecDeque<DmaBuf>> = SpinLock::new(VecDeque::new());
 const DMA_FREE_LIST_MAX: usize = 16;
 pub const RX_BUFFER_SIZE: usize = 2048;
+
+type NetDriver = Box<dyn net::Driver<Notifier = PollNotifier>>;
+
+/// The list of network device drivers.
+static NET_DEVICE_PROBERS: &[fn(&Device) -> Option<NetDriver>] =
+    &[probe_net_driver::<virtio_net::VirtioNet<PollNotifier>>];
 
 pub static DRIVER_ENV: DriverEnv = DriverEnv::new();
 
@@ -117,80 +121,16 @@ pub fn poll(irq: Option<u8>, now: MonoTime) {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn init_virtio_net_over_pci(
-    pci_device: &ftl_driver::pci::PciDevice,
-) -> (Box<dyn Driver<Notifier = PollNotifier>>, u8) {
-    use ftl_driver::pci::get_bar;
+fn discover_pci(devices: &mut Vec<Device>) {
     use ftl_driver::pci::get_interrupt_line;
-    use ftl_driver::pci::set_bus_master;
 
-    set_bus_master(&DRIVER_ENV, &pci_device, true);
-
-    let bar0 = get_bar(&DRIVER_ENV, &pci_device, 0);
-    if bar0 & 1 == 0 {
-        panic!("virtio-net BAR0 is not I/O space");
-    }
-    let iobase = (bar0 & 0xffff_fffc) as u16;
-    trace!("PCI BAR0: iobase={iobase:#x}");
-
-    let transport = VirtioPci::new(iobase);
-    let driver = VirtioNet::<VirtioPci, PollNotifier>::init(&DRIVER_ENV, transport)
-        .expect("failed to initialize virtio-net");
-    let irq = get_interrupt_line(&DRIVER_ENV, &pci_device);
-
-    (Box::new(driver), irq)
-}
-
-fn init_virtio_net_over_mmio(
-    base: PAddr,
-    size: usize,
-    irq: u8,
-) -> Option<(Box<dyn Driver<Notifier = PollNotifier>>, u8)> {
-    assert!(size >= 0x200, "virtio-mmio region too small: {size:#x}");
-
-    let mmio_base = paddr2vaddr(base).as_usize();
-    let transport = unsafe { VirtioMmio::new(mmio_base) }.expect("failed to probe virtio-mmio");
-    let device_id = transport.device_id();
-    if device_id != DeviceType::Network as u32 {
-        trace!("skipping virtio-mmio device at {base}: device_id={device_id}");
-        return None;
-    }
-
-    let driver = VirtioNet::<VirtioMmio, PollNotifier>::init(&DRIVER_ENV, transport)
-        .expect("failed to initialize virtio-net");
-
-    Some((Box::new(driver), irq))
-}
-
-enum FoundDevice {
-    #[cfg(target_arch = "x86_64")]
-    VirtioNetOverPci(ftl_driver::pci::PciDevice),
-    VirtioMmio {
-        base: PAddr,
-        size: usize,
-        irq: u8,
-    },
-}
-
-#[cfg(target_arch = "x86_64")]
-fn probe_pci(devices: &mut ArrayVec<FoundDevice, 8>) {
-    use ftl_driver::pci::find_virtio_device;
-
-    let Some(pci_device) = find_virtio_device(&DRIVER_ENV, DeviceType::Network as u16) else {
-        return;
-    };
-
-    trace!(
-        "found at {:02x}:{:02x} (device_id={:#x}, subsystem={})",
-        pci_device.bus, pci_device.slot, pci_device.device, pci_device.subsystem_id
-    );
-
-    let vendor_id = pci_device.vendor;
-    let device_id = pci_device.device;
-    let device = FoundDevice::VirtioNetOverPci(pci_device);
-    if devices.try_push(device).is_err() {
-        warn!("too many devices found, ignoring this PCI device {vendor_id:04x}:{device_id:04x}");
-    }
+    ftl_driver::pci::enumerate(&DRIVER_ENV, |pci| {
+        let irq = get_interrupt_line(&DRIVER_ENV, &pci);
+        devices.push(Device {
+            bus: Bus::Pci(pci),
+            irq,
+        });
+    });
 }
 
 /// Parses `512@0xfeb00e00:12` into (base, size, irq).
@@ -273,19 +213,23 @@ fn get_ip_from_cmdline(cmdline: &[u8]) -> Option<CmdlineIp> {
     None
 }
 
-fn probe_cmdline(devices: &mut ArrayVec<FoundDevice, 8>, cmdline: &[u8]) {
+fn discover_cmdline(devices: &mut Vec<Device>, cmdline: &[u8]) {
     let parser = Parser::new(cmdline);
     for param in parser {
         let param = param.expect("failed to parse cmdline");
         match param.key {
             // Example: virtio_mmio.device=512@0xfeb00e00:12
             b"virtio_mmio.device" => {
-                // Parse the value.
                 let (base, size, irq) = parse_mmio_cmdline(param.value);
-                let device = FoundDevice::VirtioMmio { base, size, irq };
-                if devices.try_push(device).is_err() {
-                    warn!("too many devices found, ignoring this virtio-mmio device: base={base}");
-                }
+                let vaddr = paddr2vaddr(base).as_usize();
+
+                // SAFETY: The direct map covers device memory.
+                let region = unsafe { MmioRegion::new(base.as_usize(), vaddr, size) };
+
+                devices.push(Device {
+                    bus: Bus::Mmio(region),
+                    irq,
+                });
             }
             _ => {
                 // Unknown keys. Ignore.
@@ -294,62 +238,43 @@ fn probe_cmdline(devices: &mut ArrayVec<FoundDevice, 8>, cmdline: &[u8]) {
     }
 }
 
-fn discover_devices(cmdline: &[u8]) -> ArrayVec<FoundDevice, 8> {
-    let mut devices = ArrayVec::new();
+fn discover_devices(cmdline: &[u8]) -> Vec<Device> {
+    let mut devices = Vec::new();
     #[cfg(target_arch = "x86_64")]
-    probe_pci(&mut devices);
-    probe_cmdline(&mut devices, cmdline);
+    discover_pci(&mut devices);
+    discover_cmdline(&mut devices, cmdline);
     devices
 }
 
-fn init_net_driver(devices: &[FoundDevice]) -> (Box<dyn Driver<Notifier = PollNotifier>>, u8) {
-    for device in devices {
-        match device {
-            #[cfg(target_arch = "x86_64")]
-            FoundDevice::VirtioNetOverPci(pci_device) => {
-                return init_virtio_net_over_pci(pci_device);
-            }
-            FoundDevice::VirtioMmio { base, size, irq } => {
-                if let Some(driver) = init_virtio_net_over_mmio(*base, *size, *irq) {
-                    return driver;
-                }
-            }
-        }
-    }
-
-    panic!("no supported network device found");
+fn probe_net_driver<D>(device: &Device) -> Option<NetDriver>
+where
+    D: net::Driver<Notifier = PollNotifier> + 'static,
+{
+    let driver = D::probe(&DRIVER_ENV, device)?;
+    Some(Box::new(driver))
 }
 
-pub fn init(cmdline: &[u8]) {
-    let devices = discover_devices(cmdline);
-    trace!("discovered {} devices:", devices.len());
-    for device in &devices {
-        match device {
-            #[cfg(target_arch = "x86_64")]
-            FoundDevice::VirtioNetOverPci(pci_device) => {
-                trace!(
-                    "  virtio-net over PCI: bus={}, slot={}",
-                    pci_device.bus, pci_device.slot
-                );
-            }
-            FoundDevice::VirtioMmio { base, .. } => {
-                trace!("  virtio over MMIO: base={base:}");
-            }
-        }
-    }
-
-    let (driver, irq) = init_net_driver(devices.as_slice());
+fn init_net_driver(cmdline: &[u8], driver: NetDriver, irq: u8) {
     let pnic = Arc::new(ftl_netmux::Nic::new_physical(
         &DRIVER_ENV,
         RX_BUFFER_SIZE,
         driver,
         irq,
     ));
-    *GLOBAL_NIC.lock() = Some(pnic.clone());
 
-    // Enable the virtio-net IRQ. This must done before starting DHCP.
+    {
+        let mut lock = GLOBAL_NIC.lock();
+        if lock.is_some() {
+            warn!("multiple network devices are not supported, ignoring");
+            return;
+        }
+
+        *lock = Some(pnic.clone());
+    }
+
+    // Enable the network driver IRQ. This must done before starting DHCP.
     // Otherwise, DHCP replies may arrive too early, before unmasking IRQ.
-    arch::interrupt_acquire(irq).expect("failed to enable virtio-net IRQ");
+    arch::interrupt_acquire(irq).expect("failed to enable net IRQ");
 
     match get_ip_from_cmdline(cmdline) {
         Some(ip) => {
@@ -360,5 +285,19 @@ pub fn init(cmdline: &[u8]) {
             pnic.set_static_ip(ip.address, ip.gateway, ip.netmask);
         }
         None => pnic.start_dhcp(arch::monotime_read()),
+    }
+}
+
+pub fn init(cmdline: &[u8]) {
+    let devices = discover_devices(cmdline);
+    trace!("discovered {} devices", devices.len());
+
+    for device in &devices {
+        for probe in NET_DEVICE_PROBERS {
+            if let Some(driver) = probe(device) {
+                init_net_driver(cmdline, driver, device.irq);
+                break;
+            }
+        }
     }
 }

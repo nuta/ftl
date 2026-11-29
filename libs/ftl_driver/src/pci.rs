@@ -96,8 +96,6 @@ fn write_config16(env: &dyn Env, bus: u8, slot: u8, offset: usize, value: u16) {
     }
 }
 
-const VIRTIO_VENDOR: u16 = 0x1af4;
-
 fn read_vendor(env: &dyn Env, bus: u8, slot: u8) -> u16 {
     read_config16(env, bus, slot, offset_of!(PciConfig, vendor))
 }
@@ -138,35 +136,24 @@ where
     None
 }
 
-/// Scans for a virtio transitional device with the given subsystem device id.
-pub fn find_virtio_device(env: &dyn Env, subsystem_id: u16) -> Option<PciDevice> {
+pub fn enumerate(env: &dyn Env, mut f: impl FnMut(PciDevice)) {
     visit_pci_slots(env, |bus, slot, vendor| {
-        if vendor != VIRTIO_VENDOR {
-            return ControlFlow::Continue(());
-        }
-
         let device = read_config16(env, bus, slot, offset_of!(PciConfig, device));
-        if !(0x1000..=0x103f).contains(&device) {
-            return ControlFlow::Continue(());
-        }
-
-        let subsystem = read_config16(env, bus, slot, offset_of!(PciConfig, subsystem_id));
-        if subsystem != subsystem_id {
-            return ControlFlow::Continue(());
-        }
-
         let subsystem_vendor_id =
             read_config16(env, bus, slot, offset_of!(PciConfig, subsystem_vendor));
+        let subsystem_id = read_config16(env, bus, slot, offset_of!(PciConfig, subsystem_id));
 
-        ControlFlow::Break(PciDevice {
+        f(PciDevice {
             bus,
             slot,
             vendor,
             device,
             subsystem_vendor_id,
-            subsystem_id: subsystem,
-        })
-    })
+            subsystem_id,
+        });
+
+        ControlFlow::<()>::Continue(())
+    });
 }
 
 pub fn set_bus_master(env: &dyn Env, dev: &PciDevice, enable: bool) {

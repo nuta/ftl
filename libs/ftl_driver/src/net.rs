@@ -1,3 +1,4 @@
+use crate::device::Device;
 use crate::dma::DmaBuf;
 use crate::env::Env;
 
@@ -25,6 +26,13 @@ pub trait Notifier: Send + Sync {
 
 pub trait Driver: Send + Sync {
     type Notifier: Notifier;
+
+    /// Initializes the device.
+    ///
+    /// Returns `None` if the device is not supported.
+    fn probe(env: &dyn Env, device: &Device) -> Option<Self>
+    where
+        Self: Sized;
 
     /// Reads the MAC address.
     fn mac_address(&self) -> &[u8; 6];

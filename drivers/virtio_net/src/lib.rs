@@ -1,6 +1,8 @@
 #![no_std]
+
 use core::mem::size_of;
 
+use ftl_driver::device::Device;
 use ftl_driver::dma::DmaBuf;
 use ftl_driver::dma::DmaBufWithDrop;
 use ftl_driver::env::Env;
@@ -12,6 +14,8 @@ use ftl_driver::trace;
 use ftl_driver::warn;
 use ftl_utils::spinlock::SpinLock;
 use ftl_virtio::ChainEntry;
+use ftl_virtio::DeviceType;
+use ftl_virtio::Transport;
 use ftl_virtio::VirtQueue;
 use ftl_virtio::VirtioTransport;
 
@@ -57,15 +61,15 @@ struct Mutable<N: Notifier> {
     rx_notifier: Option<N>,
 }
 
-pub struct VirtioNet<T: VirtioTransport, N: Notifier> {
+pub struct VirtioNet<N: Notifier> {
     mac: [u8; 6],
     header_size: usize,
-    transport: T,
+    transport: Transport,
     mutable: SpinLock<Mutable<N>>,
 }
 
-impl<T: VirtioTransport, N: Notifier> VirtioNet<T, N> {
-    pub fn init(env: &dyn Env, transport: T) -> Result<Self, InitError> {
+impl<N: Notifier> VirtioNet<N> {
+    pub fn init(env: &dyn Env, transport: Transport) -> Result<Self, InitError> {
         transport.acknowledge(env);
 
         let device_features = transport.read_device_features(env);
@@ -128,8 +132,19 @@ impl<T: VirtioTransport, N: Notifier> VirtioNet<T, N> {
     }
 }
 
-impl<T: VirtioTransport, N: Notifier> Driver for VirtioNet<T, N> {
+impl<N: Notifier> Driver for VirtioNet<N> {
     type Notifier = N;
+
+    fn probe(env: &dyn Env, device: &Device) -> Option<Self> {
+        let transport = Transport::probe(env, device, DeviceType::Network)?;
+        match Self::init(env, transport) {
+            Ok(driver) => Some(driver),
+            Err(err) => {
+                warn!(env, "failed to initialize virtio-net: {:?}", err);
+                None
+            }
+        }
+    }
 
     fn mac_address(&self) -> &[u8; 6] {
         &self.mac

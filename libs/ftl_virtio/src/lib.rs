@@ -12,6 +12,7 @@
 
 extern crate alloc;
 
+pub mod probe;
 pub mod transport;
 pub mod virtio_mmio;
 pub mod virtqueue;
@@ -19,6 +20,7 @@ pub mod virtqueue;
 #[cfg(target_arch = "x86_64")]
 pub mod virtio_pci;
 
+pub use probe::Transport;
 pub use transport::DeviceType;
 pub use transport::Error;
 pub use transport::IsrStatus;
