@@ -4,6 +4,8 @@ use alloc::vec::Vec;
 use crate::types::errno::Errno;
 use crate::vfs::INode;
 
+pub const MAX_FOLLOWS: u8 = 16;
+
 /// A resolved path component, called a "path node", or "pnode".
 ///
 /// For example, when you open `/home/user/hello.txt`, each path component,
@@ -41,10 +43,35 @@ impl PathNode {
         })
     }
 
+    fn traverse_to_root_dir(self: &Arc<Self>) -> Arc<Self> {
+        let mut current = self;
+        while let Some(parent) = &current.parent_dir {
+            current = parent;
+        }
+
+        current.clone()
+    }
+
     /// Resolves a path relative to this pnode.
     pub fn lookup(self: &Arc<Self>, path: &[u8]) -> Result<Arc<Self>, Errno> {
-        let mut current = self.clone();
-        for name in path.split(|&b| b == b'/') {
+        let mut num_follows = 0;
+        self.lookup_with(path, true, &mut num_follows)
+    }
+
+    pub fn lookup_with(
+        self: &Arc<Self>,
+        path: &[u8],
+        follow: bool,
+        num_follows: &mut u8,
+    ) -> Result<Arc<Self>, Errno> {
+        let mut current = if path.starts_with(b"/") {
+            self.traverse_to_root_dir()
+        } else {
+            self.clone()
+        };
+
+        let mut names = path.split(|&b| b == b'/').peekable();
+        while let Some(name) = names.next() {
             // Are we in a directory?
             let INode::Dir(dir) = &current.inode else {
                 return Err(Errno::ENOTDIR);
@@ -69,10 +96,41 @@ impl PathNode {
 
             // Look up the next path component.
             let inode = dir.lookup(name)?;
+            let is_last = names.peek().is_none();
+            if let INode::Symlink(symlink) = &inode
+                && (follow || !is_last)
+            {
+                if *num_follows >= MAX_FOLLOWS {
+                    return Err(Errno::ELOOP);
+                }
+
+                *num_follows += 1;
+                let target = symlink.readlink()?;
+                current = current.lookup_with(&target, true, num_follows)?;
+                continue;
+            }
+
             current = PathNode::new(current, name, inode);
         }
 
         Ok(current)
+    }
+
+    pub fn lookup_parent<'a>(
+        self: &Arc<Self>,
+        path: &'a [u8],
+        num_follows: &mut u8,
+    ) -> Result<(Arc<Self>, &'a [u8]), Errno> {
+        let Some(slash) = path.iter().rposition(|&b| b == b'/') else {
+            let parent = self.lookup_with(b".", true, num_follows)?;
+            return Ok((parent, path));
+        };
+
+        // "/path/to/file.txt" => parent="/path/to/", name="file.txt"
+        let parent_path = &path[..slash + 1];
+        let name = &path[slash + 1..];
+        let parent = self.lookup_with(parent_path, true, num_follows)?;
+        Ok((parent, name))
     }
 
     /// Writes the absolute path to `buf`.

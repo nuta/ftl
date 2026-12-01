@@ -44,7 +44,8 @@ pub fn sys_linkat(
 
     // Find the file to be linked.
     let process = current.process();
-    let old_pnode = process.lookup_path(old_path, old_dirfd)?;
+    let follow = flags & AT_SYMLINK_FOLLOW != 0;
+    let old_pnode = process.lookup_path_with(old_path, old_dirfd, follow)?;
     let inode = old_pnode.inode().clone();
 
     // Directories can't be linked.

@@ -41,11 +41,13 @@ fn parse_hex(s: &[u8]) -> Option<usize> {
 
 const S_IFMT: usize = 0o170000;
 const S_IFDIR: usize = 0o040000;
+const S_IFLNK: usize = 0o120000;
 
 pub struct File<'a> {
     pub name: &'a [u8],
     pub data: &'a [u8],
     pub is_dir: bool,
+    pub is_symlink: bool,
     pub mode: u32,
 }
 
@@ -96,6 +98,7 @@ impl<'a> Iterator for InitFsLoader<'a> {
             name,
             data,
             is_dir: mode & S_IFMT == S_IFDIR,
+            is_symlink: mode & S_IFMT == S_IFLNK,
             mode: (mode & 0o7777) as u32,
         })
     }

@@ -9,3 +9,4 @@ pub struct Dirent64 {
 
 pub const DT_DIR: u8 = 4;
 pub const DT_REG: u8 = 8;
+pub const DT_LNK: u8 = 10;

@@ -88,7 +88,8 @@ pub fn sys_utimensat(
     }
 
     let dirfd = if dirfd == AT_FDCWD { None } else { Some(dirfd) };
-    let pnode = current.process().lookup_path(path, dirfd)?;
+    let follow = flags & AT_SYMLINK_NOFOLLOW == 0;
+    let pnode = current.process().lookup_path_with(path, dirfd, follow)?;
     pnode.inode().set_times(atime, mtime)?;
     Ok(SyscallResult::Done(0))
 }

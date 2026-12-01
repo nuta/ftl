@@ -8,6 +8,7 @@ use ftl::time::WallTimeExt;
 
 use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFDIR;
+use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
 use crate::types::sys::time::TimeSpec;
@@ -16,6 +17,7 @@ use crate::vfs::DirOffset;
 use crate::vfs::Directory;
 use crate::vfs::FileLike;
 use crate::vfs::INode;
+use crate::vfs::Symlink;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::Sleep;
 
@@ -207,6 +209,65 @@ impl FileLike for TmpFile {
     }
 }
 
+struct SymlinkInner {
+    uid: u32,
+    gid: u32,
+    times: Times,
+}
+
+pub struct TmpSymlink {
+    target: Arc<[u8]>,
+    inner: Mutex<SymlinkInner>,
+}
+
+impl TmpSymlink {
+    pub fn new(target: &[u8]) -> Self {
+        Self {
+            target: target.into(),
+            inner: Mutex::new(SymlinkInner {
+                uid: 0,
+                gid: 0,
+                times: Times::now(),
+            }),
+        }
+    }
+}
+
+impl Symlink for TmpSymlink {
+    fn readlink(&self) -> Result<Arc<[u8]>, Errno> {
+        Ok(self.target.clone())
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        let inner = self.inner.lock();
+        let mut stat = Stat::new(addr_as_ino(self), S_IFLNK | 0o777, self.target.len());
+        stat.st_uid = inner.uid;
+        stat.st_gid = inner.gid;
+        inner.times.fill_stat(&mut stat);
+        Ok(stat)
+    }
+
+    fn set_times(&self, atime: Option<WallTime>, mtime: Option<WallTime>) -> Result<(), Errno> {
+        let mut inner = self.inner.lock();
+        inner.times.set(atime, mtime);
+        Ok(())
+    }
+
+    fn chown(&self, uid: Option<u32>, gid: Option<u32>) -> Result<(), Errno> {
+        let mut inner = self.inner.lock();
+        if let Some(uid) = uid {
+            inner.uid = uid;
+        }
+
+        if let Some(gid) = gid {
+            inner.gid = gid;
+        }
+
+        inner.times.update_ctime();
+        Ok(())
+    }
+}
+
 /// A list of directory entries, sorted by its ID.
 struct EntryList<T> {
     /// Sorted by the ID (`usize`).
@@ -344,6 +405,11 @@ impl Directory for TmpDir {
 
     fn link(&self, name: &[u8], inode: INode) -> Result<(), Errno> {
         self.add(name, inode)
+    }
+
+    fn symlink(&self, name: &[u8], target: &[u8]) -> Result<(), Errno> {
+        let new_symlink = TmpSymlink::new(target);
+        self.add(name, INode::Symlink(Arc::new(new_symlink)))
     }
 
     fn unlink(&self, name: &[u8]) -> Result<(), Errno> {

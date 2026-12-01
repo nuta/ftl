@@ -41,7 +41,9 @@ pub fn sys_newfstatat(
     }
 
     let dirfd = if dirfd == AT_FDCWD { None } else { Some(dirfd) };
-    let stat = current.process().lookup_path(path, dirfd)?.inode().stat()?;
+    let follow = flags & AT_SYMLINK_NOFOLLOW == 0;
+    let pnode = current.process().lookup_path_with(path, dirfd, follow)?;
+    let stat = pnode.inode().stat()?;
 
     unsafe { buf.write(stat) };
     Ok(SyscallResult::Done(0))

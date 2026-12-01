@@ -61,6 +61,11 @@ pub trait Directory: Send + Sync {
         Err(Errno::EROFS)
     }
 
+    fn symlink(&self, name: &[u8], target: &[u8]) -> Result<(), Errno> {
+        let _ = (name, target);
+        Err(Errno::EROFS)
+    }
+
     fn unlink(&self, name: &[u8]) -> Result<(), Errno> {
         let _ = name;
         Err(Errno::EROFS)

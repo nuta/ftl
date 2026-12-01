@@ -10,6 +10,7 @@ use ftl_utils::alignment::align_up;
 use crate::signal::Signal;
 use crate::types::c_int;
 use crate::types::dirent::DT_DIR;
+use crate::types::dirent::DT_LNK;
 use crate::types::dirent::DT_REG;
 use crate::types::dirent::Dirent64;
 use crate::types::errno::Errno;
@@ -224,6 +225,7 @@ impl OpenFile {
                 d_type: match entry.inode {
                     INode::Dir(_) => DT_DIR,
                     INode::File(_) => DT_REG,
+                    INode::Symlink(_) => DT_LNK,
                 },
                 d_name: [],
             };

@@ -480,8 +480,15 @@ impl Process {
         &self.fd_table
     }
 
-    /// Resolves a path, from `dirfd` or the current working directory of this process.
-    pub fn lookup_path(&self, path: &[u8], dirfd: Option<c_int>) -> Result<Arc<PathNode>, Errno> {
+    /// Resolves the directory to start resolving `path` from:
+    ///
+    /// - If `path` is absolute, the root directory.
+    /// - If `path` is relative, `dirfd` or the current working directory.
+    pub fn resolve_start_dir(
+        &self,
+        path: &[u8],
+        dirfd: Option<c_int>,
+    ) -> Result<Arc<PathNode>, Errno> {
         let dir = if path.starts_with(b"/") {
             // Absolute paths. Start from the root directory.
             self.global.root_dir.clone()
@@ -497,7 +504,23 @@ impl Process {
             self.mutable.lock().cwd.clone()
         };
 
-        dir.lookup(path)
+        Ok(dir)
+    }
+
+    /// Resolves a path, from `dirfd` or the current working directory of this process.
+    pub fn lookup_path(&self, path: &[u8], dirfd: Option<c_int>) -> Result<Arc<PathNode>, Errno> {
+        self.lookup_path_with(path, dirfd, true)
+    }
+
+    pub fn lookup_path_with(
+        &self,
+        path: &[u8],
+        dirfd: Option<c_int>,
+        follow: bool,
+    ) -> Result<Arc<PathNode>, Errno> {
+        let base_dir = self.resolve_start_dir(path, dirfd)?;
+        let mut num_follows = 0;
+        base_dir.lookup_with(path, follow, &mut num_follows)
     }
 
     /// Resolves the parent directory of `path`, and returns it with the base
@@ -507,17 +530,9 @@ impl Process {
         path: &'a [u8],
         dirfd: Option<c_int>,
     ) -> Result<(Arc<PathNode>, &'a [u8]), Errno> {
-        let Some(slash) = path.iter().rposition(|&b| b == b'/') else {
-            // No slashes. The parent is the current directory or `dirfd`.
-            let parent = self.lookup_path(b".", dirfd)?;
-            return Ok((parent, path));
-        };
-
-        // "/path/to/file.txt" => parent="/path/to/", name="file.txt"
-        let parent_path = &path[..slash + 1];
-        let name = &path[slash + 1..];
-        let parent = self.lookup_path(parent_path, dirfd)?;
-        Ok((parent, name))
+        let base_dir = self.resolve_start_dir(path, dirfd)?;
+        let mut num_follows = 0;
+        base_dir.lookup_parent(path, &mut num_follows)
     }
 
     pub fn cwd(&self) -> Arc<PathNode> {

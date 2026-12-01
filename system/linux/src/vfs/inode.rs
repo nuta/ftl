@@ -6,11 +6,13 @@ use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
 use crate::vfs::Directory;
 use crate::vfs::FileLike;
+use crate::vfs::Symlink;
 
 #[derive(Clone)]
 pub enum INode {
     Dir(Arc<dyn Directory>),
     File(Arc<dyn FileLike>),
+    Symlink(Arc<dyn Symlink>),
 }
 
 impl INode {
@@ -18,6 +20,7 @@ impl INode {
         match self {
             INode::Dir(dir) => dir.stat(),
             INode::File(file) => file.stat(),
+            INode::Symlink(symlink) => symlink.stat(),
         }
     }
 
@@ -25,6 +28,7 @@ impl INode {
         match self {
             INode::Dir(dir) => dir.chmod(mode),
             INode::File(file) => file.chmod(mode),
+            INode::Symlink(_) => Err(Errno::ENOTSUP),
         }
     }
 
@@ -32,6 +36,7 @@ impl INode {
         match self {
             INode::Dir(dir) => dir.set_times(atime, mtime),
             INode::File(file) => file.set_times(atime, mtime),
+            INode::Symlink(symlink) => symlink.set_times(atime, mtime),
         }
     }
 
@@ -39,6 +44,7 @@ impl INode {
         match self {
             INode::Dir(dir) => dir.chown(uid, gid),
             INode::File(file) => file.chown(uid, gid),
+            INode::Symlink(symlink) => symlink.chown(uid, gid),
         }
     }
 }

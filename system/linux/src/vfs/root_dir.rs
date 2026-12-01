@@ -37,6 +37,10 @@ fn populate_from_initfs(root_dir: &Arc<TmpDir>) {
             parent_dir
                 .mkdir(name, file.mode)
                 .expect("initfs: failed to mkdir");
+        } else if file.is_symlink {
+            parent_dir
+                .symlink(name, file.data)
+                .expect("initfs: failed to create symlink");
         } else {
             let new_file = parent_dir.create(name, file.mode).unwrap();
             new_file

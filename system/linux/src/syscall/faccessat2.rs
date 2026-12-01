@@ -66,7 +66,8 @@ pub fn sys_faccessat2(
     }
 
     let dirfd = if dirfd == AT_FDCWD { None } else { Some(dirfd) };
-    let pnode = current.process().lookup_path(path, dirfd)?;
+    let follow = flags & AT_SYMLINK_NOFOLLOW == 0;
+    let pnode = current.process().lookup_path_with(path, dirfd, follow)?;
     let stat = pnode.inode().stat()?;
     check_access(stat, mode)
 }

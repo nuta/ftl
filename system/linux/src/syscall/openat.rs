@@ -2,7 +2,6 @@ use alloc::sync::Arc;
 use core::ffi::CStr;
 
 use super::SyscallResult;
-use crate::process::Process;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -11,22 +10,25 @@ use crate::types::sys::fcntl::AT_FDCWD;
 use crate::types::sys::fcntl::O_CREAT;
 use crate::types::sys::fcntl::O_DIRECTORY;
 use crate::types::sys::fcntl::O_EXCL;
+use crate::types::sys::fcntl::O_NOFOLLOW;
 use crate::types::sys::fcntl::O_RDWR;
 use crate::types::sys::fcntl::O_TRUNC;
 use crate::types::sys::fcntl::O_WRONLY;
 use crate::vfs::INode;
+use crate::vfs::MAX_FOLLOWS;
 use crate::vfs::OpenedDir;
 use crate::vfs::PathNode;
 
 /// Looks up or creates a regular file at `path`.
 fn lookup_or_create(
-    process: &Process,
+    base_dir: &Arc<PathNode>,
     path: &[u8],
-    dirfd: Option<c_int>,
     exclusive: bool,
+    follow: bool,
     mode: u32,
+    num_follows: &mut u8,
 ) -> Result<Arc<PathNode>, Errno> {
-    let (parent, name) = process.lookup_parent(path, dirfd)?;
+    let (parent, name) = base_dir.lookup_parent(path, num_follows)?;
     if name.is_empty() || name == b"." || name == b".." {
         return Err(Errno::EISDIR);
     }
@@ -39,6 +41,18 @@ fn lookup_or_create(
         Ok(inode) => {
             if exclusive {
                 return Err(Errno::EEXIST);
+            }
+
+            if let INode::Symlink(symlink) = &inode
+                && follow
+            {
+                if *num_follows >= MAX_FOLLOWS {
+                    return Err(Errno::ELOOP);
+                }
+
+                *num_follows += 1;
+                let target = symlink.readlink()?;
+                return lookup_or_create(&parent, &target, exclusive, follow, mode, num_follows);
             }
 
             return Ok(PathNode::new(parent, name, inode));
@@ -70,16 +84,22 @@ pub fn sys_openat(
 
     let process = current.process();
     let dirfd = if dirfd == AT_FDCWD { None } else { Some(dirfd) };
+    let follow = flags & O_NOFOLLOW == 0;
     let pnode = if flags & O_CREAT != 0 {
         let exclusive = flags & O_EXCL != 0;
         let mode = mode & 0o7777 & !process.umask();
-        lookup_or_create(&process, path, dirfd, exclusive, mode)?
+        let base_dir = process.resolve_start_dir(path, dirfd)?;
+        let mut num_follows = 0;
+        lookup_or_create(&base_dir, path, exclusive, follow, mode, &mut num_follows)?
     } else {
-        process.lookup_path(path, dirfd)?
+        process.lookup_path_with(path, dirfd, follow)?
     };
 
     let file = match pnode.inode() {
-        INode::File(_) if flags & O_DIRECTORY != 0 => return Err(Errno::ENOTDIR),
+        INode::File(_) | INode::Symlink(_) if flags & O_DIRECTORY != 0 => {
+            return Err(Errno::ENOTDIR);
+        }
+        INode::Symlink(_) => return Err(Errno::ELOOP),
         INode::File(file) => {
             if flags & O_TRUNC != 0 {
                 file.truncate(0)?;
