@@ -13,12 +13,8 @@ use super::ioport::in8;
 use super::ioport::out8;
 use super::kvmclock;
 use super::rtc;
-use crate::timer::GLOBAL_TIMER;
 
 pub(super) const TIMER_IRQ: u8 = 0;
-
-/// The timer frequency in Hz. 1000 Hz = interrupt every 1ms.
-pub(super) const TIMER_HZ: u64 = 1000;
 
 const PIT_CH0_DATA: u16 = 0x40;
 const PIT_COMMAND: u16 = 0x43;
@@ -80,10 +76,14 @@ fn measure_tsc_frequency() {
 
 pub(super) fn handle_interrupt(now: MonoTime) {
     // Do timekeeping job.
-    GLOBAL_TIMER.lock().tick(now);
+    crate::timer::handle_interrupt(now);
 
     // Acknowledge the interrupt.
     super::get_cpuvar().arch.local_apic.acknowledge_irq();
+}
+
+pub fn timer_set(deadline: MonoTime) {
+    super::get_cpuvar().arch.local_apic.set_timer(deadline);
 }
 
 pub fn monotime_read() -> MonoTime {

@@ -9,6 +9,7 @@ use crate::arch;
 use crate::quota::CpuTimeQuota;
 use crate::shared_ref::SharedRef;
 use crate::thread::Thread;
+use crate::timer;
 
 pub static SCHEDULER: Scheduler = Scheduler::new();
 
@@ -77,6 +78,11 @@ impl Scheduler {
             if !thread.quota().is_exhausted::<CpuTimeQuota>(now) {
                 return m.run_queue.remove(i);
             }
+        }
+
+        // All queued threads have exhausted their quotas. Recheck later.
+        if !m.run_queue.is_empty() {
+            timer::arm(now + TIME_SLICE);
         }
 
         None
@@ -165,6 +171,9 @@ pub fn return_to_user(resched: Resched) -> ! {
                 }
             }
         };
+
+        // Set the timer to preempt the thread.
+        timer::arm(cpuvar.slice_started_at.get() + TIME_SLICE);
 
         // Jump into the next thread. This function does not return on success.
         cpuvar.switched_at.set(now);

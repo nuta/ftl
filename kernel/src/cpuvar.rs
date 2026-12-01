@@ -13,6 +13,7 @@ pub struct CpuVar {
     pub switched_at: Cell<MonoTime>,
     pub slice_started_at: Cell<MonoTime>,
     pub need_reschedule: Cell<bool>,
+    pub timer_armed_at: Cell<Option<MonoTime>>,
 }
 
 pub fn init(cpu_id: usize) {
@@ -24,6 +25,7 @@ pub fn init(cpu_id: usize) {
             switched_at: Cell::new(MonoTime::from_nanos(0)),
             slice_started_at: Cell::new(MonoTime::from_nanos(0)),
             need_reschedule: Cell::new(false),
+            timer_armed_at: Cell::new(None),
         },
     );
 }

@@ -9,6 +9,7 @@ use ftl_utils::spinlock::SpinLock;
 
 use crate::address::UAddr;
 use crate::address::USlice;
+use crate::arch;
 use crate::poll::Poll;
 use crate::scheduler::SCHEDULER;
 use crate::shared_ref::SharedRef;
@@ -48,6 +49,8 @@ impl Timer {
                 thread,
                 poll,
             });
+
+        arm(deadline);
         Ok(())
     }
 
@@ -56,11 +59,12 @@ impl Timer {
             .retain(|entry| !SharedRef::eq(&entry.thread, thread));
     }
 
-    pub fn tick(&mut self, now: MonoTime) {
+    pub fn wake_expired(&mut self, now: MonoTime) {
         // TODO: Avoid scanning the entire entries.
         self.entries.retain(|entry| {
             if now.duration_since(entry.deadline).is_none() {
                 // The deadline has not been reached yet.
+                arm(entry.deadline);
                 return true;
             }
 
@@ -70,6 +74,25 @@ impl Timer {
             false
         });
     }
+}
+
+pub fn arm(deadline: MonoTime) {
+    let cpuvar = arch::get_cpuvar();
+
+    if let Some(armed_at) = cpuvar.timer_armed_at.get()
+        && deadline.duration_since(armed_at).is_some()
+    {
+        // The timer will fire the deadline.
+        return;
+    }
+
+    arch::timer_set(deadline);
+    cpuvar.timer_armed_at.set(Some(deadline));
+}
+
+pub fn handle_interrupt(now: MonoTime) {
+    arch::get_cpuvar().timer_armed_at.set(None);
+    GLOBAL_TIMER.lock().wake_expired(now);
 }
 
 pub fn sys_monotime_read(

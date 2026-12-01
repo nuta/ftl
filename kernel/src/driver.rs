@@ -117,6 +117,9 @@ pub fn poll(irq: Option<u8>, now: MonoTime) {
     let pnic = GLOBAL_NIC.lock().clone();
     if let Some(pnic) = pnic {
         pnic.poll(irq, now);
+        if let Some(deadline) = pnic.next_deadline() {
+            crate::timer::arm(deadline);
+        }
     }
 }
 
@@ -284,7 +287,12 @@ fn init_net_driver(cmdline: &[u8], driver: NetDriver, irq: u8) {
             );
             pnic.set_static_ip(ip.address, ip.gateway, ip.netmask);
         }
-        None => pnic.start_dhcp(arch::monotime_read()),
+        None => {
+            pnic.start_dhcp(arch::monotime_read());
+            if let Some(deadline) = pnic.next_deadline() {
+                crate::timer::arm(deadline);
+            }
+        }
     }
 }
 

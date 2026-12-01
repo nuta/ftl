@@ -97,6 +97,11 @@ impl<N: RxNotify> Nic<N> {
         }
     }
 
+    pub fn next_deadline(&self) -> Option<MonoTime> {
+        let physical = self.physical.as_ref()?;
+        physical.lock().device.next_deadline()
+    }
+
     pub fn bind(&self, rule: &RouteRule, dst: &Arc<Nic<N>>) -> Result<(), ErrorCode> {
         self.routes.lock().bind(rule, dst)
     }

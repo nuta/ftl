@@ -274,6 +274,11 @@ impl<'a> Device<'a> {
         result
     }
 
+    pub(crate) fn next_deadline(&self) -> Option<MonoTime> {
+        let client = self.dhcp.as_ref()?;
+        client.retry_at()
+    }
+
     pub(crate) fn poll(&mut self, now: MonoTime) {
         let Some(mut dhcp_client) = self.dhcp.take() else {
             return;

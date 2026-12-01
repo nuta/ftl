@@ -74,6 +74,10 @@ impl Client {
         }
     }
 
+    pub(crate) fn retry_at(&self) -> Option<MonoTime> {
+        self.retry_at
+    }
+
     pub(crate) fn retransmit<'a>(&mut self, env: &'a dyn Env, device: &Device<'a>, now: MonoTime) {
         let Some(deadline) = self.retry_at else {
             // Nothing to retry.

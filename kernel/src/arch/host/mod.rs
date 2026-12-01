@@ -46,6 +46,10 @@ pub fn walltime_read() -> ftl_types::time::WallTime {
     todo!()
 }
 
+pub fn timer_set(_deadline: ftl_types::time::MonoTime) {
+    todo!()
+}
+
 pub unsafe fn usercopy_read(src: UAddr, dst: *mut u8, len: usize) -> Result<(), ErrorCode> {
     unsafe { core::ptr::copy_nonoverlapping(src.as_usize() as *const u8, dst, len) }
     Ok(())
@@ -150,7 +154,7 @@ pub fn host_handle_syscall() -> ! {
 #[unsafe(no_mangle)]
 pub fn host_handle_timer_interrupt() {
     let now = monotime_read();
-    crate::timer::GLOBAL_TIMER.lock().tick(now);
+    crate::timer::handle_interrupt(now);
     crate::driver::poll(None, now);
 }
 

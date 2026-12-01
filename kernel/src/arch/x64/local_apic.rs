@@ -1,9 +1,11 @@
+use core::cmp::min;
+
 use ftl_types::time::Duration;
+use ftl_types::time::MonoTime;
 
 use super::io_apic::IRQ_VECTOR_BASE;
 use super::msr::rdmsr;
 use super::paddr2vaddr;
-use super::timer::TIMER_HZ;
 use super::timer::TIMER_IRQ;
 use super::timer::monotime_read;
 use crate::address::PAddr;
@@ -14,8 +16,8 @@ pub(super) const SPURIOUS_INTERRUPT_VECTOR: u8 = 0xff;
 
 const TIMER_DIVIDE_BY_16: u32 = 0b0011;
 const TIMER_MASKED: u32 = 1 << 16;
-const TIMER_PERIODIC: u32 = 1 << 17;
-const TIMER_CALIBRATION_DURATION: Duration = Duration::from_millis(10);
+const CALIBRATION_DURATION: Duration = Duration::from_millis(10);
+const MAX_TIMER_DURATION: Duration = Duration::from_secs(1);
 
 fn read(base: VAddr, reg: Reg) -> u32 {
     let addr = (base.as_usize() + reg as usize) as *const u32;
@@ -49,7 +51,7 @@ fn measure_lapic_frequency(base: VAddr) -> u64 {
     let start = monotime_read();
     let elapsed = loop {
         let elapsed = monotime_read().as_nanos() - start.as_nanos();
-        if elapsed >= TIMER_CALIBRATION_DURATION.as_nanos() {
+        if elapsed >= CALIBRATION_DURATION.as_nanos() {
             break elapsed;
         }
 
@@ -57,25 +59,22 @@ fn measure_lapic_frequency(base: VAddr) -> u64 {
     };
 
     let elapsed_ticks = (u32::MAX - read(base, Reg::TimerCurrentCount)) as u64;
-    let ticks_per_period = elapsed_ticks * (1_000_000_000 / TIMER_HZ) / elapsed;
-    ticks_per_period
+    elapsed_ticks * 1_000_000_000 / elapsed
 }
 
-fn start_lapic_timer(base: VAddr) {
-    let ticks_per_period = measure_lapic_frequency(base);
-    trace!(
-        "Local APIC timer: {} ticks per {} ms",
-        ticks_per_period,
-        1000 / TIMER_HZ
-    );
+fn init_lapic_timer(base: VAddr) -> u64 {
+    let timer_hz = measure_lapic_frequency(base);
+    trace!("Local APIC timer: {} Hz", timer_hz);
 
+    write(base, Reg::TimerInitialCount, 0);
     let vector = (IRQ_VECTOR_BASE + TIMER_IRQ) as u32;
-    write(base, Reg::LvtTimer, TIMER_PERIODIC | vector);
-    write(base, Reg::TimerInitialCount, ticks_per_period as u32);
+    write(base, Reg::LvtTimer, vector);
+    timer_hz
 }
 
 pub struct LocalApic {
     base: VAddr,
+    timer_hz: u64,
 }
 
 impl LocalApic {
@@ -93,8 +92,23 @@ impl LocalApic {
             (1 << 8) | (SPURIOUS_INTERRUPT_VECTOR as u32),
         );
 
-        start_lapic_timer(base);
-        Self { base }
+        let timer_hz = init_lapic_timer(base);
+        Self { base, timer_hz }
+    }
+
+    pub fn set_timer(&self, deadline: MonoTime) {
+        let mut nanos = match deadline.duration_since(monotime_read()) {
+            Some(duration) => duration.as_nanos(),
+            None => 0,
+        };
+
+        nanos = min(nanos, MAX_TIMER_DURATION.as_nanos());
+        let mut ticks = (nanos * self.timer_hz).div_ceil(1_000_000_000);
+        if ticks == 0 {
+            ticks = 1;
+        }
+
+        write(self.base, Reg::TimerInitialCount, ticks as u32);
     }
 
     pub fn acknowledge_irq(&self) {
