@@ -1,14 +1,12 @@
-use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::ffi::CStr;
 
 use ftl_types::thread::ExitReason;
 
 use super::SyscallResult;
-use crate::initfs::InitFsLoader;
 use crate::thread::Thread;
 use crate::types::errno::Errno;
-use crate::vfs::EmbeddedFile;
+use crate::vfs::INode;
 
 fn read_strings<'a>(array: *const *const u8) -> Vec<&'a [u8]> {
     let mut strings = Vec::new();
@@ -45,15 +43,22 @@ pub fn sys_execve(
     }
     let path = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
 
-    // TODO: VFS support
-    let mut initfs = InitFsLoader::new(&crate::INITFS.0);
-    let initfs_file = initfs
-        .find(|file| file.name == path.trim_prefix(b"/"))
-        .ok_or(Errno::ENOENT)?;
-    let elf_file = Arc::new(EmbeddedFile::new(initfs_file.data));
+    if path.is_empty() {
+        return Err(Errno::ENOENT);
+    }
 
-    current
-        .process()
-        .exec(current, elf_file, &argv_vec, &envp_vec)?;
+    let process = current.process();
+    let pnode = process.lookup_path(path, None)?;
+    let INode::File(elf_file) = pnode.inode() else {
+        return Err(Errno::EACCES);
+    };
+
+    // Is the file executable?
+    let stat = elf_file.stat()?;
+    if stat.st_mode & 0o100 == 0 {
+        return Err(Errno::EACCES);
+    }
+
+    process.exec(current, elf_file.clone(), &argv_vec, &envp_vec)?;
     Ok(SyscallResult::Exit(ExitReason::Success))
 }
