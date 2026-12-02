@@ -76,7 +76,7 @@ pub fn sys_poll(
     }
 
     loop {
-        if current.has_pending_signal() {
+        if current.is_interrupted() {
             return Err(Errno::EINTR);
         }
 

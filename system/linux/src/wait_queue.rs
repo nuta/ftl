@@ -253,7 +253,7 @@ impl SleepGuard<'_> {
     pub fn is_interrupted(&self) -> bool {
         match self {
             SleepGuard::Uninterruptible { .. } => false,
-            SleepGuard::Interruptible { thread, .. } => thread.has_pending_signal(),
+            SleepGuard::Interruptible { thread, .. } => thread.is_interrupted(),
         }
     }
 

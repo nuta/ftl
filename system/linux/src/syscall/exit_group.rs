@@ -12,7 +12,5 @@ pub fn sys_exit_group(current: &Thread, status: c_int) -> Result<SyscallResult, 
     };
 
     current.process().exit(status)?;
-
-    // FIXME: Terminate other threads too
     Ok(SyscallResult::Exit(reason))
 }

@@ -18,6 +18,7 @@ use crate::signal::SigDisposition;
 use crate::signal::Signal;
 use crate::signal::SignalMap;
 use crate::signal::SignalSet;
+use crate::thread::Interrupt;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
@@ -415,6 +416,9 @@ impl Process {
 
         drop(mutable);
 
+        // Wake up and interrupt other threads in the same process.
+        self.signal_wait.notify(None);
+
         // Close all file descriptors.
         self.fd_table.lock().clear();
         Ok(())
@@ -468,7 +472,7 @@ impl Process {
             };
 
             drop(mutable);
-            if current.has_pending_signal() {
+            if current.is_interrupted() {
                 return Err(Errno::EINTR);
             }
 
@@ -603,9 +607,15 @@ impl Process {
         Ok(())
     }
 
-    pub fn has_unblocked_signal(&self, blocked: SignalSet) -> bool {
+    pub fn interrupt(&self, blocked: SignalSet) -> Option<Interrupt> {
         let mutable = self.mutable.lock();
-        !mutable.pending_signals.difference(blocked).is_empty()
+        if mutable.exit_status.is_some() {
+            Some(Interrupt::Exit)
+        } else if !mutable.pending_signals.difference(blocked).is_empty() {
+            Some(Interrupt::Signal)
+        } else {
+            None
+        }
     }
 
     pub fn get_signal_action(&self, signal: Signal) -> SigAction {

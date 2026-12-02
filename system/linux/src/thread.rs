@@ -110,6 +110,12 @@ impl Mutable {
     }
 }
 
+#[derive(PartialEq, Eq, Debug)]
+pub enum Interrupt {
+    Signal,
+    Exit,
+}
+
 pub struct Thread {
     process: Weak<Process>,
     vm: Arc<Vm>,
@@ -369,15 +375,20 @@ impl Thread {
         Ok(())
     }
 
-    pub fn has_pending_signal(&self) -> bool {
+    pub fn is_interrupted(&self) -> bool {
+        self.interrupt().is_some()
+    }
+
+    pub fn interrupt(&self) -> Option<Interrupt> {
         let mutable = self.mutable.lock();
         let blocked = mutable.blocked;
-        if !mutable.pending_signals.difference(blocked).is_empty() {
-            return true;
-        }
-
+        let has_signal = !mutable.pending_signals.difference(blocked).is_empty();
         drop(mutable);
-        self.process().has_unblocked_signal(blocked)
+
+        match self.process().interrupt(blocked) {
+            None if has_signal => Some(Interrupt::Signal),
+            interrupt => interrupt,
+        }
     }
 
     fn take_pending_signal(&self) -> Option<(Signal, SigAction)> {

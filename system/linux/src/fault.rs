@@ -7,6 +7,7 @@ use ftl_types::thread::PageFaultInfo;
 use crate::arch::FaultFrame;
 use crate::arch::UserContext;
 use crate::signal::Signal;
+use crate::thread::Interrupt;
 use crate::thread::SYSTEM_STACK_SIZE;
 use crate::thread::Thread;
 use crate::types::signal::BUS_ADRALN;
@@ -105,6 +106,12 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
     match do_handle_fault(frame, current, in_system) {
         FaultResult::Resolved => {
             current.leave_fault_handler();
+            if let Some(Interrupt::Exit) = current.interrupt() {
+                // Another thread had exited the process. Terminate
+                // thread too now.
+                ftl::thread::exit(ExitReason::Success);
+            }
+
             return frame;
         }
         FaultResult::Signal { signal, siginfo } => {

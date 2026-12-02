@@ -222,6 +222,7 @@ use self::write::sys_write;
 use self::writev::sys_writev;
 use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
+use crate::thread::Interrupt;
 use crate::thread::Thread;
 use crate::types;
 use crate::types::c_int;
@@ -765,11 +766,13 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
 
     frame.set_retval(retval);
 
-    if current.has_pending_signal() {
-        let mut ctx = UserContext::from_syscall_frame(frame);
-        current.handle_pending_signal(&mut ctx);
-        return SyscallResult::Restore(ctx);
+    match current.interrupt() {
+        None => SyscallResult::Done(retval),
+        Some(Interrupt::Exit) => SyscallResult::Exit(ExitReason::Success),
+        Some(Interrupt::Signal) => {
+            let mut ctx = UserContext::from_syscall_frame(frame);
+            current.handle_pending_signal(&mut ctx);
+            SyscallResult::Restore(ctx)
+        }
     }
-
-    SyscallResult::Done(retval)
 }
