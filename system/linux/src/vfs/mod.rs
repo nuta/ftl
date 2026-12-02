@@ -185,12 +185,12 @@ pub trait FileLike: Send + Sync {
     fn read(
         &self,
         buf: &mut [u8],
-        offset: usize,
+        pos: &mut usize,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let _ = buf;
-        let _ = offset;
+        let _ = pos;
         let _ = nonblocking;
         let _ = sleep;
         Err(Errno::ENOTSUP)
@@ -199,12 +199,14 @@ pub trait FileLike: Send + Sync {
     fn write(
         &self,
         buf: &[u8],
-        offset: usize,
+        pos: &mut usize,
+        append: bool,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let _ = buf;
-        let _ = offset;
+        let _ = pos;
+        let _ = append;
         let _ = nonblocking;
         let _ = sleep;
         Err(Errno::ENOTSUP)
@@ -213,13 +215,13 @@ pub trait FileLike: Send + Sync {
     fn readv(
         &self,
         iovecs: &IoVecSlice,
-        offset: usize,
+        pos: &mut usize,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut total = 0;
         for buf in iovecs.buffers_mut() {
-            match self.read(buf, offset + total, nonblocking || total > 0, sleep) {
+            match self.read(buf, pos, nonblocking || total > 0, sleep) {
                 Ok(n) if n < buf.len() => {
                     // Partial write.
                     total += n;
@@ -243,13 +245,14 @@ pub trait FileLike: Send + Sync {
     fn writev(
         &self,
         iovecs: &IoVecSlice,
-        offset: usize,
+        pos: &mut usize,
+        append: bool,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut total = 0;
         for buf in iovecs.buffers() {
-            match self.write(buf, offset + total, nonblocking, sleep) {
+            match self.write(buf, pos, append, nonblocking, sleep) {
                 Ok(n) if n < buf.len() => {
                     // Partial write.
                     total += n;

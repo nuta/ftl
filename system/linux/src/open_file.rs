@@ -3,8 +3,10 @@ use alloc::sync::Weak;
 use alloc::vec::Vec;
 use core::mem::offset_of;
 use core::ops::Deref;
+use core::ops::DerefMut;
 
 use ftl::mutex::Mutex;
+use ftl::mutex::MutexGuard;
 use ftl_utils::alignment::align_up;
 
 use crate::signal::Signal;
@@ -28,13 +30,37 @@ use crate::vfs::INode;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
+enum PosLock<'a> {
+    Seekable(MutexGuard<'a, usize>),
+    Stream(usize),
+}
+
+impl Deref for PosLock<'_> {
+    type Target = usize;
+
+    fn deref(&self) -> &usize {
+        match self {
+            PosLock::Seekable(guard) => guard,
+            PosLock::Stream(pos) => pos,
+        }
+    }
+}
+
+impl DerefMut for PosLock<'_> {
+    fn deref_mut(&mut self) -> &mut usize {
+        match self {
+            PosLock::Seekable(guard) => guard,
+            PosLock::Stream(pos) => pos,
+        }
+    }
+}
+
 pub trait CloseListener: Send + Sync {
     fn on_close(&self);
 }
 
 struct Mutable {
     flags: c_int,
-    offset: usize,
     close_listeners: Vec<Weak<dyn CloseListener>>,
 }
 
@@ -45,6 +71,7 @@ struct Mutable {
 pub struct OpenFile {
     file: Arc<dyn FileLike>,
     mutable: Mutex<Mutable>,
+    pos: Mutex<usize>,
 }
 
 impl OpenFile {
@@ -53,9 +80,9 @@ impl OpenFile {
             file,
             mutable: Mutex::new(Mutable {
                 flags,
-                offset: 0,
                 close_listeners: Vec::new(),
             }),
+            pos: Mutex::new(0),
         }
     }
 
@@ -93,21 +120,21 @@ impl OpenFile {
         self.flags() & O_NONBLOCK != 0
     }
 
-    fn write_offset(&self) -> Result<usize, Errno> {
-        let append = self.flags() & O_APPEND != 0;
-        if append && self.file.is_seekable() {
-            return self.file.size();
+    fn lock_pos(&self) -> PosLock<'_> {
+        if self.file.is_seekable() {
+            PosLock::Seekable(self.pos.lock())
+        } else {
+            PosLock::Stream(0)
         }
+    }
 
-        let offset = self.mutable.lock().offset;
-        Ok(offset)
+    fn append(&self) -> bool {
+        self.flags() & O_APPEND != 0
     }
 
     pub fn read(&self, buf: &mut [u8], sleep: Sleep<'_>) -> Result<usize, Errno> {
-        let offset = self.mutable.lock().offset;
-        let n = self.file.read(buf, offset, self.nonblocking(), sleep)?;
-        self.mutable.lock().offset = offset + n;
-        Ok(n)
+        let mut pos = self.lock_pos();
+        self.file.read(buf, &mut pos, self.nonblocking(), sleep)
     }
 
     pub fn pread(&self, buf: &mut [u8], offset: usize, sleep: Sleep<'_>) -> Result<usize, Errno> {
@@ -115,7 +142,8 @@ impl OpenFile {
             return Err(Errno::ESPIPE);
         }
 
-        self.file.read(buf, offset, self.nonblocking(), sleep)
+        let mut pos = offset;
+        self.file.read(buf, &mut pos, self.nonblocking(), sleep)
     }
 
     pub fn pwrite(&self, buf: &[u8], offset: usize, sleep: Sleep<'_>) -> Result<usize, Errno> {
@@ -123,30 +151,26 @@ impl OpenFile {
             return Err(Errno::ESPIPE);
         }
 
-        self.file.write(buf, offset, self.nonblocking(), sleep)
+        let mut pos = offset;
+        self.file
+            .write(buf, &mut pos, false, self.nonblocking(), sleep)
     }
 
     pub fn readv(&self, iovecs: &IoVecSlice, sleep: Sleep<'_>) -> Result<usize, Errno> {
-        let offset = self.mutable.lock().offset;
-        let n = self.file.readv(iovecs, offset, self.nonblocking(), sleep)?;
-        self.mutable.lock().offset = offset + n;
-        Ok(n)
+        let mut pos = self.lock_pos();
+        self.file.readv(iovecs, &mut pos, self.nonblocking(), sleep)
     }
 
     pub fn do_write(&self, buf: &[u8], sleep: Sleep<'_>) -> Result<usize, Errno> {
-        let offset = self.write_offset()?;
-        let n = self.file.write(buf, offset, self.nonblocking(), sleep)?;
-        self.mutable.lock().offset = offset + n;
-        Ok(n)
+        let mut pos = self.lock_pos();
+        self.file
+            .write(buf, &mut pos, self.append(), self.nonblocking(), sleep)
     }
 
     pub fn do_writev(&self, iovecs: &IoVecSlice, sleep: Sleep<'_>) -> Result<usize, Errno> {
-        let offset = self.write_offset()?;
-        let n = self
-            .file
-            .writev(iovecs, offset, self.nonblocking(), sleep)?;
-        self.mutable.lock().offset = offset + n;
-        Ok(n)
+        let mut pos = self.lock_pos();
+        self.file
+            .writev(iovecs, &mut pos, self.append(), self.nonblocking(), sleep)
     }
 
     pub fn write(&self, buf: &[u8], sleep: Sleep<'_>) -> Result<usize, Errno> {
@@ -184,15 +208,16 @@ impl OpenFile {
             return Err(Errno::ESPIPE);
         }
 
+        let mut pos = self.pos.lock();
         let base = match whence {
             SEEK_SET => 0,
-            SEEK_CUR => self.mutable.lock().offset,
+            SEEK_CUR => *pos,
             SEEK_END => self.file.size()?,
             _ => return Err(Errno::EINVAL),
         };
 
         let new_offset = base.checked_add_signed(offset_isize).ok_or(Errno::EINVAL)?;
-        self.mutable.lock().offset = new_offset;
+        *pos = new_offset;
         // TODO: Is it possible to guarantee it is in [0, i64::MAX] in a type-safe way?
         let new_offset_i64 = new_offset.try_into().map_err(|_| Errno::EINVAL)?;
         Ok(new_offset_i64)
@@ -200,10 +225,10 @@ impl OpenFile {
 
     /// Writes directory entries (`struct dirent64`) to `buf`.
     pub fn getdents(&self, buf: &mut [u8]) -> Result<usize, Errno> {
-        let mut mutable = self.mutable.lock();
+        let mut pos = self.pos.lock();
         let mut written = 0;
         loop {
-            let offset = DirOffset::new(mutable.offset);
+            let offset = DirOffset::new(*pos);
             let Some((entry, next_offset)) = self.file.readdir(offset)? else {
                 break;
             };
@@ -219,7 +244,7 @@ impl OpenFile {
             };
 
             let header = Dirent64 {
-                d_ino: mutable.offset as u64 + 1,
+                d_ino: *pos as u64 + 1,
                 d_off: next_offset.as_usize() as i64,
                 d_reclen: reclen as u16,
                 d_type: match entry.inode {
@@ -244,7 +269,7 @@ impl OpenFile {
             dirent[name_offset + entry.name.len()] = 0;
 
             written += reclen;
-            mutable.offset = next_offset.as_usize();
+            *pos = next_offset.as_usize();
         }
 
         Ok(written)

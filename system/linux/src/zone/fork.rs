@@ -117,7 +117,8 @@ impl FileLike for ForkBuilder {
     fn write(
         &self,
         buf: &[u8],
-        _offset: usize,
+        _pos: &mut usize,
+        _append: bool,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {

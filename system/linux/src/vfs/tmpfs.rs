@@ -17,6 +17,7 @@ use crate::vfs::DirOffset;
 use crate::vfs::Directory;
 use crate::vfs::FileLike;
 use crate::vfs::INode;
+use crate::vfs::IoVecSlice;
 use crate::vfs::Symlink;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::Sleep;
@@ -80,6 +81,24 @@ struct FileInner {
     times: Times,
 }
 
+impl FileInner {
+    fn write_at(&mut self, offset: usize, buf: &[u8]) -> Result<(), Errno> {
+        let end = offset.checked_add(buf.len()).ok_or(Errno::EINVAL)?;
+
+        // Extend the buffer if it is not large enough.
+        let len = self.data.len();
+        if len < end {
+            self.data
+                .try_reserve(end - len)
+                .map_err(|_| Errno::ENOMEM)?;
+            self.data.resize(end, 0);
+        }
+
+        self.data[offset..end].copy_from_slice(buf);
+        Ok(())
+    }
+}
+
 pub struct TmpFile {
     inner: Mutex<FileInner>,
 }
@@ -102,43 +121,70 @@ impl FileLike for TmpFile {
     fn read(
         &self,
         buf: &mut [u8],
-        offset: usize,
+        pos: &mut usize,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let inner = self.inner.lock();
+        let offset = *pos;
         if offset >= inner.data.len() {
             return Ok(0);
         }
 
         let copy_len = min(buf.len(), inner.data.len() - offset);
         buf[..copy_len].copy_from_slice(&inner.data[offset..offset + copy_len]);
+        *pos += copy_len;
         Ok(copy_len)
     }
 
     fn write(
         &self,
         buf: &[u8],
-        offset: usize,
+        pos: &mut usize,
+        append: bool,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let end = offset.checked_add(buf.len()).ok_or(Errno::EINVAL)?;
         let mut inner = self.inner.lock();
-
-        // Extend the buffer if it is not large enough.
-        let len = inner.data.len();
-        if len < end {
-            inner
-                .data
-                .try_reserve(end - len)
-                .map_err(|_| Errno::ENOMEM)?;
-            inner.data.resize(end, 0);
+        if append {
+            *pos = inner.data.len();
         }
 
-        inner.data[offset..end].copy_from_slice(buf);
+        inner.write_at(*pos, buf)?;
+        *pos += buf.len();
         inner.times.update_mtime();
         Ok(buf.len())
+    }
+
+    fn writev(
+        &self,
+        iovecs: &IoVecSlice,
+        pos: &mut usize,
+        append: bool,
+        _nonblocking: bool,
+        _sleep: Sleep<'_>,
+    ) -> Result<usize, Errno> {
+        let mut inner = self.inner.lock();
+        if append {
+            *pos = inner.data.len();
+        }
+
+        let mut total = 0;
+        for buf in iovecs.buffers() {
+            if let Err(error) = inner.write_at(*pos, buf) {
+                if total > 0 {
+                    break;
+                }
+
+                return Err(error);
+            }
+
+            *pos += buf.len();
+            total += buf.len();
+        }
+
+        inner.times.update_mtime();
+        Ok(total)
     }
 
     fn truncate(&self, len: usize) -> Result<(), Errno> {

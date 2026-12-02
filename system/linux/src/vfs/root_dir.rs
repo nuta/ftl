@@ -43,8 +43,9 @@ fn populate_from_initfs(root_dir: &Arc<TmpDir>) {
                 .expect("initfs: failed to create symlink");
         } else {
             let new_file = parent_dir.create(name, file.mode).unwrap();
+            let mut pos = 0;
             new_file
-                .write(file.data, 0, false, Sleep::Uninterruptible)
+                .write(file.data, &mut pos, false, false, Sleep::Uninterruptible)
                 .unwrap();
         }
     }

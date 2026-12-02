@@ -22,10 +22,11 @@ impl FileLike for EmbeddedFile {
     fn read(
         &self,
         buf: &mut [u8],
-        offset: usize,
+        pos: &mut usize,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
+        let offset = *pos;
         let len = self.data.len();
         if offset >= len {
             return Ok(0);
@@ -33,6 +34,7 @@ impl FileLike for EmbeddedFile {
 
         let copy_len = min(buf.len(), len - offset);
         buf[..copy_len].copy_from_slice(&self.data[offset..offset + copy_len]);
+        *pos += copy_len;
         Ok(copy_len)
     }
 

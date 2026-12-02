@@ -79,7 +79,7 @@ impl FileLike for Pipe {
     fn read(
         &self,
         buf: &mut [u8],
-        _offset: usize,
+        _pos: &mut usize,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -138,7 +138,8 @@ impl FileLike for Pipe {
     fn write(
         &self,
         buf: &[u8],
-        offset: usize,
+        pos: &mut usize,
+        append: bool,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -147,13 +148,14 @@ impl FileLike for Pipe {
             iov_len: buf.len(),
         };
 
-        self.writev(&IoVecSlice::new(&iovec, 1), offset, nonblocking, sleep)
+        self.writev(&IoVecSlice::new(&iovec, 1), pos, append, nonblocking, sleep)
     }
 
     fn writev(
         &self,
         iovecs: &IoVecSlice,
-        _offset: usize,
+        _pos: &mut usize,
+        _append: bool,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {

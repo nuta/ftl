@@ -154,7 +154,7 @@ impl FileLike for OpenedDir {
     fn read(
         &self,
         _buf: &mut [u8],
-        _offset: usize,
+        _pos: &mut usize,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {

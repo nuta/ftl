@@ -315,20 +315,21 @@ impl FileLike for TcpSocket {
     fn read(
         &self,
         buf: &mut [u8],
-        offset: usize,
+        pos: &mut usize,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.as_conn()?.read(buf, offset, nonblocking, sleep)
+        self.as_conn()?.read(buf, pos, nonblocking, sleep)
     }
 
     fn write(
         &self,
         buf: &[u8],
-        offset: usize,
+        pos: &mut usize,
+        append: bool,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.as_conn()?.write(buf, offset, nonblocking, sleep)
+        self.as_conn()?.write(buf, pos, append, nonblocking, sleep)
     }
 }

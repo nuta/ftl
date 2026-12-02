@@ -686,13 +686,17 @@ fn attrs_from_prot(prot: c_int) -> PageAttrs {
 fn read_exact(file: &dyn FileLike, mut offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
     let mut total = 0;
     while total < buf.len() {
-        let n = file.read(&mut buf[total..], offset, false, Sleep::Uninterruptible)?;
+        let n = file.read(
+            &mut buf[total..],
+            &mut offset,
+            false,
+            Sleep::Uninterruptible,
+        )?;
         if n == 0 {
             return Err(Errno::ENOEXEC);
         }
 
         total += n;
-        offset += n;
     }
 
     Ok(())

@@ -28,7 +28,7 @@ impl FileLike for Null {
     fn read(
         &self,
         _buf: &mut [u8],
-        _offset: usize,
+        _pos: &mut usize,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -39,7 +39,8 @@ impl FileLike for Null {
     fn write(
         &self,
         buf: &[u8],
-        _offset: usize,
+        _pos: &mut usize,
+        _append: bool,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -71,7 +72,7 @@ impl FileLike for Zero {
     fn read(
         &self,
         buf: &mut [u8],
-        _offset: usize,
+        _pos: &mut usize,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -82,7 +83,8 @@ impl FileLike for Zero {
     fn write(
         &self,
         buf: &[u8],
-        _offset: usize,
+        _pos: &mut usize,
+        _append: bool,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -114,7 +116,7 @@ impl FileLike for URandom {
     fn read(
         &self,
         buf: &mut [u8],
-        _offset: usize,
+        _pos: &mut usize,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
@@ -125,7 +127,8 @@ impl FileLike for URandom {
     fn write(
         &self,
         buf: &[u8],
-        _offset: usize,
+        _pos: &mut usize,
+        _append: bool,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {

@@ -40,11 +40,11 @@ impl FileLike for Tty {
     fn read(
         &self,
         buf: &mut [u8],
-        offset: usize,
+        pos: &mut usize,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let n = self.inner.read(buf, offset, nonblocking, sleep)?;
+        let n = self.inner.read(buf, pos, nonblocking, sleep)?;
         let termios = *self.termios.lock();
         for byte in &mut buf[..n] {
             if *byte == b'\r' && termios.c_iflag & ICRNL != 0 {
@@ -54,7 +54,7 @@ impl FileLike for Tty {
             // TODO: Implement cook mode.
             let printable = !byte.is_ascii_control() || *byte == b'\n' || *byte == b'\t';
             if termios.c_lflag & ECHO != 0 && printable {
-                let _ = self.inner.write(&[*byte], 0, nonblocking, sleep);
+                let _ = self.inner.write(&[*byte], pos, false, nonblocking, sleep);
             }
         }
         Ok(n)
@@ -63,11 +63,12 @@ impl FileLike for Tty {
     fn write(
         &self,
         buf: &[u8],
-        offset: usize,
+        pos: &mut usize,
+        append: bool,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.inner.write(buf, offset, nonblocking, sleep)
+        self.inner.write(buf, pos, append, nonblocking, sleep)
     }
 
     fn poll(&self) -> Result<c_short, Errno> {
