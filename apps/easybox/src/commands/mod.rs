@@ -1,5 +1,6 @@
 pub mod bench;
 pub mod cat;
+pub mod container;
 pub mod echo;
 pub mod exit;
 pub mod httpd;
@@ -7,4 +8,3 @@ pub mod ls;
 pub mod meow;
 pub mod nc;
 pub mod pwd;
-pub mod zone;

@@ -17,14 +17,14 @@ const FRAME_EXIT: u8 = 3;
 
 pub fn main(args: &[String]) -> ExitCode {
     let [init, args @ ..] = args else {
-        eprintln!("usage: easybox zone <init> [args...]");
+        eprintln!("usage: easybox container <init> [args...]");
         return ExitCode::FAILURE;
     };
 
     match run(init, args) {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
-            eprintln!("zone: {error}");
+            eprintln!("container: {error}");
             ExitCode::FAILURE
         }
     }
@@ -39,7 +39,7 @@ fn run(init: &str, args: &[String]) -> std::io::Result<u8> {
     }
     spec.push_str("exec\n");
 
-    let mut fork = OpenOptions::new().write(true).open("/ftl/zone/fork")?;
+    let mut fork = OpenOptions::new().write(true).open("/ftl/container/fork")?;
     fork.write_all(spec.as_bytes())?;
 
     let (mut stream, _) = listener.accept()?;
@@ -81,7 +81,7 @@ fn run(init: &str, args: &[String]) -> std::io::Result<u8> {
         for (i, &byte) in buf.iter().enumerate().skip(old_len) {
             if byte == b'\n' {
                 let line = String::from_utf8_lossy(&buf[offset..i]);
-                println!("[zone:{name}] {line}");
+                println!("[container:{name}] {line}");
                 offset = i + 1;
             }
         }
@@ -89,7 +89,7 @@ fn run(init: &str, args: &[String]) -> std::io::Result<u8> {
         buf.drain(..offset);
     };
 
-    // Close the connection and wait for the zone to acknowledge our FIN.
+    // Close the connection and wait for the container to acknowledge our FIN.
     // Othsewise, this system will try sending FIN to close the connection
     // gracefully.
     stream.set_linger(Some(Duration::from_secs(5)))?;
@@ -97,17 +97,17 @@ fn run(init: &str, args: &[String]) -> std::io::Result<u8> {
 
     if !stdout.is_empty() {
         let line = String::from_utf8_lossy(&stdout);
-        println!("[zone:stdout] {line}");
+        println!("[container:stdout] {line}");
     }
 
     if !stderr.is_empty() {
         let line = String::from_utf8_lossy(&stderr);
-        println!("[zone:stderr] {line}");
+        println!("[container:stderr] {line}");
     }
 
-    println!("[zone:exit] status {status}");
+    println!("[container:exit] status {status}");
 
-    // Closing the fork file destroys the zone.
+    // Closing the fork file destroys the container.
     drop(fork);
 
     Ok(status)

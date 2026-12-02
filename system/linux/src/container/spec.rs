@@ -6,7 +6,7 @@ use crate::types::errno::Errno;
 
 const LINE_LEN_MAX: usize = 4096;
 
-/// A zone spec. What you write to `/ftl/zone/fork`.
+/// A container spec. What you write to `/ftl/container/fork`.
 pub struct Spec {
     pub net: bool,
     pub stdio: Option<SocketAddrV4>,
@@ -14,7 +14,7 @@ pub struct Spec {
     pub args: Vec<Vec<u8>>,
 }
 
-/// A parser for zone specs.
+/// A parser for container specs.
 pub struct SpecParser {
     net: bool,
     stdio: Option<SocketAddrV4>,

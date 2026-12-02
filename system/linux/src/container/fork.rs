@@ -6,14 +6,14 @@ use ftl::mutex::Mutex;
 use ftl::quota::Quota;
 use ftl::vmo::Vmo;
 
+use crate::container::Container;
+use crate::container::spec::SpecParser;
 use crate::net::TcpIp;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
 use crate::vfs::FileLike;
 use crate::wait_queue::Sleep;
-use crate::zone::Zone;
-use crate::zone::spec::SpecParser;
 
 const CHILD_IP_START: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 2);
 const CHILD_IP_END: Ipv4Addr = Ipv4Addr::new(10, 77, 255, 254);
@@ -34,7 +34,7 @@ impl ChildIpAllocator {
         for bits in CHILD_IP_START.to_bits()..=CHILD_IP_END.to_bits() {
             let ip = Ipv4Addr::from_bits(bits);
             if !used_ips.contains(&ip) {
-                // No zone is using this IP.
+                // No container is using this IP.
                 used_ips.push(ip);
                 return Ok(ChildIp {
                     allocator: self.clone(),
@@ -68,7 +68,7 @@ impl Drop for ChildIp {
     }
 }
 
-/// The global state of the zone system.
+/// The global state of the container system.
 struct Globals {
     quota: Arc<Quota>,
     image: Vmo,
@@ -104,7 +104,10 @@ impl FileLike for Fork {
 
 enum State {
     Parse(SpecParser),
-    Running { _zone: Zone, _child_ip: ChildIp },
+    Running {
+        _container: Container,
+        _child_ip: ChildIp,
+    },
     Done,
 }
 
@@ -133,9 +136,9 @@ impl FileLike for ForkBuilder {
             Ok(Some(spec)) => {
                 *state = State::Done;
 
-                // Start a new zone.
+                // Start a new container.
                 let child_ip = self.globals.child_ips.alloc()?;
-                let zone = Zone::spawn(
+                let container = Container::spawn(
                     &self.globals.quota,
                     &self.globals.image,
                     &self.globals.network,
@@ -144,7 +147,7 @@ impl FileLike for ForkBuilder {
                 )?;
 
                 *state = State::Running {
-                    _zone: zone,
+                    _container: container,
                     _child_ip: child_ip,
                 };
                 Ok(buf.len())

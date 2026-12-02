@@ -4,8 +4,8 @@ mod tcpip;
 mod udp;
 
 pub use tcp::TcpConn;
+pub use tcpip::CONTAINER_PORT_LEN;
 pub use tcpip::INIT_PORT_MAX;
 pub use tcpip::INIT_PORT_MIN;
 pub use tcpip::TcpIp;
-pub use tcpip::ZONE_PORT_LEN;
 pub use tcpip::create_init_nic;

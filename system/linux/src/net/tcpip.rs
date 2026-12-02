@@ -39,8 +39,8 @@ const RX_HEADER_LEN: usize = 128;
 const RX_PAYLOAD_LEN: usize = 2048;
 pub const INIT_PORT_MIN: u16 = 49152;
 pub const INIT_PORT_MAX: u16 = 50175;
-pub const ZONE_PORT_LEN: u16 = 1024;
-const ZONE_PORT_START: u16 = 10000;
+pub const CONTAINER_PORT_LEN: u16 = 1024;
+const CONTAINER_PORT_START: u16 = 10000;
 
 /// Creates a virtual NIC, and route all TX packets to `pnic`.
 fn create_nic(pnic: &Nic) -> Result<Nic, ErrorCode> {
@@ -157,7 +157,7 @@ impl TcpIp {
         })
     }
 
-    /// Creates a virtual NIC for a zone system.
+    /// Creates a virtual NIC for a container system.
     pub fn create_parent_nic(&self, port_len: u16) -> Result<(Nic, u16, u16), ErrorCode> {
         let Some(pnic) = &self.pnic else {
             return Err(ErrorCode::NotAllowed);
@@ -166,7 +166,7 @@ impl TcpIp {
         let nic = create_nic(pnic)?;
 
         // Look for a free ephemeral port range.
-        let mut port_start = ZONE_PORT_START;
+        let mut port_start = CONTAINER_PORT_START;
         while port_start + port_len <= INIT_PORT_MIN {
             let port_max = port_start + port_len - 1;
             let rule = RouteRule::new(PROTO_ANY, port_start, port_max);
@@ -180,7 +180,7 @@ impl TcpIp {
         Err(ErrorCode::OutOfBounds)
     }
 
-    pub fn setup_zone_nic(
+    pub fn setup_container_nic(
         &self,
         nic: &Nic,
         host_addr: SocketAddrV4,

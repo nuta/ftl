@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod arch;
+mod container;
 mod endian;
 mod fault;
 mod fd_table;
@@ -24,7 +25,6 @@ mod types;
 mod vfs;
 mod vm;
 mod wait_queue;
-mod zone;
 
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -40,15 +40,15 @@ use ftl_types::handle::HandleId;
 use ftl_types::vmspace::PageAttrs;
 use ftl_utils::alignment::align_up;
 
+use crate::container::FrameKind;
+use crate::container::StdioConn;
+use crate::container::StdioStream;
 use crate::global::Global;
 use crate::initfs::InitFsLoader;
 use crate::types::errno::Errno;
 use crate::vfs::Console;
 use crate::vfs::EmbeddedFile;
 use crate::vfs::FileLike;
-use crate::zone::FrameKind;
-use crate::zone::StdioConn;
-use crate::zone::StdioStream;
 
 #[repr(C, align(8))]
 struct Aligned<const N: usize>([u8; N]);
@@ -148,7 +148,7 @@ fn main(cmdline: &[u8]) {
     let network = match (net, nic_id) {
         (Some(value), _) => panic!("unknown ftl.net: {:?}", value),
         (None, Some(nic_id)) => {
-            // This is a zone system.
+            // This is a container system.
 
             // Parse "ftl.nic".
             let nic_id = str::from_utf8(nic_id).expect("invalid ftl.nic");

@@ -28,13 +28,13 @@ pub use stdio::FrameKind;
 pub use stdio::StdioConn;
 pub use stdio::StdioStream;
 
+use crate::container::spec::Spec;
+use crate::net::CONTAINER_PORT_LEN;
 use crate::net::INIT_PORT_MAX;
 use crate::net::INIT_PORT_MIN;
 use crate::net::TcpIp;
-use crate::net::ZONE_PORT_LEN;
 use crate::types::errno::Errno;
 use crate::vm::PAGE_SIZE;
-use crate::zone::spec::Spec;
 
 // FIXME: Remove these hard-coded parameters.
 const STACK_SIZE: usize = 256 * 1024;
@@ -113,24 +113,24 @@ fn move_handle_to(
     Ok(())
 }
 
-pub struct Zone {
+pub struct Container {
     _hspace: HandleSpace,
     _thread: ftl::thread::Thread,
 }
 
-impl Zone {
+impl Container {
     pub fn spawn(
         parent_quota: &Quota,
         image: &Vmo,
         network: &Arc<TcpIp>,
         spec: &Spec,
         child_ip: Ipv4Addr,
-    ) -> Result<Zone, Errno> {
+    ) -> Result<Container, Errno> {
         let mut cmdline = Vec::new();
         cmdline.extend_from_slice(b"ftl.console=none ");
 
         let (nic, port_min, port_max) = if spec.net {
-            network.create_parent_nic(ZONE_PORT_LEN)?
+            network.create_parent_nic(CONTAINER_PORT_LEN)?
         } else {
             (Nic::create_virtual()?, INIT_PORT_MIN, INIT_PORT_MAX)
         };
@@ -138,7 +138,7 @@ impl Zone {
         cmdline.extend_from_slice(net.as_bytes());
 
         if let Some(addr) = spec.stdio {
-            network.setup_zone_nic(&nic, addr, child_ip)?;
+            network.setup_container_nic(&nic, addr, child_ip)?;
             let stdio = format!("ftl.stdio={addr} ");
             cmdline.extend_from_slice(stdio.as_bytes());
         }
@@ -179,7 +179,7 @@ impl Zone {
         )?;
 
         thread.start(entry, sp)?;
-        Ok(Zone {
+        Ok(Container {
             _hspace: hspace,
             _thread: thread,
         })
