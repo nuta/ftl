@@ -3,7 +3,7 @@ use core::cmp::min;
 
 use ftl_types::error::ErrorCode;
 
-pub(super) const TCP_BUFFER_SIZE: usize = 4096;
+pub(super) const TCP_BUFFER_SIZE: usize = 32 * 1024;
 
 pub struct TcpBuffer {
     bytes: Vec<u8>,
