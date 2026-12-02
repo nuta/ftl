@@ -1,3 +1,4 @@
+use core::cmp::min;
 use core::mem::MaybeUninit;
 
 pub struct RingBuffer<T, const CAP: usize> {
@@ -37,6 +38,28 @@ impl<T: Copy, const CAP: usize> RingBuffer<T, CAP> {
 
         // SAFETY: The slot is initialized in push.
         Some(unsafe { value.assume_init() })
+    }
+
+    /// Returns the elements in order, as two contiguous slices.
+    pub fn as_slices(&self) -> (&[T], &[T]) {
+        let front_len = min(self.len, CAP - self.start);
+        let front = &self.buf[self.start..self.start + front_len];
+        let back = &self.buf[0..self.len - front_len];
+
+        // SAFETY: The first `len` slots from `start` are initialized in push.
+        unsafe {
+            (
+                &*(front as *const [MaybeUninit<T>] as *const [T]),
+                &*(back as *const [MaybeUninit<T>] as *const [T]),
+            )
+        }
+    }
+
+    /// Removes up to `n` elements.
+    pub fn consume(&mut self, n: usize) {
+        let n = min(n, self.len);
+        self.start = (self.start + n) % CAP;
+        self.len -= n;
     }
 
     /// Returns true if the buffer is empty.
@@ -89,5 +112,25 @@ mod tests {
         assert_eq!(buffer.pop(), Some('E'));
         assert_eq!(buffer.len(), 0);
         assert_eq!(buffer.pop(), None);
+    }
+
+    #[test]
+    fn test_as_slices() {
+        let mut buffer = RingBuffer::<u8, 4>::new();
+        assert_eq!(buffer.as_slices(), ([].as_slice(), [].as_slice()));
+
+        for byte in [1, 2, 3] {
+            buffer.try_push(byte).unwrap();
+        }
+        assert_eq!(buffer.as_slices(), ([1, 2, 3].as_slice(), [].as_slice()));
+
+        buffer.consume(2); // pop 1 and 2
+        buffer.try_push(4).unwrap();
+        buffer.try_push(5).unwrap();
+        assert_eq!(buffer.as_slices(), ([3, 4].as_slice(), [5].as_slice()));
+
+        buffer.consume(100);
+        assert!(buffer.is_empty());
+        assert_eq!(buffer.as_slices(), ([].as_slice(), [].as_slice()));
     }
 }

@@ -55,16 +55,18 @@ impl Device {
 
     fn read(&mut self, uslice: USlice) -> Result<usize, ErrorCode> {
         let mut n = 0;
-        while n < uslice.len() {
-            // TODO: Implement RingBuffer::pop_slice.
-            let Some(byte) = self.buf.pop() else {
+        let (front, back) = self.buf.as_slices();
+        for chunk in [front, back] {
+            let len = min(chunk.len(), uslice.len() - n);
+            if len == 0 {
                 break;
-            };
+            }
 
-            uslice.subslice(n, 1)?.write(byte)?;
-            n += 1;
+            uslice.subslice(n, len)?.write_bytes(&chunk[..len])?;
+            n += len;
         }
 
+        self.buf.consume(n);
         Ok(n)
     }
 
