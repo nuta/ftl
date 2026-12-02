@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use alloc::collections::VecDeque;
 use core::cmp::min;
 
 use ftl_types::error::ErrorCode;
@@ -6,12 +6,12 @@ use ftl_types::error::ErrorCode;
 pub(super) const TCP_BUFFER_SIZE: usize = 32 * 1024;
 
 pub struct TcpBuffer {
-    bytes: Vec<u8>,
+    bytes: VecDeque<u8>,
 }
 
 impl TcpBuffer {
     pub fn new() -> Result<Self, ErrorCode> {
-        let mut bytes = Vec::new();
+        let mut bytes = VecDeque::new();
         bytes
             .try_reserve_exact(TCP_BUFFER_SIZE)
             .map_err(|_| ErrorCode::OutOfMemory)?;
@@ -30,54 +30,40 @@ impl TcpBuffer {
         TCP_BUFFER_SIZE.saturating_sub(self.bytes.len())
     }
 
-    /// Appends `bytes` to the buffer.
-    pub fn write(&mut self, bytes: &[u8]) -> Result<usize, ErrorCode> {
-        self.write_with(bytes.len(), |output| {
-            output.copy_from_slice(&bytes[..output.len()]);
-            output.len()
-        })
-    }
-
-    /// Appends up to `len` bytes to the buffer, using accessing its
-    /// `&mut [u8]` slice directly.
-    pub fn write_with<F>(&mut self, len: usize, writer: F) -> Result<usize, ErrorCode>
-    where
-        F: FnOnce(&mut [u8]) -> usize,
-    {
-        let copyable_len = min(len, self.writable_len());
-        if copyable_len == 0 {
-            return Ok(0);
-        }
-
-        // Try to reserve space for the new data.
-        let old_len = self.bytes.len();
-        self.bytes
-            .try_reserve(copyable_len)
-            .map_err(|_| ErrorCode::OutOfMemory)?;
-        self.bytes.resize(old_len + copyable_len, 0);
-
-        // Let callback write the new data.
-        let written_len = min(writer(&mut self.bytes[old_len..]), copyable_len);
-        self.bytes.truncate(old_len + written_len);
-        Ok(written_len)
+    /// Appends up to `writable_len()` bytes of `bytes` to the buffer.
+    pub fn write(&mut self, bytes: &[u8]) -> usize {
+        let len = min(bytes.len(), self.writable_len());
+        self.bytes.extend(&bytes[..len]);
+        len
     }
 
     /// Reads up to `len` bytes, and removes them from the buffer.
     pub fn read(&mut self, output: &mut [u8]) -> usize {
         let len = min(output.len(), self.readable_len());
-        output[..len].copy_from_slice(&self.bytes[..len]);
+        let (front, back) = self.bytes.as_slices();
+        let front_len = min(len, front.len());
+        output[..front_len].copy_from_slice(&front[..front_len]);
+        output[front_len..len].copy_from_slice(&back[..len - front_len]);
         self.consume(len);
         len
     }
 
-    /// Peeks up to `max_len` bytes from the buffer, starting at `offset`.
+    /// Peeks up to `max_len` contiguous bytes from the buffer, starting at
+    /// `offset`.
     pub fn peek(&self, offset: usize, max_len: usize) -> Option<&[u8]> {
         if max_len == 0 || offset >= self.readable_len() {
             return None;
         }
 
-        let end = min(offset.saturating_add(max_len), self.readable_len());
-        Some(&self.bytes[offset..end])
+        let (front, back) = self.bytes.as_slices();
+        let (slice, start) = if offset < front.len() {
+            (front, offset)
+        } else {
+            (back, offset - front.len())
+        };
+
+        let end = min(start.saturating_add(max_len), slice.len());
+        Some(&slice[start..end])
     }
 
     /// Discards first `len` bytes from the buffer.

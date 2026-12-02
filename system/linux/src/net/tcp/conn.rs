@@ -660,26 +660,12 @@ impl TcpConn {
         let written_len = if mutable.read_closed {
             // Process won't read any more data. Discard the payload, but
             // acknowledge it.
-            Ok(received_len)
-        } else {
+            received_len
+        } else if mutable.rx_buffer.writable_len() >= received_len {
             // Receive the TCP payload into the RX buffer.
-            mutable.rx_buffer.write_with(received_len, |buf| {
-                if buf.len() != received_len {
-                    return 0;
-                }
-
-                buf.copy_from_slice(payload);
-                received_len
-            })
-        };
-
-        // Writes to the RX buffer may fail on OOM.
-        let written_len = match written_len {
-            Ok(len) => len,
-            Err(e) => {
-                trace!("failed to write to RX buffer: {:?}", e);
-                0
-            }
+            mutable.rx_buffer.write(payload)
+        } else {
+            0
         };
 
         if written_len > 0 {
@@ -855,20 +841,18 @@ impl TcpConn {
                 if mutable.tx_buffer.writable_len() >= total_len {
                     // The connection is still writable and has enough space
                     // to write the entire frame. Write into the TX buffer.
-                    mutable.tx_buffer.write_with(total_len, |buf| {
-                        // Split the TX buffer into header/payload parts.
-                        let (header_buf, payload_buf) = buf.split_at_mut(header.len());
+                    mutable.tx_buffer.write(header);
 
-                        // Copy the header to the TX buffer.
-                        let mut written_len = 0;
-                        header_buf.copy_from_slice(header);
-                        written_len += header.len();
+                    let mut remaining = iovecs_len;
+                    for buf in iovecs.buffers() {
+                        if remaining == 0 {
+                            break;
+                        }
 
-                        // Copy the payload to the TX buffer.
-                        written_len += iovecs.copy_to(payload_buf);
-
-                        written_len
-                    })?;
+                        let len = min(remaining, buf.len());
+                        mutable.tx_buffer.write(&buf[..len]);
+                        remaining -= len;
+                    }
 
                     self.flush(&mut mutable);
                     return Ok(());
@@ -949,7 +933,7 @@ impl FileLike for TcpConn {
                     return Err(Errno::EPIPE);
                 }
 
-                let written_len = mutable.tx_buffer.write(buf).map_err(Errno::from)?;
+                let written_len = mutable.tx_buffer.write(buf);
                 if written_len > 0 {
                     self.flush(&mut mutable);
                     return Ok(written_len);
