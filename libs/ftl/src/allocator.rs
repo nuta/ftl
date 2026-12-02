@@ -3,19 +3,20 @@ use core::alloc::Layout;
 use core::ptr;
 
 use ftl_malloc::LinkedListAllocator;
-use ftl_utils::spinlock::SpinLock;
+
+use crate::mutex::Mutex;
 
 #[cfg_attr(target_os = "none", global_allocator)]
 static GLOBAL_ALLOCATOR: GlobalAllocator = GlobalAllocator::new();
 
 struct GlobalAllocator {
-    inner: SpinLock<LinkedListAllocator>,
+    inner: Mutex<LinkedListAllocator>,
 }
 
 impl GlobalAllocator {
     pub const fn new() -> Self {
         Self {
-            inner: SpinLock::new(LinkedListAllocator::new()),
+            inner: Mutex::new(LinkedListAllocator::new()),
         }
     }
 }
