@@ -1,4 +1,5 @@
 use alloc::vec::Vec;
+use core::cmp::min;
 use core::mem;
 
 use ftl_types::error::ErrorCode;
@@ -27,6 +28,7 @@ struct Mutable {
     destroyed: bool,
     threads: Vec<SharedRef<Thread>>,
     handles: FxHashMap<usize, AnyHandle>,
+    allocate_id_from: usize,
 }
 
 /// A handle space.
@@ -43,6 +45,7 @@ impl HandleSpace {
                 destroyed: false,
                 threads: Vec::new(),
                 handles: FxHashMap::new(),
+                allocate_id_from: 1,
             }),
         }
     }
@@ -106,6 +109,7 @@ impl HandleSpace {
         let new_id = Self::find_free_id(&dst_mutable)?;
         dst.do_insert(&mut dst_mutable, new_id, handle)?;
         src_mutable.handles.remove(&id.as_usize());
+        src_mutable.allocate_id_from = min(src_mutable.allocate_id_from, id.as_usize());
         Ok(new_id)
     }
 
@@ -130,7 +134,7 @@ impl HandleSpace {
     }
 
     fn find_free_id(mutable: &Mutable) -> Result<HandleId, ErrorCode> {
-        for raw_id in 1..=NUM_HANDLES_MAX {
+        for raw_id in mutable.allocate_id_from..=NUM_HANDLES_MAX {
             if !mutable.handles.contains_key(&raw_id) {
                 return Ok(HandleId::new(raw_id));
             }
@@ -168,6 +172,11 @@ impl HandleSpace {
             .reserve_slot()
             .map_err(|_| ErrorCode::OutOfMemory)?
             .insert(raw_id, handle.into());
+
+        if raw_id == mutable.allocate_id_from {
+            mutable.allocate_id_from = raw_id + 1;
+        }
+
         Ok(())
     }
 
@@ -209,10 +218,13 @@ impl HandleSpace {
 
     pub fn remove(&self, id: HandleId) -> Result<AnyHandle, ErrorCode> {
         let mut mutable = self.mutable.lock();
-        mutable
+        let handle = mutable
             .handles
             .remove(&id.as_usize())
-            .ok_or(ErrorCode::HandleNotFound)
+            .ok_or(ErrorCode::HandleNotFound)?;
+
+        mutable.allocate_id_from = min(mutable.allocate_id_from, id.as_usize());
+        Ok(handle)
     }
 }
 
