@@ -41,12 +41,21 @@ impl FutexTable {
         bitset: u32,
         sleep: Sleep,
     ) -> Result<(), Errno> {
+        // Check the current value first, before allocating a wait queue.
+        //
+        // FIXME: Page fault if the address is not mapped, and keeps the
+        //        lock held.
+        let current = unsafe { uaddr.read_volatile() };
+        if current != val {
+            return Err(Errno::EAGAIN);
+        }
+
         let wq = Arc::new(WaitQueue::new()?);
         let guard = sleep.guard(&wq);
 
         let mut waiters = self.waiters.lock();
 
-        // Check the current value.
+        // Check the current value again.
         //
         // FIXME: Page fault if the address is not mapped, and keeps the
         //        lock held.
