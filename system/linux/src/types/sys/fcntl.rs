@@ -1,4 +1,5 @@
 use crate::types::c_int;
+use crate::types::c_unsigned;
 
 pub const F_DUPFD: c_int = 0;
 pub const F_GETFD: c_int = 1;
@@ -31,3 +32,5 @@ pub const AT_SYMLINK_FOLLOW: c_int = 0x400;
 pub const AT_NO_AUTOMOUNT: c_int = 0x800;
 pub const AT_EMPTY_PATH: c_int = 0x1000;
 pub const AT_STATX_SYNC_TYPE: c_int = 0x6000;
+pub const RENAME_NOREPLACE: c_unsigned = 1;
+pub const RENAME_EXCHANGE: c_unsigned = 2;

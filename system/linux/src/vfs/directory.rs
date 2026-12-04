@@ -1,5 +1,6 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::any::Any;
 
 use ftl::time::WallTime;
 
@@ -30,6 +31,13 @@ impl DirEntry {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameMode {
+    Replace,
+    NoReplace,
+    Exchange,
+}
+
 /// A `readdir` offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DirOffset(usize);
@@ -44,7 +52,7 @@ impl DirOffset {
     }
 }
 
-pub trait Directory: Send + Sync {
+pub trait Directory: Any + Send + Sync {
     fn lookup(&self, name: &[u8]) -> Result<INode, Errno>;
     fn readdir(&self, offset: DirOffset) -> Result<Option<(DirEntry, DirOffset)>, Errno>;
 
@@ -119,6 +127,17 @@ pub trait Directory: Send + Sync {
 
     fn funlock(&self, holder: &FileLockHolder) {
         let _ = holder;
+    }
+
+    fn rename(
+        &self,
+        old_name: &[u8],
+        dest_dir: &dyn Directory,
+        new_name: &[u8],
+        mode: RenameMode,
+    ) -> Result<(), Errno> {
+        let _ = (old_name, dest_dir, new_name, mode);
+        Err(Errno::EROFS)
     }
 }
 

@@ -42,6 +42,7 @@ pub use directory::DirOffset;
 pub use directory::Directory;
 pub use directory::MemDir;
 pub use directory::OpenedDir;
+pub use directory::RenameMode;
 pub use embedded_file::EmbeddedFile;
 pub use epoll::Epoll;
 pub use eventfd::EventFd;

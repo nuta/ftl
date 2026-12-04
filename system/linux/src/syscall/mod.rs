@@ -83,6 +83,9 @@ mod readlink;
 mod readv;
 mod recvfrom;
 mod recvmsg;
+mod rename;
+mod renameat;
+mod renameat2;
 mod rmdir;
 mod rt_sigaction;
 mod rt_sigprocmask;
@@ -201,6 +204,9 @@ use self::readlink::sys_readlink;
 use self::readv::sys_readv;
 use self::recvfrom::sys_recvfrom;
 use self::recvmsg::sys_recvmsg;
+use self::rename::sys_rename;
+use self::renameat::sys_renameat;
+use self::renameat2::sys_renameat2;
 use self::rmdir::sys_rmdir;
 use self::rt_sigaction::sys_rt_sigaction;
 use self::rt_sigprocmask::sys_rt_sigprocmask;
@@ -341,6 +347,9 @@ use crate::types::sys::syscall::SYS_READLINK;
 use crate::types::sys::syscall::SYS_READV;
 use crate::types::sys::syscall::SYS_RECVFROM;
 use crate::types::sys::syscall::SYS_RECVMSG;
+use crate::types::sys::syscall::SYS_RENAME;
+use crate::types::sys::syscall::SYS_RENAMEAT;
+use crate::types::sys::syscall::SYS_RENAMEAT2;
 use crate::types::sys::syscall::SYS_RMDIR;
 use crate::types::sys::syscall::SYS_RT_SIGACTION;
 use crate::types::sys::syscall::SYS_RT_SIGPROCMASK;
@@ -485,6 +494,26 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_UNLINK => sys_unlink(current, arg0 as *const u8),
         SYS_UNLINKAT => sys_unlinkat(current, arg0 as c_int, arg1 as *const u8, arg2 as c_int),
         SYS_LINK => sys_link(current, arg0 as *const u8, arg1 as *const u8),
+        SYS_RENAME => sys_rename(current, arg0 as *const u8, arg1 as *const u8),
+        SYS_RENAMEAT => {
+            sys_renameat(
+                current,
+                arg0 as c_int,
+                arg1 as *const u8,
+                arg2 as c_int,
+                frame.arg3() as *const u8,
+            )
+        }
+        SYS_RENAMEAT2 => {
+            sys_renameat2(
+                current,
+                arg0 as c_int,
+                arg1 as *const u8,
+                arg2 as c_int,
+                frame.arg3() as *const u8,
+                frame.arg4() as c_unsigned,
+            )
+        }
         SYS_LINKAT => {
             sys_linkat(
                 current,
