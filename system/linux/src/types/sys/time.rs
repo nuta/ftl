@@ -46,6 +46,7 @@ impl TimeSpec {
 }
 
 #[allow(non_camel_case_types)]
+#[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct TimeVal {
     pub tv_sec: time_t,

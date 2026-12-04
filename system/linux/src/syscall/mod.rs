@@ -87,6 +87,7 @@ mod rt_sigprocmask;
 mod rt_sigreturn;
 mod sched_getaffinity;
 mod sched_yield;
+mod select;
 mod sendto;
 mod set_robust_list;
 mod set_tid_address;
@@ -201,6 +202,7 @@ use self::rt_sigprocmask::sys_rt_sigprocmask;
 use self::rt_sigreturn::sys_rt_sigreturn;
 use self::sched_getaffinity::sys_sched_getaffinity;
 use self::sched_yield::sys_sched_yield;
+use self::select::sys_select;
 use self::sendto::sys_sendto;
 use self::set_robust_list::sys_set_robust_list;
 use self::set_tid_address::sys_set_tid_address;
@@ -336,6 +338,7 @@ use crate::types::sys::syscall::SYS_RT_SIGPROCMASK;
 use crate::types::sys::syscall::SYS_RT_SIGRETURN;
 use crate::types::sys::syscall::SYS_SCHED_GETAFFINITY;
 use crate::types::sys::syscall::SYS_SCHED_YIELD;
+use crate::types::sys::syscall::SYS_SELECT;
 use crate::types::sys::syscall::SYS_SENDTO;
 use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
 use crate::types::sys::syscall::SYS_SET_TID_ADDRESS;
@@ -360,6 +363,7 @@ use crate::types::sys::syscall::SYS_WRITE;
 use crate::types::sys::syscall::SYS_WRITEV;
 use crate::types::sys::sysinfo::SysInfo;
 use crate::types::sys::time::TimeSpec;
+use crate::types::sys::time::TimeVal;
 use crate::types::sys::uio::IoVec;
 use crate::types::sys::utsname::UtsName;
 
@@ -589,6 +593,16 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg2 as *mut u8,
                 frame.arg3() as *mut u8,
                 frame.arg4() as *const TimeSpec,
+            )
+        }
+        SYS_SELECT => {
+            sys_select(
+                current,
+                arg0 as c_int,
+                arg1 as *mut u8,
+                arg2 as *mut u8,
+                frame.arg3() as *mut u8,
+                frame.arg4() as *const TimeVal,
             )
         }
         SYS_READV => sys_readv(current, arg0 as c_int, arg1 as *const IoVec, arg2 as c_int),
