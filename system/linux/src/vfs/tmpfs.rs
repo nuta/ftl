@@ -14,6 +14,9 @@ use crate::types::sys::stat::Stat;
 use crate::types::sys::time::TimeSpec;
 use crate::vfs::DirEntry;
 use crate::vfs::DirOffset;
+use crate::vfs::FileLock;
+use crate::vfs::FileLockHolder;
+use crate::vfs::FileLockMode;
 use crate::vfs::Directory;
 use crate::vfs::FileLike;
 use crate::vfs::INode;
@@ -101,6 +104,7 @@ impl FileInner {
 
 pub struct TmpFile {
     inner: Mutex<FileInner>,
+    lock: FileLock,
 }
 
 impl TmpFile {
@@ -113,11 +117,26 @@ impl TmpFile {
                 gid: 0,
                 times: Times::now(),
             }),
+            lock: FileLock::new(),
         }
     }
 }
 
 impl FileLike for TmpFile {
+    fn flock(
+        &self,
+        holder: &FileLockHolder,
+        mode: FileLockMode,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<(), Errno> {
+        self.lock.lock(holder, mode, nonblocking, sleep)
+    }
+
+    fn funlock(&self, holder: &FileLockHolder) {
+        self.lock.unlock(holder);
+    }
+
     fn read(
         &self,
         buf: &mut [u8],
@@ -383,6 +402,7 @@ struct DirInner {
 
 pub struct TmpDir {
     inner: Mutex<DirInner>,
+    lock: FileLock,
 }
 
 impl TmpDir {
@@ -395,6 +415,7 @@ impl TmpDir {
                 gid: 0,
                 times: Times::now(),
             }),
+            lock: FileLock::new(),
         }
     }
 
@@ -413,6 +434,20 @@ impl TmpDir {
 }
 
 impl Directory for TmpDir {
+    fn flock(
+        &self,
+        holder: &FileLockHolder,
+        mode: FileLockMode,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<(), Errno> {
+        self.lock.lock(holder, mode, nonblocking, sleep)
+    }
+
+    fn funlock(&self, holder: &FileLockHolder) {
+        self.lock.unlock(holder);
+    }
+
     fn lookup(&self, name: &[u8]) -> Result<INode, Errno> {
         let inner = self.inner.lock();
         for entry in inner.entries.iter() {

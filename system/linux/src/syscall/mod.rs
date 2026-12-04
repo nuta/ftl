@@ -34,6 +34,7 @@ mod fchmodat;
 mod fchown;
 mod fchownat;
 mod fcntl;
+mod flock;
 mod fork;
 mod fstat;
 mod fsync;
@@ -151,6 +152,7 @@ use self::fchmodat::sys_fchmodat;
 use self::fchown::sys_fchown;
 use self::fchownat::sys_fchownat;
 use self::fcntl::sys_fcntl;
+use self::flock::sys_flock;
 use self::fork::sys_fork;
 use self::fstat::sys_fstat;
 use self::fsync::sys_fsync;
@@ -287,6 +289,7 @@ use crate::types::sys::syscall::SYS_FCHOWN;
 use crate::types::sys::syscall::SYS_FCHOWNAT;
 use crate::types::sys::syscall::SYS_FCNTL;
 use crate::types::sys::syscall::SYS_FDATASYNC;
+use crate::types::sys::syscall::SYS_FLOCK;
 use crate::types::sys::syscall::SYS_FORK;
 use crate::types::sys::syscall::SYS_FSTAT;
 use crate::types::sys::syscall::SYS_FSYNC;
@@ -410,6 +413,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_FTRUNCATE => sys_ftruncate(current, arg0 as c_int, arg1 as off_t),
         SYS_FSYNC => sys_fsync(current, arg0 as c_int),
         SYS_FDATASYNC => sys_fsync(current, arg0 as c_int),
+        SYS_FLOCK => sys_flock(current, arg0 as c_int, arg1 as c_int),
         SYS_PREAD64 => {
             sys_pread64(
                 current,

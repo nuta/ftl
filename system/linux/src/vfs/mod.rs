@@ -23,6 +23,7 @@ mod directory;
 mod embedded_file;
 mod epoll;
 mod eventfd;
+mod flock;
 mod ftlfs;
 mod inode;
 mod path;
@@ -44,6 +45,9 @@ pub use directory::OpenedDir;
 pub use embedded_file::EmbeddedFile;
 pub use epoll::Epoll;
 pub use eventfd::EventFd;
+pub use flock::FileLock;
+pub use flock::FileLockHolder;
+pub use flock::FileLockMode;
 pub use ftlfs::FtlFs;
 pub use inode::INode;
 pub use path::MAX_FOLLOWS;
@@ -348,6 +352,21 @@ pub trait FileLike: Send + Sync {
 
     fn wait_queue(&self) -> Option<&WaitQueue> {
         None
+    }
+
+    fn flock(
+        &self,
+        holder: &FileLockHolder,
+        mode: FileLockMode,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<(), Errno> {
+        let _ = (holder, mode, nonblocking, sleep);
+        Err(Errno::ENOLCK)
+    }
+
+    fn funlock(&self, holder: &FileLockHolder) {
+        let _ = holder;
     }
 
     fn as_epoll(&self) -> Option<&Epoll> {

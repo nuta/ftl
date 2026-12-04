@@ -7,6 +7,8 @@ use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFDIR;
 use crate::types::sys::stat::Stat;
 use crate::vfs::FileLike;
+use crate::vfs::FileLockHolder;
+use crate::vfs::FileLockMode;
 use crate::vfs::INode;
 use crate::vfs::PathNode;
 use crate::vfs::addr_as_ino;
@@ -103,6 +105,21 @@ pub trait Directory: Send + Sync {
         let first_entry = self.readdir(DirOffset::new(0))?;
         Ok(first_entry.is_none())
     }
+
+    fn flock(
+        &self,
+        holder: &FileLockHolder,
+        mode: FileLockMode,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<(), Errno> {
+        let _ = (holder, mode, nonblocking, sleep);
+        Err(Errno::ENOLCK)
+    }
+
+    fn funlock(&self, holder: &FileLockHolder) {
+        let _ = holder;
+    }
 }
 
 pub struct MemDir {
@@ -187,5 +204,19 @@ impl FileLike for OpenedDir {
 
     fn fsync(&self) -> Result<(), Errno> {
         self.dir.fsync()
+    }
+
+    fn flock(
+        &self,
+        holder: &FileLockHolder,
+        mode: FileLockMode,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<(), Errno> {
+        self.dir.flock(holder, mode, nonblocking, sleep)
+    }
+
+    fn funlock(&self, holder: &FileLockHolder) {
+        self.dir.funlock(holder);
     }
 }

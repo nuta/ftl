@@ -26,6 +26,8 @@ use crate::types::unistd::SEEK_END;
 use crate::types::unistd::SEEK_SET;
 use crate::vfs::DirOffset;
 use crate::vfs::FileLike;
+use crate::vfs::FileLockHolder;
+use crate::vfs::FileLockMode;
 use crate::vfs::INode;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
@@ -72,6 +74,7 @@ pub struct OpenFile {
     file: Arc<dyn FileLike>,
     mutable: Mutex<Mutable>,
     pos: Mutex<usize>,
+    flock_holder: FileLockHolder,
 }
 
 impl OpenFile {
@@ -83,6 +86,7 @@ impl OpenFile {
                 close_listeners: Vec::new(),
             }),
             pos: Mutex::new(0),
+            flock_holder: FileLockHolder::new(),
         }
     }
 
@@ -303,6 +307,19 @@ impl OpenFile {
     pub fn accept(&self, sleep: Sleep<'_>) -> Result<Arc<dyn FileLike>, Errno> {
         self.file.accept(self.nonblocking(), sleep)
     }
+
+    pub fn flock(
+        &self,
+        mode: FileLockMode,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<(), Errno> {
+        self.file.flock(&self.flock_holder, mode, nonblocking, sleep)
+    }
+
+    pub fn funlock(&self) {
+        self.file.funlock(&self.flock_holder);
+    }
 }
 
 impl Deref for OpenFile {
@@ -315,6 +332,8 @@ impl Deref for OpenFile {
 
 impl Drop for OpenFile {
     fn drop(&mut self) {
+        self.funlock();
+
         let mut mutable = self.mutable.lock();
 
         // Notify all listeners.

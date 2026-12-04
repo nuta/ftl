@@ -65,6 +65,7 @@ pub const SYS_EXIT: usize = 60;
 pub const SYS_WAIT4: usize = 61;
 pub const SYS_UNAME: usize = 63;
 pub const SYS_FCNTL: usize = 72;
+pub const SYS_FLOCK: usize = 73;
 pub const SYS_FSYNC: usize = 74;
 pub const SYS_FDATASYNC: usize = 75;
 pub const SYS_TRUNCATE: usize = 76;
