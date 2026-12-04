@@ -557,6 +557,17 @@ impl Process {
         Ok(())
     }
 
+    pub fn fchdir(&self, fd: c_int) -> Result<(), Errno> {
+        let file = self.fd_table.lock().get(fd)?.clone();
+        let Some(pnode) = file.pnode() else {
+            return Err(Errno::ENOTDIR);
+        };
+
+        let mut mutable = self.mutable.lock();
+        mutable.cwd = pnode;
+        Ok(())
+    }
+
     pub fn umask(&self) -> u32 {
         let mutable = self.mutable.lock();
         mutable.umask

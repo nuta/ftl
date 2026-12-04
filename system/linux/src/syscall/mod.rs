@@ -28,6 +28,7 @@ mod exit;
 mod exit_group;
 mod faccessat;
 mod faccessat2;
+mod fchdir;
 mod fchmod;
 mod fchmodat;
 mod fchown;
@@ -141,6 +142,7 @@ use self::exit::sys_exit;
 use self::exit_group::sys_exit_group;
 use self::faccessat::sys_faccessat;
 use self::faccessat2::sys_faccessat2;
+use self::fchdir::sys_fchdir;
 use self::fchmod::sys_fchmod;
 use self::fchmodat::sys_fchmodat;
 use self::fchown::sys_fchown;
@@ -271,6 +273,7 @@ use crate::types::sys::syscall::SYS_EXIT;
 use crate::types::sys::syscall::SYS_EXIT_GROUP;
 use crate::types::sys::syscall::SYS_FACCESSAT;
 use crate::types::sys::syscall::SYS_FACCESSAT2;
+use crate::types::sys::syscall::SYS_FCHDIR;
 use crate::types::sys::syscall::SYS_FCHMOD;
 use crate::types::sys::syscall::SYS_FCHMODAT;
 use crate::types::sys::syscall::SYS_FCHOWN;
@@ -524,6 +527,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_READLINK => sys_readlink(current, arg0 as *const u8, arg1 as *mut u8, arg2),
         SYS_CLOSE => sys_close(current, arg0 as c_int),
         SYS_CHDIR => sys_chdir(current, arg0 as *const u8),
+        SYS_FCHDIR => sys_fchdir(current, arg0 as c_int),
         SYS_GETCWD => sys_getcwd(current, arg0 as *mut u8, arg1),
         SYS_GETDENTS64 => sys_getdents64(current, arg0 as c_int, arg1 as *mut c_void, arg2),
         SYS_DUP2 => sys_dup2(current, arg0 as c_int, arg1 as c_int),
