@@ -81,6 +81,7 @@ mod read;
 mod readlink;
 mod readv;
 mod recvfrom;
+mod recvmsg;
 mod rmdir;
 mod rt_sigaction;
 mod rt_sigprocmask;
@@ -88,6 +89,7 @@ mod rt_sigreturn;
 mod sched_getaffinity;
 mod sched_yield;
 mod select;
+mod sendmsg;
 mod sendto;
 mod set_robust_list;
 mod set_tid_address;
@@ -196,6 +198,7 @@ use self::read::sys_read;
 use self::readlink::sys_readlink;
 use self::readv::sys_readv;
 use self::recvfrom::sys_recvfrom;
+use self::recvmsg::sys_recvmsg;
 use self::rmdir::sys_rmdir;
 use self::rt_sigaction::sys_rt_sigaction;
 use self::rt_sigprocmask::sys_rt_sigprocmask;
@@ -203,6 +206,7 @@ use self::rt_sigreturn::sys_rt_sigreturn;
 use self::sched_getaffinity::sys_sched_getaffinity;
 use self::sched_yield::sys_sched_yield;
 use self::select::sys_select;
+use self::sendmsg::sys_sendmsg;
 use self::sendto::sys_sendto;
 use self::set_robust_list::sys_set_robust_list;
 use self::set_tid_address::sys_set_tid_address;
@@ -243,6 +247,7 @@ use crate::types::sys::poll::PollFd;
 use crate::types::sys::poll::nfds_t;
 use crate::types::sys::resource::RLimit;
 use crate::types::sys::resource::RUsage;
+use crate::types::sys::socket::MsgHdr;
 use crate::types::sys::stat::Stat;
 use crate::types::sys::stat::Statx;
 use crate::types::sys::syscall::SYS_ACCEPT;
@@ -332,6 +337,7 @@ use crate::types::sys::syscall::SYS_READ;
 use crate::types::sys::syscall::SYS_READLINK;
 use crate::types::sys::syscall::SYS_READV;
 use crate::types::sys::syscall::SYS_RECVFROM;
+use crate::types::sys::syscall::SYS_RECVMSG;
 use crate::types::sys::syscall::SYS_RMDIR;
 use crate::types::sys::syscall::SYS_RT_SIGACTION;
 use crate::types::sys::syscall::SYS_RT_SIGPROCMASK;
@@ -339,6 +345,7 @@ use crate::types::sys::syscall::SYS_RT_SIGRETURN;
 use crate::types::sys::syscall::SYS_SCHED_GETAFFINITY;
 use crate::types::sys::syscall::SYS_SCHED_YIELD;
 use crate::types::sys::syscall::SYS_SELECT;
+use crate::types::sys::syscall::SYS_SENDMSG;
 use crate::types::sys::syscall::SYS_SENDTO;
 use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
 use crate::types::sys::syscall::SYS_SET_TID_ADDRESS;
@@ -443,6 +450,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 frame.arg5(),
             )
         }
+        SYS_RECVMSG => sys_recvmsg(current, arg0 as c_int, arg1 as *mut MsgHdr, arg2 as c_int),
+        SYS_SENDMSG => sys_sendmsg(current, arg0 as c_int, arg1 as *const MsgHdr, arg2 as c_int),
         SYS_OPEN => sys_open(current, arg0 as *const u8, arg1 as c_int, arg2 as u32),
         SYS_CREAT => sys_creat(current, arg0 as *const u8, arg1 as u32),
         SYS_ACCESS => sys_access(current, arg0 as *const u8, arg1 as c_int),

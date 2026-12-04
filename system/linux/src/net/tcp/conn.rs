@@ -880,15 +880,16 @@ impl TcpConn {
 }
 
 impl FileLike for TcpConn {
-    fn recvfrom(
+    fn recvmsg(
         &self,
-        buf: &mut [u8],
+        iovecs: &IoVecSlice,
         _flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
         // TODO: Implement flags
-        let n = self.recv(buf, nonblocking, sleep)?;
+        let mut pos = 0;
+        let n = self.readv(iovecs, &mut pos, nonblocking, sleep)?;
         let addr = self.peer_addr()?;
         Ok((n, addr))
     }
@@ -903,15 +904,27 @@ impl FileLike for TcpConn {
         self.recv(buf, nonblocking, sleep)
     }
 
-    fn sendto(
+    fn sendmsg(
         &self,
-        buf: &[u8],
+        iovecs: &IoVecSlice,
         _dest: Option<SockAddr>,
         _flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         // TODO: Handle dest and flags
+        let mut pos = 0;
+        self.writev(iovecs, &mut pos, false, nonblocking, sleep)
+    }
+
+    fn write(
+        &self,
+        buf: &[u8],
+        _pos: &mut usize,
+        _append: bool,
+        nonblocking: bool,
+        sleep: Sleep<'_>,
+    ) -> Result<usize, Errno> {
         if buf.is_empty() {
             return Ok(0);
         }
@@ -957,17 +970,6 @@ impl FileLike for TcpConn {
 
             sleep_guard.wait()?;
         }
-    }
-
-    fn write(
-        &self,
-        buf: &[u8],
-        _pos: &mut usize,
-        _append: bool,
-        nonblocking: bool,
-        sleep: Sleep<'_>,
-    ) -> Result<usize, Errno> {
-        self.sendto(buf, None, 0, nonblocking, sleep)
     }
 
     fn peer_addr(&self) -> Result<SockAddr, Errno> {

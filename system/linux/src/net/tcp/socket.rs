@@ -23,6 +23,7 @@ use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
 use crate::vfs::FileLike;
+use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
@@ -291,25 +292,26 @@ impl FileLike for TcpSocket {
         self.as_conn()?.do_shutdown(how)
     }
 
-    fn recvfrom(
+    fn recvmsg(
         &self,
-        buf: &mut [u8],
+        iovecs: &IoVecSlice,
         flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
-        self.as_conn()?.recvfrom(buf, flags, nonblocking, sleep)
+        self.as_conn()?.recvmsg(iovecs, flags, nonblocking, sleep)
     }
 
-    fn sendto(
+    fn sendmsg(
         &self,
-        buf: &[u8],
+        iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.as_conn()?.sendto(buf, dest, flags, nonblocking, sleep)
+        self.as_conn()?
+            .sendmsg(iovecs, dest, flags, nonblocking, sleep)
     }
 
     fn read(

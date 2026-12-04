@@ -1,5 +1,3 @@
-use core::slice;
-
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
@@ -10,6 +8,8 @@ use crate::types::size_t;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::write_sockaddr;
+use crate::types::sys::uio::IoVec;
+use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
@@ -31,7 +31,10 @@ pub fn sys_recvfrom(
         return Err(Errno::EFAULT);
     }
 
-    let bytes = unsafe { slice::from_raw_parts_mut(buf.cast(), len) };
+    let iovec = IoVec {
+        iov_base: buf,
+        iov_len: len,
+    };
 
     let process = current.process();
     let file = {
@@ -39,8 +42,8 @@ pub fn sys_recvfrom(
         fd_table.get(fd)?.clone()
     };
 
-    let (n, addr) = file.recvfrom(
-        bytes,
+    let (n, addr) = file.recvmsg(
+        &IoVecSlice::new(&iovec, 1),
         flags,
         Sleep::Interruptible {
             thread: current,

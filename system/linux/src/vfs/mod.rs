@@ -1,4 +1,6 @@
 use alloc::sync::Arc;
+use alloc::vec::Vec;
+use core::cmp::min;
 use core::ptr;
 use core::slice;
 
@@ -96,6 +98,24 @@ impl<'a> IoVecSlice<'a> {
                 slice::from_raw_parts_mut(iovec.iov_base as *mut u8, iovec.iov_len)
             })
     }
+
+    pub fn scatter(&self, src: &[u8]) -> usize {
+        let mut copied = 0;
+        for dst in self.buffers_mut() {
+            let len = min(dst.len(), src.len() - copied);
+            dst[..len].copy_from_slice(&src[copied..copied + len]);
+            copied += len;
+        }
+        copied
+    }
+
+    pub fn gather(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(self.total_len());
+        for src in self.buffers() {
+            bytes.extend_from_slice(src);
+        }
+        bytes
+    }
 }
 
 pub trait FileLike: Send + Sync {
@@ -133,26 +153,26 @@ pub trait FileLike: Send + Sync {
         Err(Errno::ENOTSOCK)
     }
 
-    fn recvfrom(
+    fn recvmsg(
         &self,
-        buf: &mut [u8],
+        iovecs: &IoVecSlice,
         flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
-        let _ = (buf, flags, nonblocking, sleep);
+        let _ = (iovecs, flags, nonblocking, sleep);
         Err(Errno::ENOTSOCK)
     }
 
-    fn sendto(
+    fn sendmsg(
         &self,
-        buf: &[u8],
+        iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let _ = (buf, dest, flags, nonblocking, sleep);
+        let _ = (iovecs, dest, flags, nonblocking, sleep);
         Err(Errno::ENOTSOCK)
     }
 

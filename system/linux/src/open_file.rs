@@ -275,25 +275,25 @@ impl OpenFile {
         Ok(written)
     }
 
-    pub fn recvfrom(
+    pub fn recvmsg(
         &self,
-        buf: &mut [u8],
+        iovecs: &IoVecSlice,
         flags: c_int,
         sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.recvfrom(buf, flags, nonblocking, sleep)
+        self.file.recvmsg(iovecs, flags, nonblocking, sleep)
     }
 
-    pub fn sendto(
+    pub fn sendmsg(
         &self,
-        buf: &[u8],
+        iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         flags: c_int,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.sendto(buf, dest, flags, nonblocking, sleep)
+        self.file.sendmsg(iovecs, dest, flags, nonblocking, sleep)
     }
 
     pub fn connect(&self, addr: SockAddr, sleep: Sleep<'_>) -> Result<(), Errno> {

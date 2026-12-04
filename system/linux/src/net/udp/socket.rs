@@ -8,6 +8,7 @@ use ftl::time::MonoTimeExt;
 use ftl_types::error::ErrorCode;
 use ftl_types::time::Duration;
 
+use super::rx_queue::Datagram;
 use super::rx_queue::RxQueue;
 use crate::net::ipv4::Endpoint;
 use crate::net::tcpip::BindGuard;
@@ -22,7 +23,9 @@ use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::time::TimeVal;
+use crate::types::sys::uio::IoVec;
 use crate::vfs::FileLike;
+use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
@@ -81,7 +84,7 @@ impl UdpSocket {
         Ok(port)
     }
 
-    fn send(&self, buf: &[u8], dest: Option<SockAddr>) -> Result<usize, Errno> {
+    fn send(&self, iovecs: &IoVecSlice, dest: Option<SockAddr>) -> Result<usize, Errno> {
         let remote = match (dest, self.rx_queue.peer()) {
             // The peer address is explicitly provided.
             (Some(SockAddr::Inet { ip, port }), _) => Endpoint { ip, port },
@@ -95,13 +98,14 @@ impl UdpSocket {
             return Err(Errno::EINVAL);
         }
 
-        if buf.len() > MAX_PAYLOAD_LEN {
+        let len = iovecs.total_len();
+        if len > MAX_PAYLOAD_LEN {
             return Err(Errno::EMSGSIZE);
         }
 
         let local_port = self.ensure_bound()?;
-        self.tcpip.send_udp(remote, local_port, &buf.to_vec())?;
-        Ok(buf.len())
+        self.tcpip.send_udp(remote, local_port, &iovecs.gather())?;
+        Ok(len)
     }
 
     fn get_recv_deadline(&self, now: MonoTime) -> Option<MonoTime> {
@@ -113,20 +117,12 @@ impl UdpSocket {
         Some(now + timeout)
     }
 
-    fn recv(
-        &self,
-        buf: &mut [u8],
-        nonblocking: bool,
-        sleep: Sleep<'_>,
-    ) -> Result<(usize, Endpoint), Errno> {
+    fn recv(&self, nonblocking: bool, sleep: Sleep<'_>) -> Result<Datagram, Errno> {
         let deadline = self.get_recv_deadline(MonoTime::now());
         let sleep_guard = sleep.guard(&self.wait_queue);
         loop {
             if let Some(datagram) = self.rx_queue.pop() {
-                // Received a datagram.
-                let len = min(buf.len(), datagram.payload.len());
-                buf[..len].copy_from_slice(&datagram.payload[..len]);
-                return Ok((len, datagram.src));
+                return Ok(datagram);
             }
 
             if nonblocking {
@@ -244,30 +240,31 @@ impl FileLike for UdpSocket {
         }
     }
 
-    fn recvfrom(
+    fn recvmsg(
         &self,
-        buf: &mut [u8],
+        iovecs: &IoVecSlice,
         _flags: c_int,
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
-        let (n, src) = self.recv(buf, nonblocking, sleep)?;
+        let datagram = self.recv(nonblocking, sleep)?;
+        let n = iovecs.scatter(&datagram.payload);
         let addr = SockAddr::Inet {
-            ip: src.ip,
-            port: src.port,
+            ip: datagram.src.ip,
+            port: datagram.src.port,
         };
         Ok((n, addr))
     }
 
-    fn sendto(
+    fn sendmsg(
         &self,
-        buf: &[u8],
+        iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         _flags: c_int,
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.send(buf, dest)
+        self.send(iovecs, dest)
     }
 
     fn read(
@@ -277,8 +274,10 @@ impl FileLike for UdpSocket {
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let (n, _) = self.recv(buf, nonblocking, sleep)?;
-        Ok(n)
+        let datagram = self.recv(nonblocking, sleep)?;
+        let len = min(buf.len(), datagram.payload.len());
+        buf[..len].copy_from_slice(&datagram.payload[..len]);
+        Ok(len)
     }
 
     fn write(
@@ -289,6 +288,11 @@ impl FileLike for UdpSocket {
         _nonblocking: bool,
         _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.send(buf, None)
+        let iovec = IoVec {
+            iov_base: buf.as_ptr().cast_mut().cast(),
+            iov_len: buf.len(),
+        };
+
+        self.send(&IoVecSlice::new(&iovec, 1), None)
     }
 }

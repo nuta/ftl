@@ -3,9 +3,11 @@ use core::mem::size_of;
 use core::slice;
 
 use crate::types::c_int;
+use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::O_CLOEXEC;
 use crate::types::sys::fcntl::O_NONBLOCK;
+use crate::types::sys::uio::IoVec;
 
 pub const SOCK_NONBLOCK: c_int = O_NONBLOCK;
 pub const SOCK_CLOEXEC: c_int = O_CLOEXEC;
@@ -41,6 +43,18 @@ pub struct SockAddrIn {
     sin_port: u16,
     sin_addr: InAddr,
     sin_zero: [u8; 8],
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct MsgHdr {
+    pub msg_name: *mut u8,
+    pub msg_namelen: u32,
+    pub msg_iov: *const IoVec,
+    pub msg_iovlen: usize,
+    pub msg_control: *mut c_void,
+    pub msg_controllen: usize,
+    pub msg_flags: c_int,
 }
 
 #[derive(Clone, Copy)]
