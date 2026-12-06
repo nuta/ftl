@@ -134,7 +134,7 @@ pub trait Directory: Any + Send + Sync {
         mode: RenameMode,
     ) -> Result<(), Errno> {
         let _ = (old_name, dest_dir, new_name, mode);
-        Err(Errno::EROFS)
+        Err(Errno::EPERM)
     }
 }
 

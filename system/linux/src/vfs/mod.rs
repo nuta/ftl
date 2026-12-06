@@ -30,6 +30,7 @@ mod inode;
 mod path;
 mod pipe;
 mod procfs;
+mod rename;
 mod root_dir;
 mod symlink;
 mod tmpfs;

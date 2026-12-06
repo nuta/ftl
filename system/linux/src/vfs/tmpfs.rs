@@ -2,8 +2,10 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::any::Any;
 use core::cmp::min;
+use core::ptr;
 
 use ftl::mutex::Mutex;
+use ftl::mutex::MutexGuard;
 use ftl::time::WallTime;
 use ftl::time::WallTimeExt;
 
@@ -23,8 +25,12 @@ use crate::vfs::FileLockMode;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::IoVecSlice;
+use crate::vfs::RenameMode;
 use crate::vfs::Symlink;
 use crate::vfs::addr_as_ino;
+use crate::vfs::rename::RenameAction;
+use crate::vfs::rename::RenameLock;
+use crate::vfs::rename::is_in_subtree;
 use crate::wait_queue::Sleep;
 
 struct Times {
@@ -404,6 +410,16 @@ impl<T> EntryList<T> {
         let (_offset, item) = self.items.remove(index);
         Some(item)
     }
+
+    fn find_mut<P>(&mut self, pred: P) -> Option<&mut T>
+    where
+        P: Fn(&T) -> bool,
+    {
+        self.items
+            .iter_mut()
+            .map(|(_, item)| item)
+            .find(|item| pred(item))
+    }
 }
 
 struct DirInner {
@@ -433,6 +449,18 @@ impl DirInner {
         None
     }
 
+    fn insert(&mut self, name: &[u8], inode: INode) -> Result<(), Errno> {
+        let existing = self.entries.find_mut(|entry| *entry.name == *name);
+        if let Some(entry) = existing {
+            entry.inode = inode;
+        } else {
+            self.entries.try_push(DirEntry::new(name, inode))?;
+        }
+
+        self.times.update_mtime();
+        Ok(())
+    }
+
     fn remove(&mut self, name: &[u8]) {
         self.entries.remove(|entry| *entry.name == *name);
         self.times.update_mtime();
@@ -455,8 +483,60 @@ fn mark_dir_removed(dir: &Arc<dyn Directory>) -> Result<(), Errno> {
     Ok(())
 }
 
+enum RenameDirs<'a> {
+    Same(MutexGuard<'a, DirInner>),
+    Different {
+        old: MutexGuard<'a, DirInner>,
+        dest: MutexGuard<'a, DirInner>,
+    },
+}
+
+/// Locks two different directories.
+fn lock_two_dirs<'a>(
+    old_dir: &'a TmpDir,
+    dest_dir: &'a TmpDir,
+) -> Result<(MutexGuard<'a, DirInner>, MutexGuard<'a, DirInner>), Errno> {
+    // Lock order: the parent then the child (the same order as rmdir).
+    if dest_dir.has_descendant_dir(old_dir)? {
+        let dest = dest_dir.inner.lock();
+        let old = old_dir.inner.lock();
+        Ok((old, dest))
+    } else {
+        let old = old_dir.inner.lock();
+        let dest = dest_dir.inner.lock();
+        Ok((old, dest))
+    }
+}
+
+impl<'a> RenameDirs<'a> {
+    fn lock(old_dir: &'a TmpDir, dest_dir: &'a TmpDir) -> Result<Self, Errno> {
+        let dirs = if ptr::eq(old_dir, dest_dir) {
+            RenameDirs::Same(old_dir.inner.lock())
+        } else {
+            let (old, dest) = lock_two_dirs(old_dir, dest_dir)?;
+            RenameDirs::Different { old, dest }
+        };
+
+        Ok(dirs)
+    }
+
+    fn old(&mut self) -> &mut DirInner {
+        match self {
+            RenameDirs::Same(inner) => inner,
+            RenameDirs::Different { old, .. } => old,
+        }
+    }
+
+    fn dest(&mut self) -> &mut DirInner {
+        match self {
+            RenameDirs::Same(inner) => inner,
+            RenameDirs::Different { dest, .. } => dest,
+        }
+    }
+}
+
 pub struct TmpFs {
-    _private: (),
+    rename_lock: RenameLock,
 }
 
 impl FileSystem for TmpFs {}
@@ -469,7 +549,10 @@ pub struct TmpDir {
 
 impl TmpDir {
     pub fn new_root(mode: u32) -> Self {
-        let fs = TmpFs { _private: () };
+        let fs = TmpFs {
+            rename_lock: RenameLock::new(),
+        };
+
         Self::new(Arc::new(fs), mode)
     }
 
@@ -508,11 +591,81 @@ impl TmpDir {
         inner.times.update_mtime();
         Ok(())
     }
+
+    fn has_descendant_dir(&self, dir: &TmpDir) -> Result<bool, Errno> {
+        let mut offset = DirOffset::new(0);
+        while let Some((entry, next)) = self.readdir(offset)? {
+            if let INode::Dir(child) = entry.inode
+                && is_in_subtree(child, dir)?
+            {
+                return Ok(true);
+            }
+
+            offset = next;
+        }
+
+        Ok(false)
+    }
 }
 
 impl Directory for TmpDir {
     fn fs(&self) -> &dyn FileSystem {
         self.fs.as_ref()
+    }
+
+    fn rename(
+        &self,
+        old_name: &[u8],
+        dest_dir: &dyn Directory,
+        new_name: &[u8],
+        mode: RenameMode,
+    ) -> Result<(), Errno> {
+        let guard = self
+            .fs
+            .rename_lock
+            .lock(self, old_name, dest_dir, new_name, mode)?;
+
+        // Cast to TmpDir. This should not fail, since renameat2 checks if
+        // both src/dest dirs are in the same file system.
+        let Some(dest_dir) = (dest_dir as &dyn Any).downcast_ref::<TmpDir>() else {
+            return Err(Errno::EXDEV);
+        };
+
+        // Lock the source and dest dirs.
+        let mut dirs = RenameDirs::lock(self, dest_dir)?;
+
+        if dirs.dest().removed {
+            return Err(Errno::ENOENT);
+        }
+
+        // Look up src/dst paths again under the dir locks. They may have been
+        // deleted or created since RenameLock::lock looked them up.
+        let Some(src) = dirs.old().find(old_name) else {
+            return Err(Errno::ENOENT);
+        };
+
+        // The existing inode at the destination path. None if it is missing.
+        let dst = dirs.dest().find(new_name);
+
+        guard.commit(src, dst, |action| {
+            match action {
+                RenameAction::Move { src, existing } => {
+                    if let Some(INode::Dir(replaced_dir)) = &existing {
+                        // When moving a directory, remove the destination first.
+                        mark_dir_removed(replaced_dir)?;
+                    }
+
+                    dirs.dest().insert(new_name, src)?;
+                    dirs.old().remove(old_name);
+                }
+                RenameAction::Exchange { src, dst } => {
+                    dirs.old().insert(old_name, dst)?;
+                    dirs.dest().insert(new_name, src)?;
+                }
+            }
+
+            Ok(())
+        })
     }
 
     fn flock(
