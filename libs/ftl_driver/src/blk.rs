@@ -1,7 +1,6 @@
 use crate::device::Device;
 use crate::env::Env;
 
-pub const SECTOR_SIZE: usize = 512;
 pub const MAX_SEGMENTS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +25,7 @@ pub struct Segment {
 #[derive(Debug)]
 pub struct Request<'a> {
     pub op: Op,
-    pub sector: u64,
+    pub block: u64,
     pub segments: &'a [Segment],
 }
 
@@ -35,7 +34,8 @@ pub trait Driver: Send + Sync {
     where
         Self: Sized;
 
-    fn num_sectors(&self) -> u64;
+    fn block_size(&self) -> usize;
+    fn num_blocks(&self) -> u64;
     fn max_inflight(&self) -> usize;
     fn try_submit(&self, env: &dyn Env, request: &Request<'_>) -> Result<usize, Error>;
     fn handle_interrupt(&self, env: &dyn Env);

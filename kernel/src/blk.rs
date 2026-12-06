@@ -6,7 +6,6 @@ use alloc::vec::Vec;
 use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
 use ftl_driver::blk::MAX_SEGMENTS;
-use ftl_driver::blk::SECTOR_SIZE;
 use ftl_driver::blk::Segment;
 use ftl_types::blk::COOKIE_MAX;
 use ftl_types::blk::IO_ERROR_FLAG;
@@ -37,7 +36,7 @@ struct Request {
     blk: SharedRef<Blk>,
     _vmo: SharedRef<VmObject>,
     op: blk::Op,
-    sector: u64,
+    block: u64,
     segments: ArrayVec<Segment, MAX_SEGMENTS>,
     cookie: usize,
 }
@@ -51,7 +50,6 @@ pub struct BlkDevice {
     driver: BlkDriver,
     irq: u8,
     block_size: usize,
-    sectors_per_block: u64,
     num_blocks: u64,
     mutable: SpinLock<DeviceMutable>,
 }
@@ -64,14 +62,16 @@ impl BlkDevice {
             .map_err(|_| ErrorCode::OutOfMemory)?;
         inflight.resize_with(driver.max_inflight(), || None);
 
-        let block_size = MIN_PAGE_SIZE;
-        let sectors_per_block = (block_size / SECTOR_SIZE) as u64;
-        let num_blocks = driver.num_sectors() / sectors_per_block;
+        let block_size = driver.block_size();
+        if block_size == 0 {
+            return Err(ErrorCode::InvalidArg);
+        }
+
+        let num_blocks = driver.num_blocks();
         Ok(Self {
             driver,
             irq,
             block_size,
-            sectors_per_block,
             num_blocks,
             mutable: SpinLock::new(DeviceMutable {
                 pending: VecDeque::new(),
@@ -100,7 +100,7 @@ impl BlkDevice {
         while let Some(request) = mutable.pending.front() {
             let driver_request = blk::Request {
                 op: request.op,
-                sector: request.sector,
+                block: request.block,
                 segments: request.segments.as_slice(),
             };
 
@@ -142,7 +142,7 @@ impl BlkDevice {
             let completion = match result {
                 Ok(()) => Ok(()),
                 Err(err) => {
-                    trace!("blk: I/O error at sector {}: {:?}", request.sector, err);
+                    trace!("blk: I/O error at block {}: {:?}", request.block, err);
                     Err(ErrorCode::Io)
                 }
             };
@@ -201,6 +201,10 @@ impl Blk {
             return Err(ErrorCode::NotAligned);
         }
 
+        if !is_aligned(len, MIN_PAGE_SIZE) {
+            return Err(ErrorCode::NotAligned);
+        }
+
         if len > MAX_LEN {
             return Err(ErrorCode::InvalidArg);
         }
@@ -254,7 +258,7 @@ impl Blk {
             blk: self.clone(),
             _vmo: vmo,
             op,
-            sector: block * self.device.sectors_per_block,
+            block,
             segments,
             cookie,
         };
