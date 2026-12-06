@@ -314,7 +314,8 @@ impl OpenFile {
         nonblocking: bool,
         sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        self.file.flock(&self.flock_holder, mode, nonblocking, sleep)
+        self.file
+            .flock(&self.flock_holder, mode, nonblocking, sleep)
     }
 
     pub fn funlock(&self) {

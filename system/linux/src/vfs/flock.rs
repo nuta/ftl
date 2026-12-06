@@ -90,7 +90,6 @@ impl FileLock {
             return Ok(());
         }
 
-
         // Release the lock if the caller already holds in a different mode.
         self.unlock(holder);
 
