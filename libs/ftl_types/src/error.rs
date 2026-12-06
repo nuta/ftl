@@ -37,8 +37,9 @@ pub enum ErrorCode {
     TimedOut = -30,
     Io = -31,
     Busy = -32,
+    BadDevice = -33,
     // This must be the last variant.
-    BadErrorCode = -33,
+    BadErrorCode = -34,
 }
 
 impl ErrorCode {

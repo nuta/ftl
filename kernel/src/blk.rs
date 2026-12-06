@@ -63,6 +63,10 @@ impl BlkDevice {
         inflight.resize_with(driver.max_inflight(), || None);
 
         let block_size = driver.block_size();
+        if block_size == 0 {
+            return Err(ErrorCode::BadDevice);
+        }
+
         let num_blocks = driver.num_blocks();
         Ok(Self {
             driver,
@@ -131,7 +135,12 @@ impl BlkDevice {
 
         let mut mutable = self.mutable.lock();
         while let Some((slot, result)) = self.driver.pop_completed(&DRIVER_ENV) {
-            let Some(request) = mutable.inflight[slot].take() else {
+            let Some(entry) = mutable.inflight.get_mut(slot) else {
+                warn!("blk: unknown request slot {}", slot);
+                continue;
+            };
+
+            let Some(request) = entry.take() else {
                 warn!("blk: unknown request slot {}", slot);
                 continue;
             };
