@@ -10,6 +10,9 @@ use ftl_utils::alignment::is_aligned;
 use crate::address::UAddr;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::USER_ADDR_END;
+use crate::blk::Blk;
+use crate::blk::GLOBAL_BLK;
+use crate::blk::ROOT_BLK_LIMIT;
 use crate::boot::BootInfo;
 use crate::console::Console;
 use crate::handle::Handle;
@@ -173,12 +176,23 @@ pub fn load(bootinfo: &BootInfo) {
     hspace.insert_at(HandleId::new(2), quota_handle).unwrap();
     hspace.insert_at(HandleId::new(3), image_handle).unwrap();
     hspace.insert_at(HandleId::new(4), console_handle).unwrap();
+
     let pnic = GLOBAL_NIC.lock().clone();
     if let Some(pnic) = pnic {
         let pnic = SharedRef::new(Nic::new(pnic)).unwrap();
         let pnic_handle = Handle::new(pnic, HandleRight::READ | HandleRight::WRITE);
         hspace.insert_at(HandleId::new(5), pnic_handle).unwrap();
     }
+
+    let blk_device = GLOBAL_BLK.lock().clone();
+    if let Some(blk_device) = blk_device {
+        let blk = Blk::new(blk_device, ROOT_BLK_LIMIT)
+            .and_then(SharedRef::new)
+            .unwrap();
+        let blk_handle = Handle::new(blk, HandleRight::READ | HandleRight::WRITE);
+        hspace.insert_at(HandleId::new(6), blk_handle).unwrap();
+    }
+
     let thread = Thread::new(&quota, hspace, vmspace, 0, 0, 0).unwrap();
     thread.start(entry, sp).unwrap();
 }

@@ -10,6 +10,7 @@ mod print;
 
 mod address;
 mod arch;
+mod blk;
 mod boot;
 mod console;
 mod cpuvar;
