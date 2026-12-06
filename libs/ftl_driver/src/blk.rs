@@ -24,6 +24,7 @@ pub struct Segment {
 
 #[derive(Debug)]
 pub struct Request<'a> {
+    pub id: usize,
     pub op: Op,
     pub block: u64,
     pub segments: &'a [Segment],
@@ -36,8 +37,7 @@ pub trait Driver: Send + Sync {
 
     fn block_size(&self) -> usize;
     fn num_blocks(&self) -> u64;
-    fn max_inflight(&self) -> usize;
-    fn try_submit(&self, env: &dyn Env, request: &Request<'_>) -> Result<usize, Error>;
+    fn try_submit(&self, env: &dyn Env, request: &Request<'_>) -> Result<(), Error>;
     fn handle_interrupt(&self, env: &dyn Env);
     fn pop_completed(&self, env: &dyn Env) -> Option<(usize, Result<(), Error>)>;
 }

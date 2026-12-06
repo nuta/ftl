@@ -42,8 +42,8 @@ struct Request {
 }
 
 struct DeviceMutable {
-    pending: VecDeque<Request>,
-    inflight: Vec<Option<Request>>,
+    pending: VecDeque<usize>,
+    requests: Vec<Option<Box<Request>>>,
 }
 
 pub struct BlkDevice {
@@ -56,12 +56,6 @@ pub struct BlkDevice {
 
 impl BlkDevice {
     pub fn new(driver: BlkDriver, irq: u8) -> Result<Self, ErrorCode> {
-        let mut inflight = Vec::new();
-        inflight
-            .try_reserve_exact(driver.max_inflight())
-            .map_err(|_| ErrorCode::OutOfMemory)?;
-        inflight.resize_with(driver.max_inflight(), || None);
-
         let block_size = driver.block_size();
         if block_size == 0 {
             return Err(ErrorCode::InvalidArg);
@@ -75,7 +69,7 @@ impl BlkDevice {
             num_blocks,
             mutable: SpinLock::new(DeviceMutable {
                 pending: VecDeque::new(),
-                inflight,
+                requests: Vec::new(),
             }),
         })
     }
@@ -85,20 +79,48 @@ impl BlkDevice {
     }
 
     fn submit(&self, request: Request) -> Result<(), ErrorCode> {
+        let request = Box::try_new(request).map_err(|_| ErrorCode::OutOfMemory)?;
         let mut mutable = self.mutable.lock();
         mutable
             .pending
             .try_reserve(1)
             .map_err(|_| ErrorCode::OutOfMemory)?;
 
-        mutable.pending.push_back(request);
+        let mut free_id = None;
+        for (id, entry) in mutable.requests.iter().enumerate() {
+            if entry.is_none() {
+                free_id = Some(id);
+                break;
+            }
+        }
+
+        let id = match free_id {
+            Some(id) => id,
+            None => {
+                mutable
+                    .requests
+                    .try_reserve(1)
+                    .map_err(|_| ErrorCode::OutOfMemory)?;
+                mutable.requests.push(None);
+                mutable.requests.len() - 1
+            }
+        };
+
+        mutable.requests[id] = Some(request);
+        mutable.pending.push_back(id);
         self.flush_pending(&mut mutable);
         Ok(())
     }
 
     fn flush_pending(&self, mutable: &mut DeviceMutable) {
-        while let Some(request) = mutable.pending.front() {
+        while let Some(&id) = mutable.pending.front() {
+            let Some(request) = &mutable.requests[id] else {
+                mutable.pending.pop_front();
+                continue;
+            };
+
             let driver_request = blk::Request {
+                id,
                 op: request.op,
                 block: request.block,
                 segments: request.segments.as_slice(),
@@ -109,18 +131,15 @@ impl BlkDevice {
                 break;
             }
 
-            let Some(request) = mutable.pending.pop_front() else {
-                break;
-            };
+            mutable.pending.pop_front();
 
-            match result {
-                Ok(slot) => {
-                    mutable.inflight[slot] = Some(request);
-                }
-                Err(err) => {
-                    warn!("blk: failed to submit a request: {:?}", err);
-                    request.blk.complete(request.cookie, Err(ErrorCode::Io));
-                }
+            if let Err(err) = result {
+                warn!("blk: failed to submit a request: {:?}", err);
+                let Some(request) = mutable.requests[id].take() else {
+                    continue;
+                };
+
+                request.blk.complete(request.cookie, Err(ErrorCode::Io));
             }
         }
     }
@@ -133,9 +152,14 @@ impl BlkDevice {
         self.driver.handle_interrupt(&DRIVER_ENV);
 
         let mut mutable = self.mutable.lock();
-        while let Some((slot, result)) = self.driver.pop_completed(&DRIVER_ENV) {
-            let Some(request) = mutable.inflight[slot].take() else {
-                warn!("blk: unknown request slot {}", slot);
+        while let Some((id, result)) = self.driver.pop_completed(&DRIVER_ENV) {
+            if id >= mutable.requests.len() {
+                warn!("blk: unknown request id {}", id);
+                continue;
+            }
+
+            let Some(request) = mutable.requests[id].take() else {
+                warn!("blk: unknown request id {}", id);
                 continue;
             };
 
