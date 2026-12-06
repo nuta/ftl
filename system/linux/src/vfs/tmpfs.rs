@@ -14,11 +14,12 @@ use crate::types::sys::stat::Stat;
 use crate::types::sys::time::TimeSpec;
 use crate::vfs::DirEntry;
 use crate::vfs::DirOffset;
+use crate::vfs::Directory;
+use crate::vfs::FileLike;
 use crate::vfs::FileLock;
 use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
-use crate::vfs::Directory;
-use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::IoVecSlice;
 use crate::vfs::Symlink;
@@ -103,13 +104,15 @@ impl FileInner {
 }
 
 pub struct TmpFile {
+    fs: Arc<TmpFs>,
     inner: Mutex<FileInner>,
     lock: FileLock,
 }
 
 impl TmpFile {
-    pub fn new(mode: u32) -> Self {
+    fn new(fs: Arc<TmpFs>, mode: u32) -> Self {
         Self {
+            fs,
             inner: Mutex::new(FileInner {
                 data: Vec::new(),
                 mode,
@@ -123,6 +126,10 @@ impl TmpFile {
 }
 
 impl FileLike for TmpFile {
+    fn fs(&self) -> &dyn FileSystem {
+        self.fs.as_ref()
+    }
+
     fn flock(
         &self,
         holder: &FileLockHolder,
@@ -281,13 +288,15 @@ struct SymlinkInner {
 }
 
 pub struct TmpSymlink {
+    fs: Arc<TmpFs>,
     target: Arc<[u8]>,
     inner: Mutex<SymlinkInner>,
 }
 
 impl TmpSymlink {
-    pub fn new(target: &[u8]) -> Self {
+    fn new(fs: Arc<TmpFs>, target: &[u8]) -> Self {
         Self {
+            fs,
             target: target.into(),
             inner: Mutex::new(SymlinkInner {
                 uid: 0,
@@ -299,6 +308,10 @@ impl TmpSymlink {
 }
 
 impl Symlink for TmpSymlink {
+    fn fs(&self) -> &dyn FileSystem {
+        self.fs.as_ref()
+    }
+
     fn readlink(&self) -> Result<Arc<[u8]>, Errno> {
         Ok(self.target.clone())
     }
@@ -400,14 +413,31 @@ struct DirInner {
     times: Times,
 }
 
+pub struct TmpFs {
+    _private: (),
+}
+
+impl FileSystem for TmpFs {}
+
 pub struct TmpDir {
+    fs: Arc<TmpFs>,
     inner: Mutex<DirInner>,
     lock: FileLock,
 }
 
 impl TmpDir {
-    pub fn new(mode: u32) -> Self {
+    pub fn new_root(mode: u32) -> Self {
+        let fs = TmpFs { _private: () };
+        Self::new(Arc::new(fs), mode)
+    }
+
+    fn new_child(&self, mode: u32) -> Self {
+        Self::new(self.fs.clone(), mode)
+    }
+
+    fn new(fs: Arc<TmpFs>, mode: u32) -> Self {
         Self {
+            fs,
             inner: Mutex::new(DirInner {
                 entries: EntryList::new(),
                 mode,
@@ -434,6 +464,10 @@ impl TmpDir {
 }
 
 impl Directory for TmpDir {
+    fn fs(&self) -> &dyn FileSystem {
+        self.fs.as_ref()
+    }
+
     fn flock(
         &self,
         holder: &FileLockHolder,
@@ -469,13 +503,13 @@ impl Directory for TmpDir {
     }
 
     fn create(&self, name: &[u8], mode: u32) -> Result<Arc<dyn FileLike>, Errno> {
-        let new_file = Arc::new(TmpFile::new(mode));
+        let new_file = Arc::new(TmpFile::new(self.fs.clone(), mode));
         self.add(name, INode::File(new_file.clone()))?;
         Ok(new_file)
     }
 
     fn mkdir(&self, name: &[u8], mode: u32) -> Result<(), Errno> {
-        let new_dir = TmpDir::new(mode);
+        let new_dir = self.new_child(mode);
         self.add(name, INode::Dir(Arc::new(new_dir)))
     }
 
@@ -489,7 +523,7 @@ impl Directory for TmpDir {
     }
 
     fn symlink(&self, name: &[u8], target: &[u8]) -> Result<(), Errno> {
-        let new_symlink = TmpSymlink::new(target);
+        let new_symlink = TmpSymlink::new(self.fs.clone(), target);
         self.add(name, INode::Symlink(Arc::new(new_symlink)))
     }
 

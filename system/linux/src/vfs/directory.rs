@@ -10,6 +10,7 @@ use crate::types::sys::stat::Stat;
 use crate::vfs::FileLike;
 use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
+use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::PathNode;
 use crate::vfs::addr_as_ino;
@@ -53,6 +54,7 @@ impl DirOffset {
 }
 
 pub trait Directory: Any + Send + Sync {
+    fn fs(&self) -> &dyn FileSystem;
     fn lookup(&self, name: &[u8]) -> Result<INode, Errno>;
     fn readdir(&self, offset: DirOffset) -> Result<Option<(DirEntry, DirOffset)>, Errno>;
 
@@ -142,18 +144,24 @@ pub trait Directory: Any + Send + Sync {
 }
 
 pub struct MemDir {
+    fs: &'static dyn FileSystem,
     entries: Vec<DirEntry>,
 }
 
 impl MemDir {
-    pub fn with_entries(entries: impl Into<Vec<DirEntry>>) -> Self {
+    pub fn with_entries(fs: &'static dyn FileSystem, entries: impl Into<Vec<DirEntry>>) -> Self {
         Self {
+            fs,
             entries: entries.into(),
         }
     }
 }
 
 impl Directory for MemDir {
+    fn fs(&self) -> &dyn FileSystem {
+        self.fs
+    }
+
     fn lookup(&self, name: &[u8]) -> Result<INode, Errno> {
         for entry in self.entries.iter() {
             if *entry.name == *name {
@@ -187,6 +195,10 @@ impl OpenedDir {
 }
 
 impl FileLike for OpenedDir {
+    fn fs(&self) -> &dyn FileSystem {
+        self.dir.fs()
+    }
+
     fn read(
         &self,
         _buf: &mut [u8],

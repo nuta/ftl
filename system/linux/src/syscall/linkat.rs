@@ -7,6 +7,7 @@ use crate::types::errno::Errno;
 use crate::types::sys::fcntl::AT_FDCWD;
 use crate::types::sys::fcntl::AT_SYMLINK_FOLLOW;
 use crate::vfs::INode;
+use crate::vfs::is_same_fs;
 
 pub fn sys_linkat(
     current: &Thread,
@@ -62,6 +63,10 @@ pub fn sys_linkat(
     let INode::Dir(new_dir) = new_parent.inode() else {
         return Err(Errno::ENOTDIR);
     };
+
+    if !is_same_fs(inode.fs(), new_dir.fs()) {
+        return Err(Errno::EXDEV);
+    }
 
     new_dir.link(new_name, inode)?;
     Ok(SyscallResult::Done(0))

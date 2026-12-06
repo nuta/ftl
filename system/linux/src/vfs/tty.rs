@@ -17,7 +17,9 @@ use crate::types::sys::ioctl::Termios;
 use crate::types::sys::ioctl::WinSize;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
+use crate::vfs::DEV_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
@@ -37,6 +39,10 @@ impl Tty {
 }
 
 impl FileLike for Tty {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
     fn read(
         &self,
         buf: &mut [u8],

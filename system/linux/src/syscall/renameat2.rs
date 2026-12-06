@@ -10,6 +10,7 @@ use crate::types::sys::fcntl::RENAME_EXCHANGE;
 use crate::types::sys::fcntl::RENAME_NOREPLACE;
 use crate::vfs::INode;
 use crate::vfs::RenameMode;
+use crate::vfs::is_same_fs;
 
 /// Reads a NULL-termianted string, without trailing slashes.
 fn read_path<'a>(path: *const u8) -> Result<&'a [u8], Errno> {
@@ -80,6 +81,10 @@ pub fn sys_renameat2(
     let INode::Dir(dest_dir) = new_parent.inode() else {
         return Err(Errno::ENOTDIR);
     };
+
+    if !is_same_fs(old_dir.fs(), dest_dir.fs()) {
+        return Err(Errno::EXDEV);
+    }
 
     old_dir.rename(old_name, dest_dir.as_ref(), new_name, mode)?;
     Ok(SyscallResult::Done(0))

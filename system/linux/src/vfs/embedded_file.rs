@@ -3,7 +3,9 @@ use core::cmp::min;
 use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::Sleep;
 
@@ -19,6 +21,10 @@ impl EmbeddedFile {
 }
 
 impl FileLike for EmbeddedFile {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn read(
         &self,
         buf: &mut [u8],

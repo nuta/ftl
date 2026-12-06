@@ -4,8 +4,10 @@ use ftl::time::WallTime;
 
 use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
+use crate::vfs::FileSystem;
 
 pub trait Symlink: Send + Sync {
+    fn fs(&self) -> &dyn FileSystem;
     fn readlink(&self) -> Result<Arc<[u8]>, Errno>;
     fn stat(&self) -> Result<Stat, Errno>;
 

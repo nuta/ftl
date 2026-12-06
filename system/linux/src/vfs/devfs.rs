@@ -8,6 +8,7 @@ use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
 use crate::vfs::DirEntry;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
 use crate::vfs::addr_as_ino;
@@ -25,6 +26,10 @@ impl Null {
 }
 
 impl FileLike for Null {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
     fn read(
         &self,
         _buf: &mut [u8],
@@ -69,6 +74,10 @@ impl FileLike for Null {
 struct Zero;
 
 impl FileLike for Zero {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
     fn read(
         &self,
         buf: &mut [u8],
@@ -113,6 +122,10 @@ impl FileLike for Zero {
 struct URandom;
 
 impl FileLike for URandom {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
     fn read(
         &self,
         buf: &mut [u8],
@@ -158,12 +171,20 @@ pub struct DevFs {
     _private: (),
 }
 
+impl FileSystem for DevFs {}
+
+pub static DEV_FS: DevFs = DevFs { _private: () };
+
 impl DevFs {
     pub fn new() -> MemDir {
-        MemDir::with_entries([
-            DirEntry::new(b"null", INode::File(Arc::new(Null::new()))),
-            DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
-            DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
-        ])
+        let null = Null::new();
+        MemDir::with_entries(
+            &DEV_FS,
+            [
+                DirEntry::new(b"null", INode::File(Arc::new(null))),
+                DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
+                DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
+            ],
+        )
     }
 }

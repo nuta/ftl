@@ -32,7 +32,9 @@ use crate::types::sys::socket::SO_LINGER;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
@@ -880,6 +882,10 @@ impl TcpConn {
 }
 
 impl FileLike for TcpConn {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn recvmsg(
         &self,
         iovecs: &IoVecSlice,

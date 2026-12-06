@@ -53,7 +53,7 @@ fn populate_from_initfs(root_dir: &Arc<TmpDir>) {
 
 /// Builds the root directory.
 pub fn build_root_dir(quota: Arc<Quota>, image: Vmo, network: Arc<TcpIp>) -> INode {
-    let root_dir = Arc::new(TmpDir::new(0o755));
+    let root_dir = Arc::new(TmpDir::new_root(0o755));
     populate_from_initfs(&root_dir);
 
     let devfs = DevFs::new();

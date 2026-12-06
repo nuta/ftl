@@ -6,6 +6,7 @@ use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
 use crate::vfs::Directory;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::Symlink;
 
 #[derive(Clone)]
@@ -16,6 +17,14 @@ pub enum INode {
 }
 
 impl INode {
+    pub fn fs(&self) -> &dyn FileSystem {
+        match self {
+            INode::Dir(dir) => dir.fs(),
+            INode::File(file) => file.fs(),
+            INode::Symlink(symlink) => symlink.fs(),
+        }
+    }
+
     pub fn stat(&self) -> Result<Stat, Errno> {
         match self {
             INode::Dir(dir) => dir.stat(),

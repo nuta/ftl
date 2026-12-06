@@ -13,7 +13,9 @@ use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::stat::S_IFIFO;
 use crate::types::sys::stat::Stat;
 use crate::types::sys::uio::IoVec;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::Sleep;
@@ -76,6 +78,10 @@ impl Pipe {
 }
 
 impl FileLike for Pipe {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn read(
         &self,
         buf: &mut [u8],

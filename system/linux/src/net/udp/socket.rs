@@ -24,7 +24,9 @@ use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::time::TimeVal;
 use crate::types::sys::uio::IoVec;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
@@ -152,6 +154,10 @@ impl UdpSocket {
 }
 
 impl FileLike for UdpSocket {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn bind(&self, addr: SockAddr) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => {

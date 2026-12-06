@@ -2,6 +2,7 @@ use alloc::sync::Arc;
 
 use crate::vfs::DirEntry;
 use crate::vfs::EmbeddedFile;
+use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
 
@@ -18,14 +19,20 @@ pub struct ProcFs {
     _private: (),
 }
 
+impl FileSystem for ProcFs {}
+
+static PROC_FS: ProcFs = ProcFs { _private: () };
+
 impl ProcFs {
     pub fn new() -> MemDir {
-        MemDir::with_entries([
-            DirEntry::new(b"mounts", INode::File(Arc::new(EmbeddedFile::new(MOUNTS)))),
-            DirEntry::new(
-                b"version",
-                INode::File(Arc::new(EmbeddedFile::new(VERSION))),
-            ),
-        ])
+        let mounts = EmbeddedFile::new(MOUNTS);
+        let version = EmbeddedFile::new(VERSION);
+        MemDir::with_entries(
+            &PROC_FS,
+            [
+                DirEntry::new(b"mounts", INode::File(Arc::new(mounts))),
+                DirEntry::new(b"version", INode::File(Arc::new(version))),
+            ],
+        )
     }
 }

@@ -19,7 +19,9 @@ use crate::types::sys::epoll::EPOLLONESHOT;
 use crate::types::sys::epoll::EpollEvent;
 use crate::types::sys::poll::POLLERR;
 use crate::types::sys::poll::POLLHUP;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitListener;
 use crate::wait_queue::WaitQueue;
@@ -293,6 +295,10 @@ impl Epoll {
 }
 
 impl FileLike for Epoll {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn as_epoll(&self) -> Option<&Epoll> {
         Some(self)
     }

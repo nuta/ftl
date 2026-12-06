@@ -7,7 +7,9 @@ use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::uio::IoVec;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
@@ -60,6 +62,10 @@ impl StdioStream {
 }
 
 impl FileLike for StdioStream {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn write(
         &self,
         buf: &[u8],

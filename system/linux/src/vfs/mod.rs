@@ -23,6 +23,7 @@ mod directory;
 mod embedded_file;
 mod epoll;
 mod eventfd;
+mod filesystem;
 mod flock;
 mod ftlfs;
 mod inode;
@@ -35,6 +36,7 @@ mod tmpfs;
 mod tty;
 
 pub use console::Console;
+pub use devfs::DEV_FS;
 pub use devfs::DevFs;
 pub use devfs::Null;
 pub use directory::DirEntry;
@@ -46,9 +48,13 @@ pub use directory::RenameMode;
 pub use embedded_file::EmbeddedFile;
 pub use epoll::Epoll;
 pub use eventfd::EventFd;
+pub use filesystem::ANON_FS;
+pub use filesystem::FileSystem;
+pub use filesystem::is_same_fs;
 pub use flock::FileLock;
 pub use flock::FileLockHolder;
 pub use flock::FileLockMode;
+pub use ftlfs::FTL_FS;
 pub use ftlfs::FtlFs;
 pub use inode::INode;
 pub use path::MAX_FOLLOWS;
@@ -124,6 +130,8 @@ impl<'a> IoVecSlice<'a> {
 }
 
 pub trait FileLike: Send + Sync {
+    fn fs(&self) -> &dyn FileSystem;
+
     /// Returns `Some(file)` for files that have per-open-file states.
     fn open(&self) -> Result<Option<Arc<dyn FileLike>>, Errno> {
         Ok(None)

@@ -12,7 +12,9 @@ use crate::net::TcpIp;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
+use crate::vfs::FTL_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::wait_queue::Sleep;
 
 const CHILD_IP_START: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 2);
@@ -94,6 +96,10 @@ impl Fork {
 }
 
 impl FileLike for Fork {
+    fn fs(&self) -> &dyn FileSystem {
+        &FTL_FS
+    }
+
     fn open(&self) -> Result<Option<Arc<dyn FileLike>>, Errno> {
         Ok(Some(Arc::new(ForkBuilder {
             globals: self.globals.clone(),
@@ -117,6 +123,10 @@ struct ForkBuilder {
 }
 
 impl FileLike for ForkBuilder {
+    fn fs(&self) -> &dyn FileSystem {
+        &FTL_FS
+    }
+
     fn write(
         &self,
         buf: &[u8],

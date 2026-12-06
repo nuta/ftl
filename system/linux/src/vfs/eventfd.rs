@@ -7,7 +7,9 @@ use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
@@ -39,6 +41,10 @@ impl EventFd {
 }
 
 impl FileLike for EventFd {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn read(
         &self,
         buf: &mut [u8],

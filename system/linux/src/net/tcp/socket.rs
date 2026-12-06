@@ -22,7 +22,9 @@ use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
+use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
@@ -169,6 +171,10 @@ impl TcpSocket {
 }
 
 impl FileLike for TcpSocket {
+    fn fs(&self) -> &dyn FileSystem {
+        &ANON_FS
+    }
+
     fn bind(&self, addr: SockAddr) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => self.do_bind(Ipv4Addr::from_bits(ip), port),
