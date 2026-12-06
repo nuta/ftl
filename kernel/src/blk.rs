@@ -28,9 +28,64 @@ use crate::vmobject::VmObject;
 pub const ROOT_BLK_LIMIT: usize = 64;
 const MAX_LEN: usize = MAX_SEGMENTS * MIN_PAGE_SIZE;
 
-pub type BlkDriver = Box<dyn blk::Driver>;
+pub type BlkDriver = Box<dyn blk::Driver<Token = Slot>>;
 
 pub static GLOBAL_BLK: SpinLock<Option<Arc<BlkDevice>>> = SpinLock::new(None);
+
+#[derive(Debug)]
+pub struct Slot(usize);
+
+struct SlotTable<T> {
+    entries: Vec<Option<T>>,
+    len: usize,
+}
+
+impl<T> SlotTable<T> {
+    fn new(capacity: usize) -> Result<Self, ErrorCode> {
+        let mut entries = Vec::new();
+        if entries.try_reserve_exact(capacity).is_err() {
+            return Err(ErrorCode::OutOfMemory);
+        }
+
+        entries.resize_with(capacity, || None);
+        Ok(Self { entries, len: 0 })
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn insert(&mut self, value: T) -> Result<(Slot, &T), T> {
+        let mut free = None;
+        for (index, entry) in self.entries.iter().enumerate() {
+            if entry.is_none() {
+                free = Some(index);
+                break;
+            }
+        }
+
+        let Some(index) = free else {
+            return Err(value);
+        };
+
+        self.len += 1;
+        let entry = self.entries[index].insert(value);
+        Ok((Slot(index), entry))
+    }
+
+    fn remove(&mut self, slot: Slot) -> Option<T> {
+        let Some(entry) = self.entries.get_mut(slot.0) else {
+            return None;
+        };
+
+        let Some(value) = entry.take() else {
+            return None;
+        };
+
+        self.len -= 1;
+        Some(value)
+    }
+}
 
 struct Request {
     blk: SharedRef<Blk>,
@@ -43,7 +98,7 @@ struct Request {
 
 struct DeviceMutable {
     pending: VecDeque<Box<Request>>,
-    inflight: Vec<Option<Box<Request>>>,
+    inflight: SlotTable<Box<Request>>,
 }
 
 pub struct BlkDevice {
@@ -56,14 +111,14 @@ pub struct BlkDevice {
 
 impl BlkDevice {
     pub fn new(driver: BlkDriver, irq: u8) -> Result<Self, ErrorCode> {
-        let mut inflight = Vec::new();
-        inflight
-            .try_reserve_exact(driver.max_inflight())
-            .map_err(|_| ErrorCode::OutOfMemory)?;
-        inflight.resize_with(driver.max_inflight(), || None);
+        let inflight = SlotTable::new(driver.max_inflight())?;
 
         let block_size = driver.block_size();
-        if block_size == 0 {
+        if !block_size.is_power_of_two() {
+            return Err(ErrorCode::BadDevice);
+        }
+
+        if block_size > MAX_LEN {
             return Err(ErrorCode::BadDevice);
         }
 
@@ -98,43 +153,38 @@ impl BlkDevice {
     }
 
     fn flush_pending(&self, mutable: &mut DeviceMutable) {
-        while let Some(request) = mutable.pending.front() {
+        while let Some(request) = mutable.pending.pop_front() {
+            let (slot, request) = match mutable.inflight.insert(request) {
+                Ok(inserted) => inserted,
+                Err(request) => {
+                    mutable.pending.push_front(request);
+                    break;
+                }
+            };
+
             let driver_request = blk::Request {
                 op: request.op,
                 block: request.block,
                 segments: request.segments.as_slice(),
             };
 
-            let result = self.driver.try_submit(&DRIVER_ENV, &driver_request);
-            if let Err(blk::Error::QueueFull) = result {
-                break;
-            }
-
-            let Some(request) = mutable.pending.pop_front() else {
-                break;
+            let result = self.driver.try_submit(&DRIVER_ENV, slot, &driver_request);
+            let Err((slot, err)) = result else {
+                continue;
             };
 
-            match result {
-                Ok(slot) => {
-                    let Some(entry) = mutable.inflight.get_mut(slot) else {
-                        warn!("blk: driver returned an invalid slot {}", slot);
-                        request.blk.complete(request.cookie, Err(ErrorCode::Io));
-                        continue;
-                    };
+            let Some(request) = mutable.inflight.remove(slot) else {
+                warn!("blk: driver returned an unknown slot");
+                continue;
+            };
 
-                    if entry.is_some() {
-                        warn!("blk: driver returned an in-use slot {}", slot);
-                        request.blk.complete(request.cookie, Err(ErrorCode::Io));
-                        continue;
-                    }
-
-                    *entry = Some(request);
-                }
-                Err(err) => {
-                    warn!("blk: failed to submit a request: {:?}", err);
-                    request.blk.complete(request.cookie, Err(ErrorCode::Io));
-                }
+            if err == blk::Error::QueueFull && !mutable.inflight.is_empty() {
+                mutable.pending.push_front(request);
+                break;
             }
+
+            warn!("blk: failed to submit a request: {:?}", err);
+            request.blk.complete(request.cookie, Err(ErrorCode::Io));
         }
     }
 
@@ -147,13 +197,8 @@ impl BlkDevice {
 
         let mut mutable = self.mutable.lock();
         while let Some((slot, result)) = self.driver.pop_completed(&DRIVER_ENV) {
-            let Some(entry) = mutable.inflight.get_mut(slot) else {
-                warn!("blk: unknown request slot {}", slot);
-                continue;
-            };
-
-            let Some(request) = entry.take() else {
-                warn!("blk: unknown request slot {}", slot);
+            let Some(request) = mutable.inflight.remove(slot) else {
+                warn!("blk: driver completed an unknown slot");
                 continue;
             };
 
@@ -296,10 +341,16 @@ impl Blk {
             mutable.subscriber.take()
         };
 
-        if let Some(subscriber) = subscriber
-            && let Err(err) = subscriber.notify(cookie)
-        {
+        let Some(subscriber) = subscriber else {
+            return;
+        };
+
+        if let Err(err) = subscriber.notify(cookie) {
             warn!("blk: failed to notify a completion: {:?}", err);
+            let mut mutable = self.mutable.lock();
+            if mutable.subscriber.is_none() {
+                mutable.subscriber = Some(subscriber);
+            }
         }
     }
 

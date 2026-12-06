@@ -30,6 +30,8 @@ pub struct Request<'a> {
 }
 
 pub trait Driver: Send + Sync {
+    type Token: Send;
+
     fn probe(env: &dyn Env, device: &Device) -> Option<Self>
     where
         Self: Sized;
@@ -37,7 +39,12 @@ pub trait Driver: Send + Sync {
     fn block_size(&self) -> usize;
     fn num_blocks(&self) -> u64;
     fn max_inflight(&self) -> usize;
-    fn try_submit(&self, env: &dyn Env, request: &Request<'_>) -> Result<usize, Error>;
+    fn try_submit(
+        &self,
+        env: &dyn Env,
+        token: Self::Token,
+        request: &Request<'_>,
+    ) -> Result<(), (Self::Token, Error)>;
     fn handle_interrupt(&self, env: &dyn Env);
-    fn pop_completed(&self, env: &dyn Env) -> Option<(usize, Result<(), Error>)>;
+    fn pop_completed(&self, env: &dyn Env) -> Option<(Self::Token, Result<(), Error>)>;
 }
