@@ -43,7 +43,7 @@ export function buildQemuArgs({ hostPort, init, extra = [] }: QemuArgs) {
 }
 
 export interface BootParams {
-    hostPort: number;
+    hostPort?: number;
     init: string;
 }
 

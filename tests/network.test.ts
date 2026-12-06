@@ -31,8 +31,7 @@ test("TCP active open", async () => {
         },
     });
 
-    const hostPort = await getAvailablePort();
-    using vm = await boot({ hostPort, init: `/bin/easybox nc 10.0.2.2 ${server.port}` });
+    using vm = await boot({ init: `/bin/easybox nc 10.0.2.2 ${server.port}` });
     await vm.waitForLog("echo: hello from nc");
 }, 5000);
 
@@ -48,8 +47,7 @@ test("UDP send and receive", async () => {
     });
 
     try {
-        const hostPort = await getAvailablePort();
-        using vm = await boot({ hostPort, init: `/bin/easybox nc -u 10.0.2.2 ${server.port}` });
+        using vm = await boot({ init: `/bin/easybox nc -u 10.0.2.2 ${server.port}` });
         await vm.waitForLog("echo: hello from nc");
     } finally {
         server.close();
