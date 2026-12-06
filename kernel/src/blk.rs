@@ -116,7 +116,19 @@ impl BlkDevice {
 
             match result {
                 Ok(slot) => {
-                    mutable.inflight[slot] = Some(request);
+                    let Some(entry) = mutable.inflight.get_mut(slot) else {
+                        warn!("blk: driver returned an invalid slot {}", slot);
+                        request.blk.complete(request.cookie, Err(ErrorCode::Io));
+                        continue;
+                    };
+
+                    if entry.is_some() {
+                        warn!("blk: driver returned an in-use slot {}", slot);
+                        request.blk.complete(request.cookie, Err(ErrorCode::Io));
+                        continue;
+                    }
+
+                    *entry = Some(request);
                 }
                 Err(err) => {
                     warn!("blk: failed to submit a request: {:?}", err);
