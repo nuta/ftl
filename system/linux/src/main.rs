@@ -44,10 +44,8 @@ use crate::container::FrameKind;
 use crate::container::StdioConn;
 use crate::container::StdioStream;
 use crate::global::Global;
-use crate::initfs::InitFsLoader;
 use crate::types::errno::Errno;
 use crate::vfs::Console;
-use crate::vfs::EmbeddedFile;
 use crate::vfs::FileLike;
 
 #[repr(C, align(8))]
@@ -136,13 +134,6 @@ fn main(cmdline: &[u8]) {
         .collect();
     assert!(!argv.is_empty(), "ftl.run must not be empty");
 
-    // Open the init ELF file.
-    let mut initfs = InitFsLoader::new(&INITFS.0);
-    let initfs_file = initfs
-        .find(|file| file.name == argv[0].trim_prefix(b"/"))
-        .expect("init not found in initfs");
-    let elf_file = Arc::new(EmbeddedFile::new(initfs_file.data));
-
     let net = parse_cmdline(cmdline, b"ftl.net").expect("failed to parse cmdline");
     let nic_id = parse_cmdline(cmdline, b"ftl.nic").expect("failed to parse cmdline");
     let network = match (net, nic_id) {
@@ -217,7 +208,6 @@ fn main(cmdline: &[u8]) {
         network,
         console,
         stdio,
-        elf_file,
         &argv,
     )
     .expect("failed to start the system");

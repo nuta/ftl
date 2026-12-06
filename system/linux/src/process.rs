@@ -90,15 +90,19 @@ impl Process {
         global: Arc<Global>,
         console: Option<Arc<Console>>,
         stdio: Option<(Arc<dyn FileLike>, Arc<dyn FileLike>)>,
-        elf_file: Arc<dyn FileLike>,
         argv: &[&[u8]],
     ) -> Result<Arc<Process>, Errno> {
+        let elf_pnode = global.root_dir.lookup(argv[0])?;
+        let INode::File(elf_file) = elf_pnode.inode() else {
+            return Err(Errno::EACCES);
+        };
+
         let vmspace = global.root_vmspace.try_clone(&global.quota)?;
         let (vm, entry, sp) = Vm::create(
             &global.quota,
             &vmspace,
             &global.root_dir,
-            elf_file,
+            elf_file.clone(),
             argv,
             &[],
         )?;

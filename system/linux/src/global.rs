@@ -49,7 +49,6 @@ impl Global {
         network: Arc<TcpIp>,
         console: Option<Arc<Console>>,
         stdio: Option<(Arc<dyn FileLike>, Arc<dyn FileLike>)>,
-        elf_file: Arc<dyn FileLike>,
         argv: &[&[u8]],
     ) -> Result<Arc<Self>, Errno> {
         let poll = Poll::create()?;
@@ -74,7 +73,7 @@ impl Global {
             init_exit_status: Mutex::new(None),
         });
 
-        let init_process = Process::new_init(this.clone(), console, stdio, elf_file, argv)?;
+        let init_process = Process::new_init(this.clone(), console, stdio, argv)?;
         this.processes.lock().insert(PId::new(1), init_process);
         Ok(this)
     }
