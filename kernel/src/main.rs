@@ -1,9 +1,7 @@
 #![cfg_attr(target_os = "none", no_std)]
 #![no_main]
-#![feature(coerce_unsized)]
-#![feature(unsize)]
 #![feature(arbitrary_self_types)]
-#![feature(dispatch_from_dyn)]
+#![feature(derive_coerce_pointee)]
 
 extern crate alloc;
 

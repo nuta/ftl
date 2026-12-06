@@ -4,12 +4,10 @@ use alloc::alloc::alloc;
 use alloc::boxed::Box;
 use core::any::Any;
 use core::fmt;
-use core::marker::Unsize;
+use core::marker::CoercePointee;
 use core::mem;
 use core::mem::offset_of;
-use core::ops::CoerceUnsized;
 use core::ops::Deref;
-use core::ops::DispatchFromDyn;
 use core::ptr::NonNull;
 use core::sync::atomic;
 use core::sync::atomic::AtomicUsize;
@@ -57,6 +55,8 @@ impl<T> RefCounted<T> {
 ///
 /// [`Ordering`] parameters are chosen to be as relaxed as possible in the fast
 /// path, inspired by Rust's `Arc` implementation.
+#[derive(CoercePointee)]
+#[repr(transparent)]
 pub struct SharedRef<T: ?Sized> {
     ptr: NonNull<RefCounted<T>>,
 }
@@ -202,6 +202,3 @@ impl SharedRef<dyn Handleable> {
 
 unsafe impl<T: Sync + Send + ?Sized> Sync for SharedRef<T> {}
 unsafe impl<T: Sync + Send + ?Sized> Send for SharedRef<T> {}
-
-impl<T: ?Sized + Unsize<U>, U: ?Sized> CoerceUnsized<SharedRef<U>> for SharedRef<T> {}
-impl<T: ?Sized + Unsize<U>, U: ?Sized> DispatchFromDyn<SharedRef<U>> for SharedRef<T> {}
