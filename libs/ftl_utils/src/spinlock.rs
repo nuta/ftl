@@ -42,7 +42,10 @@ impl<T> SpinLock<T> {
                 return guard;
             }
 
-            core::hint::spin_loop();
+            core::hint::cold_path();
+            while self.lock.load(Ordering::Relaxed) {
+                core::hint::spin_loop();
+            }
         }
     }
 
