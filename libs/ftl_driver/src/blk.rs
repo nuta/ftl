@@ -46,5 +46,5 @@ pub trait Driver: Send + Sync {
         request: &Request<'_>,
     ) -> Result<(), (Self::Token, Error)>;
     fn handle_interrupt(&self, env: &dyn Env);
-    fn pop_completed(&self, env: &dyn Env) -> Option<(Self::Token, Result<(), Error>)>;
+    fn poll(&self, env: &dyn Env) -> Option<(Self::Token, Result<(), Error>)>;
 }

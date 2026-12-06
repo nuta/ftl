@@ -196,7 +196,7 @@ impl BlkDevice {
         self.driver.handle_interrupt(&DRIVER_ENV);
 
         let mut mutable = self.mutable.lock();
-        while let Some((slot, result)) = self.driver.pop_completed(&DRIVER_ENV) {
+        while let Some((slot, result)) = self.driver.poll(&DRIVER_ENV) {
             let Some(request) = mutable.inflight.remove(slot) else {
                 warn!("blk: driver completed an unknown slot");
                 continue;
