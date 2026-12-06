@@ -1,5 +1,6 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::any::Any;
 use core::cmp::min;
 
 use ftl::mutex::Mutex;
@@ -411,6 +412,47 @@ struct DirInner {
     uid: u32,
     gid: u32,
     times: Times,
+    /// Set when the directory is removed by `rmdir` or replaced by `rename`.
+    ///
+    /// Even if this is `true`, the directory is still reachable from as a
+    /// process' working dir, or from an open fd.
+    ///
+    /// Adding entries to it must fail with `ENOENT`, since the directory is
+    /// not reachable anymore.
+    removed: bool,
+}
+
+impl DirInner {
+    fn find(&self, name: &[u8]) -> Option<INode> {
+        for entry in self.entries.iter() {
+            if *entry.name == *name {
+                return Some(entry.inode.clone());
+            }
+        }
+
+        None
+    }
+
+    fn remove(&mut self, name: &[u8]) {
+        self.entries.remove(|entry| *entry.name == *name);
+        self.times.update_mtime();
+    }
+}
+
+/// Marks the directory removed. Fails if it is not empty.
+fn mark_dir_removed(dir: &Arc<dyn Directory>) -> Result<(), Errno> {
+    let dir: &dyn Any = dir.as_ref();
+    let Some(dir) = dir.downcast_ref::<TmpDir>() else {
+        return Err(Errno::EBUSY);
+    };
+
+    let mut inner = dir.inner.lock();
+    if !inner.entries.is_empty() {
+        return Err(Errno::ENOTEMPTY);
+    }
+
+    inner.removed = true;
+    Ok(())
 }
 
 pub struct TmpFs {
@@ -444,6 +486,7 @@ impl TmpDir {
                 uid: 0,
                 gid: 0,
                 times: Times::now(),
+                removed: false,
             }),
             lock: FileLock::new(),
         }
@@ -451,6 +494,10 @@ impl TmpDir {
 
     pub fn add(&self, name: &[u8], inode: INode) -> Result<(), Errno> {
         let mut inner = self.inner.lock();
+        if inner.removed {
+            return Err(Errno::ENOENT);
+        }
+
         for entry in inner.entries.iter() {
             if *entry.name == *name {
                 return Err(Errno::EEXIST);
@@ -511,11 +558,6 @@ impl Directory for TmpDir {
     fn mkdir(&self, name: &[u8], mode: u32) -> Result<(), Errno> {
         let new_dir = self.new_child(mode);
         self.add(name, INode::Dir(Arc::new(new_dir)))
-    }
-
-    fn is_empty(&self) -> Result<bool, Errno> {
-        let inner = self.inner.lock();
-        Ok(inner.entries.is_empty())
     }
 
     fn link(&self, name: &[u8], inode: INode) -> Result<(), Errno> {
@@ -584,20 +626,16 @@ impl Directory for TmpDir {
 
     fn rmdir(&self, name: &[u8]) -> Result<(), Errno> {
         let mut inner = self.inner.lock();
-        let Some(entry) = inner.entries.iter().find(|entry| *entry.name == *name) else {
+        let Some(inode) = inner.find(name) else {
             return Err(Errno::ENOENT);
         };
 
-        let INode::Dir(dir) = &entry.inode else {
+        let INode::Dir(dir) = inode else {
             return Err(Errno::ENOTDIR);
         };
 
-        if !dir.is_empty()? {
-            return Err(Errno::ENOTEMPTY);
-        }
-
-        inner.entries.remove(|entry| *entry.name == *name);
-        inner.times.update_mtime();
+        mark_dir_removed(&dir)?;
+        inner.remove(name);
         Ok(())
     }
 }

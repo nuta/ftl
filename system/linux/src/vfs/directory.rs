@@ -111,11 +111,6 @@ pub trait Directory: Any + Send + Sync {
         Err(Errno::EINVAL)
     }
 
-    fn is_empty(&self) -> Result<bool, Errno> {
-        let first_entry = self.readdir(DirOffset::new(0))?;
-        Ok(first_entry.is_none())
-    }
-
     fn flock(
         &self,
         holder: &FileLockHolder,
