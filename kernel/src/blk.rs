@@ -30,20 +30,25 @@ use crate::vmobject::VmObject;
 const MAX_LEN: usize = MAX_SEGMENTS * MIN_PAGE_SIZE;
 
 type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
-type Device = ftl_blkmux::Device<SharedRef<Poll>, SharedRef<VmObject>>;
+type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
 
 static IRQ_DEVICES: SpinLock<Vec<Weak<Device>>> = SpinLock::new(Vec::new());
 
-impl ftl_blkmux::Notify for SharedRef<Poll> {
-    fn notify(&self, cookie: usize) -> Result<(), ErrorCode> {
-        Poll::notify(self, cookie)
+struct Ctx {
+    _vmo: SharedRef<VmObject>,
+    cookie: usize,
+}
+
+impl ftl_blkmux::Notify<Ctx> for SharedRef<Poll> {
+    fn notify(&self, ctx: &Ctx) -> Result<(), ErrorCode> {
+        Poll::notify(self, ctx.cookie)
     }
 }
 
 pub struct Blk {
-    inner: Arc<ftl_blkmux::Blk<SharedRef<Poll>, SharedRef<VmObject>>>,
+    inner: Arc<ftl_blkmux::Blk<SharedRef<Poll>, Ctx>>,
 }
 
 impl Blk {
@@ -63,6 +68,10 @@ impl Blk {
         len: usize,
         cookie: usize,
     ) -> Result<(), ErrorCode> {
+        if cookie > (isize::MAX as usize) {
+            return Err(ErrorCode::InvalidArg);
+        }
+
         if !is_aligned(offset, MIN_PAGE_SIZE) || !is_aligned(len, MIN_PAGE_SIZE) {
             return Err(ErrorCode::NotAligned);
         }
@@ -98,7 +107,8 @@ impl Blk {
             }
         }
 
-        self.inner.submit(op, block, len, segments, vmo, cookie)
+        let ctx = Ctx { _vmo: vmo, cookie };
+        self.inner.submit(op, block, len, segments, ctx)
     }
 }
 
@@ -152,7 +162,7 @@ pub fn sys_blk_subscribe(
     let blk = blk_handle.authorize(HandleRight::READ)?;
     let poll = poll_handle.authorize(HandleRight::WRITE)?;
 
-    let Some((cookie, result)) = blk.inner.subscribe(poll) else {
+    let Some((ctx, result)) = blk.inner.subscribe(poll) else {
         return Err(ErrorCode::Empty);
     };
 
@@ -161,7 +171,10 @@ pub fn sys_blk_subscribe(
         Err(err) => err as isize,
     };
 
-    out.write(Completion { cookie, result })?;
+    out.write(Completion {
+        cookie: ctx.cookie,
+        result,
+    })?;
     Ok(SyscallOutput::Done(0))
 }
 

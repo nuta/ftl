@@ -15,31 +15,30 @@ use crate::blk::Notify;
 use crate::slot::Slot;
 use crate::slot::SlotTable;
 
-pub(crate) struct Request<N: Notify, P: Send + 'static> {
-    pub(crate) blk: Arc<Blk<N, P>>,
-    pub(crate) _pin: P,
+pub(crate) struct Request<N: Notify<C>, C: Send + 'static> {
+    pub(crate) blk: Arc<Blk<N, C>>,
+    pub(crate) ctx: C,
     pub(crate) op: blk::Op,
     pub(crate) block: u64,
     pub(crate) segments: ArrayVec<Segment, MAX_SEGMENTS>,
-    pub(crate) cookie: usize,
 }
 
-struct Mutable<N: Notify, P: Send + 'static> {
-    pending: VecDeque<Box<Request<N, P>>>,
-    inflight: SlotTable<Box<Request<N, P>>>,
+struct Mutable<N: Notify<C>, C: Send + 'static> {
+    pending: VecDeque<Box<Request<N, C>>>,
+    inflight: SlotTable<Box<Request<N, C>>>,
 }
 
-pub struct Device<N: Notify, P: Send + 'static> {
+pub struct Device<N: Notify<C>, C: Send + 'static> {
     pub(crate) env: &'static dyn Env,
     driver: Box<dyn blk::Driver<Token = Slot>>,
     irq: u8,
     pub(crate) max_inflight: usize,
     pub(crate) block_size: usize,
     pub(crate) num_blocks: u64,
-    mutable: SpinLock<Mutable<N, P>>,
+    mutable: SpinLock<Mutable<N, C>>,
 }
 
-impl<N: Notify, P: Send + 'static> Device<N, P> {
+impl<N: Notify<C>, C: Send + 'static> Device<N, C> {
     pub fn new(
         env: &'static dyn Env,
         driver: Box<dyn blk::Driver<Token = Slot>>,
@@ -72,7 +71,7 @@ impl<N: Notify, P: Send + 'static> Device<N, P> {
         self.irq
     }
 
-    pub(crate) fn submit(&self, request: Request<N, P>) -> Result<(), ErrorCode> {
+    pub(crate) fn submit(&self, request: Request<N, C>) -> Result<(), ErrorCode> {
         let request = Box::try_new(request).map_err(|_| ErrorCode::OutOfMemory)?;
         let mut mutable = self.mutable.lock();
         mutable
@@ -85,7 +84,7 @@ impl<N: Notify, P: Send + 'static> Device<N, P> {
         Ok(())
     }
 
-    fn flush_pending(&self, mutable: &mut Mutable<N, P>) {
+    fn flush_pending(&self, mutable: &mut Mutable<N, C>) {
         while let Some(request) = mutable.pending.pop_front() {
             let (slot, request) = match mutable.inflight.insert(request) {
                 Ok(inserted) => inserted,
@@ -117,7 +116,7 @@ impl<N: Notify, P: Send + 'static> Device<N, P> {
             }
 
             ftl_driver::warn!(self.env, "failed to submit a request: {:?}", err);
-            request.blk.complete(request.cookie, Err(ErrorCode::Io));
+            request.blk.complete(request.ctx, Err(ErrorCode::Io));
         }
     }
 
@@ -143,7 +142,7 @@ impl<N: Notify, P: Send + 'static> Device<N, P> {
                 }
             };
 
-            request.blk.complete(request.cookie, completion);
+            request.blk.complete(request.ctx, completion);
         }
 
         self.flush_pending(&mut mutable);

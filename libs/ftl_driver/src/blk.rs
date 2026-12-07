@@ -1,7 +1,7 @@
 use crate::device::Device;
 use crate::env::Env;
 
-pub const MAX_SEGMENTS: usize = 32;
+pub const MAX_SEGMENTS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Op {

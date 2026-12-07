@@ -12,23 +12,23 @@ use ftl_utils::spinlock::SpinLock;
 use crate::device::Device;
 use crate::device::Request;
 
-pub trait Notify: Send + 'static {
-    fn notify(&self, cookie: usize) -> Result<(), ErrorCode>;
+pub trait Notify<C>: Send + 'static {
+    fn notify(&self, ctx: &C) -> Result<(), ErrorCode>;
 }
 
-struct Mutable<N> {
+struct Mutable<N, C> {
     inflights: usize,
-    completed: VecDeque<(usize, Result<(), ErrorCode>)>,
+    completed: VecDeque<(C, Result<(), ErrorCode>)>,
     subscriber: Option<N>,
 }
 
-pub struct Blk<N: Notify, P: Send + 'static> {
-    device: Arc<Device<N, P>>,
-    mutable: SpinLock<Mutable<N>>,
+pub struct Blk<N: Notify<C>, C: Send + 'static> {
+    device: Arc<Device<N, C>>,
+    mutable: SpinLock<Mutable<N, C>>,
 }
 
-impl<N: Notify, P: Send + 'static> Blk<N, P> {
-    pub fn new(device: Arc<Device<N, P>>) -> Result<Self, ErrorCode> {
+impl<N: Notify<C>, C: Send + 'static> Blk<N, C> {
+    pub fn new(device: Arc<Device<N, C>>) -> Result<Self, ErrorCode> {
         let mut completed = VecDeque::new();
         completed
             .try_reserve_exact(device.max_inflight)
@@ -50,10 +50,9 @@ impl<N: Notify, P: Send + 'static> Blk<N, P> {
         block: u64,
         len: usize,
         segments: ArrayVec<Segment, MAX_SEGMENTS>,
-        pin: P,
-        cookie: usize,
+        ctx: C,
     ) -> Result<(), ErrorCode> {
-        if cookie > (isize::MAX as usize) || len == 0 {
+        if len == 0 {
             return Err(ErrorCode::InvalidArg);
         }
 
@@ -81,11 +80,10 @@ impl<N: Notify, P: Send + 'static> Blk<N, P> {
 
         let request = Request {
             blk: self.clone(),
-            _pin: pin,
+            ctx,
             op,
             block,
             segments,
-            cookie,
         };
 
         if let Err(err) = self.device.submit(request) {
@@ -96,27 +94,26 @@ impl<N: Notify, P: Send + 'static> Blk<N, P> {
         Ok(())
     }
 
-    pub(crate) fn complete(&self, cookie: usize, completion: Result<(), ErrorCode>) {
-        let subscriber = {
-            let mut mutable = self.mutable.lock();
-            mutable.completed.push_back((cookie, completion));
-            mutable.subscriber.take()
-        };
+    pub(crate) fn complete(&self, ctx: C, completion: Result<(), ErrorCode>) {
+        let mut mutable = self.mutable.lock();
+        mutable.completed.push_back((ctx, completion));
 
-        let Some(subscriber) = subscriber else {
+        let Some(subscriber) = mutable.subscriber.take() else {
             return;
         };
 
-        if let Err(err) = subscriber.notify(cookie) {
+        let Some((ctx, _)) = mutable.completed.back() else {
+            unreachable!();
+        };
+
+        let result = subscriber.notify(ctx);
+        if let Err(err) = result {
             ftl_driver::warn!(self.device.env, "failed to notify a completion: {:?}", err);
-            let mut mutable = self.mutable.lock();
-            if mutable.subscriber.is_none() {
-                mutable.subscriber = Some(subscriber);
-            }
+            mutable.subscriber = Some(subscriber);
         }
     }
 
-    pub fn subscribe(&self, subscriber: N) -> Option<(usize, Result<(), ErrorCode>)> {
+    pub fn subscribe(&self, subscriber: N) -> Option<(C, Result<(), ErrorCode>)> {
         let mut mutable = self.mutable.lock();
 
         let Some(completion) = mutable.completed.pop_front() else {
