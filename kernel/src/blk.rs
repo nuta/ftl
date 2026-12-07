@@ -3,7 +3,6 @@ use alloc::sync::Arc;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
-use ftl_driver::device::Device;
 use ftl_driver::blk::MAX_SEGMENTS;
 use ftl_driver::blk::Segment;
 use ftl_types::blk::Completion;
@@ -29,12 +28,12 @@ use crate::vmobject::VmObject;
 pub const ROOT_BLK_LIMIT: usize = 64;
 const MAX_LEN: usize = MAX_SEGMENTS * MIN_PAGE_SIZE;
 
-pub type BlkDriver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
-pub type BlkDevice = ftl_blkmux::Device<SharedRef<Poll>, SharedRef<VmObject>>;
+type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
+type Device = ftl_blkmux::Device<SharedRef<Poll>, SharedRef<VmObject>>;
 
-pub static GLOBAL_BLK: SpinLock<Option<Arc<BlkDevice>>> = SpinLock::new(None);
+static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
 
-static BLK_DEVICE_PROBERS: &[fn(&Device) -> Option<BlkDriver>] = &[];
+pub static GLOBAL_BLK: SpinLock<Option<Arc<Device>>> = SpinLock::new(None);
 
 impl ftl_blkmux::Notify for SharedRef<Poll> {
     fn notify(&self, cookie: usize) -> Result<(), ErrorCode> {
@@ -47,7 +46,7 @@ pub struct Blk {
 }
 
 impl Blk {
-    pub fn new(device: Arc<BlkDevice>, limit: usize) -> Result<Self, ErrorCode> {
+    pub fn new(device: Arc<Device>, limit: usize) -> Result<Self, ErrorCode> {
         let inner = ftl_blkmux::Blk::new(device, limit)?;
         Ok(Self {
             inner: Arc::new(inner),
@@ -165,8 +164,8 @@ pub fn sys_blk_subscribe(
     Ok(SyscallOutput::Done(0))
 }
 
-fn init_blk_driver(driver: BlkDriver, irq: u8) {
-    let device = match BlkDevice::new(&DRIVER_ENV, driver, irq) {
+fn init_blk_driver(driver: Driver, irq: u8) {
+    let device = match Device::new(&DRIVER_ENV, driver, irq) {
         Ok(device) => Arc::new(device),
         Err(err) => {
             warn!("failed to initialize a block device: {:?}", err);
@@ -187,7 +186,7 @@ fn init_blk_driver(driver: BlkDriver, irq: u8) {
     arch::interrupt_acquire(device.irq()).expect("failed to enable blk IRQ");
 }
 
-pub fn probe(device: &Device) {
+pub fn probe(device: &ftl_driver::device::Device) {
     for probe in BLK_DEVICE_PROBERS {
         if let Some(driver) = probe(device) {
             init_blk_driver(driver, device.irq);
