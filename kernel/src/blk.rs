@@ -219,7 +219,7 @@ pub fn probe(device: &ftl_driver::device::Device) -> Option<Blk> {
     None
 }
 
-pub fn poll(irq: Option<u8>) {
+pub fn handle_irq(irq: u8) {
     let mut index = 0;
     loop {
         let device = {
@@ -231,10 +231,14 @@ pub fn poll(irq: Option<u8>) {
             weak.upgrade()
         };
 
-        if let Some(device) = device {
-            device.poll(irq);
-        }
-
         index += 1;
+
+        let Some(device) = device else {
+            continue;
+        };
+
+        if device.irq() == irq {
+            device.poll();
+        }
     }
 }

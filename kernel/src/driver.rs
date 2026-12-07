@@ -123,7 +123,9 @@ pub fn poll(irq: Option<u8>, now: MonoTime) {
         }
     }
 
-    crate::blk::poll(irq);
+    if let Some(irq) = irq {
+        crate::blk::handle_irq(irq);
+    }
 }
 
 #[cfg(target_arch = "x86_64")]

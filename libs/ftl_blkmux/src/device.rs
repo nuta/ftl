@@ -94,11 +94,7 @@ impl<N: Notify<C>, C> Device<N, C> {
         request.blk.complete(request.ctx, Err(ErrorCode::Io));
     }
 
-    pub fn poll(&self, irq: Option<u8>) {
-        if irq != Some(self.irq) {
-            return;
-        }
-
+    pub fn poll(&self) {
         self.driver.handle_interrupt(self.env);
 
         let mut inflights = self.inflights.lock();
