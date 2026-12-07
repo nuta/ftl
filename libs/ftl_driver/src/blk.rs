@@ -37,7 +37,7 @@ pub trait Driver: Send + Sync {
 
     fn block_size(&self) -> usize;
     fn num_blocks(&self) -> u64;
-    fn max_inflight(&self) -> usize;
+    fn max_inflights(&self) -> usize;
     fn try_submit(
         &self,
         env: &dyn Env,

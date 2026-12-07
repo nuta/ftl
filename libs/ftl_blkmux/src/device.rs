@@ -16,18 +16,18 @@ use crate::slot::SlotTable;
 
 /// An I/O request to the device.
 pub(crate) struct Request<N, C> {
-    pub(crate) blk: Arc<Blk<N, C>>,
-    pub(crate) ctx: C,
-    pub(crate) op: blk::Op,
-    pub(crate) block: u64,
-    pub(crate) segments: ArrayVec<Segment, MAX_SEGMENTS>,
+    pub blk: Arc<Blk<N, C>>,
+    pub ctx: C,
+    pub op: blk::Op,
+    pub block: u64,
+    pub segments: ArrayVec<Segment, MAX_SEGMENTS>,
 }
 
 pub struct Device<N, C> {
     pub(crate) env: &'static dyn Env,
     driver: Box<dyn blk::Driver<Token = Slot>>,
     irq: u8,
-    pub(crate) max_inflight: usize,
+    pub(crate) max_inflights: usize,
     pub(crate) block_size: usize,
     pub(crate) num_blocks: u64,
     inflights: SpinLock<SlotTable<Box<Request<N, C>>>>,
@@ -39,8 +39,8 @@ impl<N: Notify<C>, C> Device<N, C> {
         driver: Box<dyn blk::Driver<Token = Slot>>,
         irq: u8,
     ) -> Result<Self, ErrorCode> {
-        let max_inflight = driver.max_inflight();
-        let inflights = SlotTable::new(max_inflight)?;
+        let max_inflights = driver.max_inflights();
+        let inflights = SlotTable::new(max_inflights)?;
 
         let block_size = driver.block_size();
         if !block_size.is_power_of_two() {
@@ -52,7 +52,7 @@ impl<N: Notify<C>, C> Device<N, C> {
             env,
             driver,
             irq,
-            max_inflight,
+            max_inflights,
             block_size,
             num_blocks,
             inflights: SpinLock::new(inflights),
