@@ -35,7 +35,7 @@ impl<N: Notify<C>, C> Blk<N, C> {
     pub fn new(device: Arc<Device<N, C>>) -> Result<Self, ErrorCode> {
         let mut completed = VecDeque::new();
         completed
-            .try_reserve_exact(device.max_inflight)
+            .try_reserve_exact(device.max_inflights)
             .map_err(|_| ErrorCode::OutOfMemory)?;
 
         Ok(Self {
@@ -89,7 +89,7 @@ impl<N: Notify<C>, C> Blk<N, C> {
         // Consume an inflight slot.
         {
             let mut mutable = self.mutable.lock();
-            if mutable.num_inflights >= self.device.max_inflight {
+            if mutable.num_inflights >= self.device.max_inflights {
                 // Too many inflight requests.
                 return Err(ErrorCode::Full);
             }
