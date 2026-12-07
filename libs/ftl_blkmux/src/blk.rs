@@ -18,9 +18,12 @@ pub trait Notify<C> {
 }
 
 struct Mutable<N, C> {
-    inflights: usize,
+    /// The number of inflight requests.
+    num_inflights: usize,
+    /// Completed requests.
     completed: VecDeque<(C, Result<(), ErrorCode>)>,
-    subscriber: Option<N>,
+    /// Notified when a request is completed.
+    notifier: Option<N>,
 }
 
 pub struct Blk<N, C> {
@@ -38,9 +41,9 @@ impl<N: Notify<C>, C> Blk<N, C> {
         Ok(Self {
             device,
             mutable: SpinLock::new(Mutable {
-                inflights: 0,
+                num_inflights: 0,
                 completed,
-                subscriber: None,
+                notifier: None,
             }),
         })
     }
@@ -86,12 +89,12 @@ impl<N: Notify<C>, C> Blk<N, C> {
         // Consume an inflight slot.
         {
             let mut mutable = self.mutable.lock();
-            if mutable.inflights >= self.device.max_inflight {
+            if mutable.num_inflights >= self.device.max_inflight {
                 // Too many inflight requests.
                 return Err(ErrorCode::Full);
             }
 
-            mutable.inflights += 1;
+            mutable.num_inflights += 1;
         }
 
         self.device.submit(request);
@@ -106,7 +109,7 @@ impl<N: Notify<C>, C> Blk<N, C> {
         let mut mutable = self.mutable.lock();
         mutable.completed.push_back((ctx, completion));
 
-        let Some(subscriber) = mutable.subscriber.take() else {
+        let Some(subscriber) = mutable.notifier.take() else {
             return;
         };
 
@@ -117,7 +120,7 @@ impl<N: Notify<C>, C> Blk<N, C> {
         let result = subscriber.notify(ctx);
         if let Err(err) = result {
             ftl_driver::warn!(self.device.env, "failed to notify a completion: {:?}", err);
-            mutable.subscriber = Some(subscriber);
+            mutable.notifier = Some(subscriber);
         }
     }
 
@@ -125,11 +128,11 @@ impl<N: Notify<C>, C> Blk<N, C> {
         let mut mutable = self.mutable.lock();
 
         let Some(completion) = mutable.completed.pop_front() else {
-            mutable.subscriber = Some(subscriber);
+            mutable.notifier = Some(subscriber);
             return None;
         };
 
-        mutable.inflights -= 1;
+        mutable.num_inflights -= 1;
         Some(completion)
     }
 }
