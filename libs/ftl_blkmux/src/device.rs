@@ -15,6 +15,7 @@ use crate::blk::Notify;
 use crate::slot::Slot;
 use crate::slot::SlotTable;
 
+/// An I/O request to the device.
 pub(crate) struct Request<N, C> {
     pub(crate) blk: Arc<Blk<N, C>>,
     pub(crate) ctx: C,
@@ -74,7 +75,9 @@ impl<N: Notify<C>, C> Device<N, C> {
     pub(crate) fn submit(&self, request: Box<Request<N, C>>) {
         let mut mutable = self.mutable.lock();
         if mutable.pending.try_reserve(1).is_err() {
-            request.blk.complete(request.ctx, Err(ErrorCode::OutOfMemory));
+            request
+                .blk
+                .complete(request.ctx, Err(ErrorCode::OutOfMemory));
             return;
         }
 
