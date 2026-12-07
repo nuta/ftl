@@ -5,7 +5,7 @@ use crate::ArrayVec;
 
 /// A map with an array-backed fixed-size capacity.
 ///
-/// This is good for very small maps (N < 8).
+/// This is good for small maps (N <= 16).
 pub struct ArrayMap<K, V, const N: usize> {
     entries: ArrayVec<(K, V), N>,
 }
