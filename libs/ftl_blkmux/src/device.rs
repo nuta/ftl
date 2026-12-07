@@ -6,6 +6,8 @@ use ftl_driver::blk;
 use ftl_driver::blk::MAX_SEGMENTS;
 use ftl_driver::blk::Segment;
 use ftl_driver::env::Env;
+use ftl_driver::trace;
+use ftl_driver::warn;
 use ftl_types::error::ErrorCode;
 use ftl_utils::spinlock::SpinLock;
 
@@ -68,7 +70,7 @@ impl<N: Notify<C>, C> Device<N, C> {
         let (slot, request) = match inflights.insert(request) {
             Ok(inserted) => inserted,
             Err(request) => {
-                ftl_driver::warn!(self.env, "no free inflight slot");
+                warn!(self.env, "no free inflight slot");
                 request.blk.complete(request.ctx, Err(ErrorCode::Io));
                 return;
             }
@@ -86,11 +88,11 @@ impl<N: Notify<C>, C> Device<N, C> {
         };
 
         let Some(request) = inflights.remove(slot) else {
-            ftl_driver::warn!(self.env, "driver returned an unknown slot");
+            warn!(self.env, "driver returned an unknown slot");
             return;
         };
 
-        ftl_driver::warn!(self.env, "failed to submit a request: {:?}", err);
+        warn!(self.env, "failed to submit a request: {:?}", err);
         request.blk.complete(request.ctx, Err(ErrorCode::Io));
     }
 
@@ -100,14 +102,14 @@ impl<N: Notify<C>, C> Device<N, C> {
         let mut inflights = self.inflights.lock();
         while let Some((slot, result)) = self.driver.poll(self.env) {
             let Some(request) = inflights.remove(slot) else {
-                ftl_driver::warn!(self.env, "driver completed an unknown slot");
+                warn!(self.env, "driver completed an unknown slot");
                 continue;
             };
 
             let completion = match result {
                 Ok(()) => Ok(()),
                 Err(err) => {
-                    ftl_driver::trace!(self.env, "I/O error at block {}: {:?}", request.block, err);
+                    trace!(self.env, "I/O error at block {}: {:?}", request.block, err);
                     Err(ErrorCode::Io)
                 }
             };
