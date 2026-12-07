@@ -44,6 +44,8 @@ impl<N: Notify<C>, C> Blk<N, C> {
         })
     }
 
+
+    /// Submits an I/O request to the device.
     pub fn submit(
         self: &Arc<Self>,
         op: blk::Op,
@@ -69,6 +71,7 @@ impl<N: Notify<C>, C> Blk<N, C> {
             return Err(ErrorCode::OutOfBounds);
         }
 
+        // Reserve an slot to
         {
             let mut mutable = self.mutable.lock();
             if mutable.inflights >= self.device.max_inflight {
@@ -94,6 +97,10 @@ impl<N: Notify<C>, C> Blk<N, C> {
         Ok(())
     }
 
+    /// Completes an I/O request.
+    ///
+    /// This method is called when the device driver has finished processing
+    /// the request. `completion` is `Err` if the request has failed.
     pub(crate) fn complete(&self, ctx: C, completion: Result<(), ErrorCode>) {
         let mut mutable = self.mutable.lock();
         mutable.completed.push_back((ctx, completion));
