@@ -12,7 +12,7 @@ use ftl_utils::spinlock::SpinLock;
 use crate::device::Device;
 use crate::device::Request;
 
-pub trait Notify<C>: Send + 'static {
+pub trait Notify<C> {
     fn notify(&self, ctx: &C) -> Result<(), ErrorCode>;
 }
 
@@ -22,12 +22,12 @@ struct Mutable<N, C> {
     subscriber: Option<N>,
 }
 
-pub struct Blk<N: Notify<C>, C: Send + 'static> {
+pub struct Blk<N, C> {
     device: Arc<Device<N, C>>,
     mutable: SpinLock<Mutable<N, C>>,
 }
 
-impl<N: Notify<C>, C: Send + 'static> Blk<N, C> {
+impl<N: Notify<C>, C> Blk<N, C> {
     pub fn new(device: Arc<Device<N, C>>) -> Result<Self, ErrorCode> {
         let mut completed = VecDeque::new();
         completed

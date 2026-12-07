@@ -15,7 +15,7 @@ use crate::blk::Notify;
 use crate::slot::Slot;
 use crate::slot::SlotTable;
 
-pub(crate) struct Request<N: Notify<C>, C: Send + 'static> {
+pub(crate) struct Request<N, C> {
     pub(crate) blk: Arc<Blk<N, C>>,
     pub(crate) ctx: C,
     pub(crate) op: blk::Op,
@@ -23,12 +23,12 @@ pub(crate) struct Request<N: Notify<C>, C: Send + 'static> {
     pub(crate) segments: ArrayVec<Segment, MAX_SEGMENTS>,
 }
 
-struct Mutable<N: Notify<C>, C: Send + 'static> {
+struct Mutable<N, C> {
     pending: VecDeque<Box<Request<N, C>>>,
     inflight: SlotTable<Box<Request<N, C>>>,
 }
 
-pub struct Device<N: Notify<C>, C: Send + 'static> {
+pub struct Device<N, C> {
     pub(crate) env: &'static dyn Env,
     driver: Box<dyn blk::Driver<Token = Slot>>,
     irq: u8,
@@ -38,7 +38,7 @@ pub struct Device<N: Notify<C>, C: Send + 'static> {
     mutable: SpinLock<Mutable<N, C>>,
 }
 
-impl<N: Notify<C>, C: Send + 'static> Device<N, C> {
+impl<N: Notify<C>, C> Device<N, C> {
     pub fn new(
         env: &'static dyn Env,
         driver: Box<dyn blk::Driver<Token = Slot>>,
