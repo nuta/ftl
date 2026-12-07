@@ -140,7 +140,13 @@ impl<N: Notify<C>, C> Blk<N, C> {
             mutable.num_inflights += 1;
         }
 
-        self.device.submit(request);
+        let submitted = self.device.submit(request);
+        if let Err(err) = submitted {
+            let mut mutable = self.mutable.lock();
+            mutable.num_inflights -= 1;
+            return Err(err);
+        }
+
         Ok(())
     }
 

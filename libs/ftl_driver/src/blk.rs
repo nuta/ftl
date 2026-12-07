@@ -38,12 +38,14 @@ pub trait Driver: Send + Sync {
     fn block_size(&self) -> usize;
     fn num_blocks(&self) -> u64;
     fn max_inflights(&self) -> usize;
+    // Tries to submit a request to the device. Returns `Err(token)` if the
+    // the queue if full.
     fn try_submit(
         &self,
         env: &dyn Env,
         token: Self::Token,
         request: &Request<'_>,
-    ) -> Result<(), (Self::Token, Error)>;
+    ) -> Result<(), Self::Token>;
     fn handle_interrupt(&self, env: &dyn Env);
     fn poll(&self, env: &dyn Env) -> Option<(Self::Token, Result<(), Error>)>;
 }
