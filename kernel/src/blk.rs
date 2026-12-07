@@ -28,16 +28,13 @@ use crate::thread::Thread;
 use crate::vmobject::VmObject;
 
 const MAX_LEN: usize = MAX_SEGMENTS * MIN_PAGE_SIZE;
+const MAX_DEVICES: usize = 2;
 
 type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
 type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
-
-const MAX_DEVICES: usize = 2;
-
-static IRQ_DEVICES: SpinLock<ArrayMap<u8, Weak<Device>, MAX_DEVICES>> =
-    SpinLock::new(ArrayMap::new());
+static DEVICES: SpinLock<ArrayMap<u8, Weak<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());
 
 struct Ctx {
     _vmo: SharedRef<VmObject>,
@@ -113,6 +110,22 @@ impl Blk {
         let ctx = Ctx { _vmo: vmo, cookie };
         self.inner.submit(op, block, len, segments, ctx)
     }
+
+    fn subscribe(&self, poll: SharedRef<Poll>) -> Result<Completion, ErrorCode> {
+        let Some((ctx, result)) = self.inner.subscribe(poll) else {
+            return Err(ErrorCode::Empty);
+        };
+
+        let result = match result {
+            Ok(()) => 0,
+            Err(err) => err as isize,
+        };
+
+        Ok(Completion {
+            cookie: ctx.cookie,
+            result,
+        })
+    }
 }
 
 impl Handleable for Blk {}
@@ -165,19 +178,8 @@ pub fn sys_blk_subscribe(
     let blk = blk_handle.authorize(HandleRight::READ)?;
     let poll = poll_handle.authorize(HandleRight::WRITE)?;
 
-    let Some((ctx, result)) = blk.inner.subscribe(poll) else {
-        return Err(ErrorCode::Empty);
-    };
-
-    let result = match result {
-        Ok(()) => 0,
-        Err(err) => err as isize,
-    };
-
-    out.write(Completion {
-        cookie: ctx.cookie,
-        result,
-    })?;
+    let completion = blk.subscribe(poll)?;
+    out.write(completion)?;
     Ok(SyscallOutput::Done(0))
 }
 
@@ -199,7 +201,7 @@ fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {
     };
 
     {
-        let mut devices = IRQ_DEVICES.lock();
+        let mut devices = DEVICES.lock();
         if devices.contains_key(&irq) {
             warn!("IRQ {} is already used by another block device", irq);
             return None;
@@ -227,7 +229,7 @@ pub fn probe(device: &ftl_driver::device::Device) -> Option<Blk> {
 
 pub fn handle_irq(irq: u8) {
     let device = {
-        let devices = IRQ_DEVICES.lock();
+        let devices = DEVICES.lock();
         let Some(weak) = devices.get(&irq) else {
             return;
         };
