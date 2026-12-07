@@ -5,14 +5,16 @@ use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
 use ftl_driver::blk::MAX_SEGMENTS;
 use ftl_driver::blk::Segment;
+use ftl_types::blk::Completion;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
-use ftl_types::syscall::SysRetVal;
 use ftl_types::thread::SyscallRegs;
 use ftl_utils::alignment::is_aligned;
 use ftl_utils::spinlock::SpinLock;
 
+use crate::address::UAddr;
+use crate::address::USlice;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::handle::Handleable;
 use crate::poll::Poll;
@@ -139,15 +141,21 @@ pub fn sys_blk_subscribe(
 ) -> Result<SyscallOutput, ErrorCode> {
     let blk_id = HandleId::new(ctx.a0);
     let poll_id = HandleId::new(ctx.a1);
+    let out = USlice::new(UAddr::new(ctx.a2), size_of::<Completion>())?;
 
     let (blk_handle, poll_handle) = current.hspace().get2::<Blk, Poll>(blk_id, poll_id)?;
     let blk = blk_handle.authorize(HandleRight::READ)?;
     let poll = poll_handle.authorize(HandleRight::WRITE)?;
 
-    let Some((cookie, completion)) = blk.inner.subscribe(poll) else {
+    let Some((cookie, result)) = blk.inner.subscribe(poll) else {
         return Err(ErrorCode::Empty);
     };
 
-    let retval = SysRetVal::new(cookie, completion);
-    Ok(SyscallOutput::Done(retval.as_usize()))
+    let result = match result {
+        Ok(()) => 0,
+        Err(err) => err as isize,
+    };
+
+    out.write(Completion { cookie, result })?;
+    Ok(SyscallOutput::Done(0))
 }

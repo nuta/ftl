@@ -6,7 +6,6 @@ use ftl_driver::blk;
 use ftl_driver::blk::MAX_SEGMENTS;
 use ftl_driver::blk::Segment;
 use ftl_types::error::ErrorCode;
-use ftl_types::syscall::SysRetVal;
 use ftl_utils::alignment::is_aligned;
 use ftl_utils::spinlock::SpinLock;
 
@@ -56,7 +55,7 @@ impl<N: Notify, P: Send + 'static> Blk<N, P> {
         pin: P,
         cookie: usize,
     ) -> Result<(), ErrorCode> {
-        if cookie > SysRetVal::VALUE_MAX || len == 0 {
+        if cookie > (isize::MAX as usize) || len == 0 {
             return Err(ErrorCode::InvalidArg);
         }
 

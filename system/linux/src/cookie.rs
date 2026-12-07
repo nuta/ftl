@@ -1,6 +1,6 @@
 use ftl_types::handle::HandleId;
 
-const KIND_SHIFT: u32 = usize::BITS - 12;
+const KIND_SHIFT: u32 = usize::BITS - 5;
 const KIND_MASK: usize = 0xf;
 const PAYLOAD_MASK: usize = (1 << KIND_SHIFT) - 1;
 

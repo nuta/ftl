@@ -1,9 +1,10 @@
+use core::mem::MaybeUninit;
+
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
-use ftl_types::syscall::SysRetVal;
 use ftl_types::syscall::Syscall;
 
-use crate::arch::syscall2;
+use crate::arch::syscall3;
 use crate::arch::syscall6;
 use crate::handle::OwnedHandle;
 use crate::poll::Poll;
@@ -73,16 +74,24 @@ impl Blk {
     }
 
     pub fn subscribe(&self, poll: &Poll) -> Result<Completion, ErrorCode> {
-        let retval = syscall2(
+        let mut raw = MaybeUninit::<ftl_types::blk::Completion>::uninit();
+        syscall3(
             Syscall::BlkSubscribe,
             self.handle.id().as_usize(),
             poll.handle().id().as_usize(),
+            raw.as_mut_ptr() as usize,
         )?;
 
-        let retval = SysRetVal::from_usize(retval);
+        let raw = unsafe { raw.assume_init() };
+        let result = if raw.result == 0 {
+            Ok(())
+        } else {
+            Err(ErrorCode::from_usize(raw.result as usize))
+        };
+
         Ok(Completion {
-            cookie: retval.value(),
-            result: retval.result(),
+            cookie: raw.cookie,
+            result,
         })
     }
 }

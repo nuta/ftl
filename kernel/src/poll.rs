@@ -5,7 +5,6 @@ use core::mem::size_of;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
-use ftl_types::syscall::SysRetVal;
 use ftl_types::thread::SyscallRegs;
 use ftl_types::time::MonoTime;
 use ftl_utils::reserve_slot::ReserveSlot;
@@ -115,7 +114,7 @@ struct Cookie(usize);
 
 impl Cookie {
     fn from_raw(raw: usize) -> Result<Self, ErrorCode> {
-        if raw > SysRetVal::VALUE_MAX {
+        if raw > (isize::MAX as usize) {
             return Err(ErrorCode::InvalidArg);
         }
 

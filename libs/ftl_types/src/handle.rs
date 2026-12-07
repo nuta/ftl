@@ -7,10 +7,7 @@ use crate::error::ErrorCode;
 ///
 /// This is defined to be slightly less than `isize::MAX` to allow for some
 /// additional space for future use, like embedding few bits for flags.
-#[cfg(target_pointer_width = "64")]
 pub const HANDLE_ID_MAX: usize = 0x00ff_ffff;
-#[cfg(target_pointer_width = "32")]
-pub const HANDLE_ID_MAX: usize = 0x000f_ffff;
 
 pub const CURRENT_HSPACE: HandleId = HandleId::new(0);
 
