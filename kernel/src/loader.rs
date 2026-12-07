@@ -11,8 +11,6 @@ use crate::address::UAddr;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::USER_ADDR_END;
 use crate::blk::Blk;
-use crate::blk::GLOBAL_BLK;
-use crate::blk::ROOT_BLK_LIMIT;
 use crate::boot::BootInfo;
 use crate::console::Console;
 use crate::handle::Handle;
@@ -148,7 +146,7 @@ fn prepare_stack(quota: &SharedRef<Quota>, vmspace: &SharedRef<VmSpace>, cmdline
     stack_bottom.as_usize() + sp_offset
 }
 
-pub fn load(bootinfo: &BootInfo) {
+pub fn load(bootinfo: &BootInfo, root_blk: Option<Blk>) {
     #[cfg(feature = "embed_system_elf")]
     let elf_file = &SYSTEM_ELF.0;
     #[cfg(not(feature = "embed_system_elf"))]
@@ -184,11 +182,8 @@ pub fn load(bootinfo: &BootInfo) {
         hspace.insert_at(HandleId::new(5), pnic_handle).unwrap();
     }
 
-    let blk_device = GLOBAL_BLK.lock().clone();
-    if let Some(blk_device) = blk_device {
-        let blk = Blk::new(blk_device, ROOT_BLK_LIMIT)
-            .and_then(SharedRef::new)
-            .unwrap();
+    if let Some(blk) = root_blk {
+        let blk = SharedRef::new(blk).unwrap();
         let blk_handle = Handle::new(blk, HandleRight::READ | HandleRight::WRITE);
         hspace.insert_at(HandleId::new(6), blk_handle).unwrap();
     }

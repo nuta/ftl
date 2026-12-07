@@ -33,6 +33,7 @@ pub struct Device<N: Notify, P: Send + 'static> {
     pub(crate) env: &'static dyn Env,
     driver: Box<dyn blk::Driver<Token = Slot>>,
     irq: u8,
+    pub(crate) max_inflight: usize,
     pub(crate) block_size: usize,
     pub(crate) num_blocks: u64,
     mutable: SpinLock<Mutable<N, P>>,
@@ -44,7 +45,8 @@ impl<N: Notify, P: Send + 'static> Device<N, P> {
         driver: Box<dyn blk::Driver<Token = Slot>>,
         irq: u8,
     ) -> Result<Self, ErrorCode> {
-        let inflight = SlotTable::new(driver.max_inflight())?;
+        let max_inflight = driver.max_inflight();
+        let inflight = SlotTable::new(max_inflight)?;
 
         let block_size = driver.block_size();
         if !block_size.is_power_of_two() {
@@ -56,6 +58,7 @@ impl<N: Notify, P: Send + 'static> Device<N, P> {
             env,
             driver,
             irq,
+            max_inflight,
             block_size,
             num_blocks,
             mutable: SpinLock::new(Mutable {

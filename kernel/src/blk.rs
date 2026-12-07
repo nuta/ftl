@@ -1,5 +1,7 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
+use alloc::sync::Weak;
+use alloc::vec::Vec;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
@@ -25,7 +27,6 @@ use crate::syscall::SyscallOutput;
 use crate::thread::Thread;
 use crate::vmobject::VmObject;
 
-pub const ROOT_BLK_LIMIT: usize = 64;
 const MAX_LEN: usize = MAX_SEGMENTS * MIN_PAGE_SIZE;
 
 type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
@@ -33,7 +34,7 @@ type Device = ftl_blkmux::Device<SharedRef<Poll>, SharedRef<VmObject>>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
 
-pub static GLOBAL_BLK: SpinLock<Option<Arc<Device>>> = SpinLock::new(None);
+static IRQ_DEVICES: SpinLock<Vec<Weak<Device>>> = SpinLock::new(Vec::new());
 
 impl ftl_blkmux::Notify for SharedRef<Poll> {
     fn notify(&self, cookie: usize) -> Result<(), ErrorCode> {
@@ -46,8 +47,8 @@ pub struct Blk {
 }
 
 impl Blk {
-    pub fn new(device: Arc<Device>, limit: usize) -> Result<Self, ErrorCode> {
-        let inner = ftl_blkmux::Blk::new(device, limit)?;
+    fn new(device: Arc<Device>) -> Result<Self, ErrorCode> {
+        let inner = ftl_blkmux::Blk::new(device)?;
         Ok(Self {
             inner: Arc::new(inner),
         })
@@ -164,40 +165,63 @@ pub fn sys_blk_subscribe(
     Ok(SyscallOutput::Done(0))
 }
 
-fn init_blk_driver(driver: Driver, irq: u8) {
+fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {
     let device = match Device::new(&DRIVER_ENV, driver, irq) {
         Ok(device) => Arc::new(device),
         Err(err) => {
             warn!("failed to initialize a block device: {:?}", err);
-            return;
+            return None;
+        }
+    };
+
+    let blk = match Blk::new(device.clone()) {
+        Ok(blk) => blk,
+        Err(err) => {
+            warn!("failed to create a blk: {:?}", err);
+            return None;
         }
     };
 
     {
-        let mut lock = GLOBAL_BLK.lock();
-        if lock.is_some() {
-            warn!("multiple block devices are not supported, ignoring");
-            return;
+        let mut devices = IRQ_DEVICES.lock();
+        if let Err(err) = devices.try_reserve(1) {
+            warn!("failed to register a block device IRQ: {:?}", err);
+            return None;
         }
 
-        *lock = Some(device.clone());
+        devices.push(Arc::downgrade(&device));
     }
 
-    arch::interrupt_acquire(device.irq()).expect("failed to enable blk IRQ");
+    arch::interrupt_acquire(irq).expect("failed to enable blk IRQ");
+    Some(blk)
 }
 
-pub fn probe(device: &ftl_driver::device::Device) {
+pub fn probe(device: &ftl_driver::device::Device) -> Option<Blk> {
     for probe in BLK_DEVICE_PROBERS {
         if let Some(driver) = probe(device) {
-            init_blk_driver(driver, device.irq);
-            break;
+            return init_blk_driver(driver, device.irq);
         }
     }
+
+    None
 }
 
 pub fn poll(irq: Option<u8>) {
-    let blk = GLOBAL_BLK.lock().clone();
-    if let Some(blk) = blk {
-        blk.poll(irq);
+    let mut index = 0;
+    loop {
+        let device = {
+            let devices = IRQ_DEVICES.lock();
+            let Some(weak) = devices.get(index) else {
+                break;
+            };
+
+            weak.upgrade()
+        };
+
+        if let Some(device) = device {
+            device.poll(irq);
+        }
+
+        index += 1;
     }
 }

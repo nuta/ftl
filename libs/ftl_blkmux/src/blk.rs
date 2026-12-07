@@ -24,20 +24,18 @@ struct Mutable<N> {
 
 pub struct Blk<N: Notify, P: Send + 'static> {
     device: Arc<Device<N, P>>,
-    limit: usize,
     mutable: SpinLock<Mutable<N>>,
 }
 
 impl<N: Notify, P: Send + 'static> Blk<N, P> {
-    pub fn new(device: Arc<Device<N, P>>, limit: usize) -> Result<Self, ErrorCode> {
+    pub fn new(device: Arc<Device<N, P>>) -> Result<Self, ErrorCode> {
         let mut completed = VecDeque::new();
         completed
-            .try_reserve_exact(limit)
+            .try_reserve_exact(device.max_inflight)
             .map_err(|_| ErrorCode::OutOfMemory)?;
 
         Ok(Self {
             device,
-            limit,
             mutable: SpinLock::new(Mutable {
                 inflights: 0,
                 completed,
@@ -74,7 +72,7 @@ impl<N: Notify, P: Send + 'static> Blk<N, P> {
 
         {
             let mut mutable = self.mutable.lock();
-            if mutable.inflights >= self.limit {
+            if mutable.inflights >= self.device.max_inflight {
                 return Err(ErrorCode::Busy);
             }
 

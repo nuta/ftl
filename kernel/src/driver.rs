@@ -23,6 +23,7 @@ use crate::address::PAddr;
 use crate::arch;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::paddr2vaddr;
+use crate::blk::Blk;
 use crate::memory::PAGE_ALLOCATOR;
 use crate::memory::PageType;
 use crate::nic::GLOBAL_NIC;
@@ -298,9 +299,11 @@ fn init_net_driver(cmdline: &[u8], driver: NetDriver, irq: u8) {
     }
 }
 
-pub fn init(cmdline: &[u8]) {
+pub fn init(cmdline: &[u8]) -> Option<Blk> {
     let devices = discover_devices(cmdline);
     trace!("discovered {} devices", devices.len());
+
+    let mut root_blk = None;
 
     for device in &devices {
         for probe in NET_DEVICE_PROBERS {
@@ -310,6 +313,14 @@ pub fn init(cmdline: &[u8]) {
             }
         }
 
-        crate::blk::probe(device);
+        if let Some(blk) = crate::blk::probe(device) {
+            if root_blk.is_some() {
+                warn!("multiple block devices are not supported, ignoring");
+            } else {
+                root_blk = Some(blk);
+            }
+        }
     }
+
+    root_blk
 }
