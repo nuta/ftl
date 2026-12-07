@@ -28,7 +28,6 @@ pub(crate) struct Request<N, C> {
 pub struct Device<N, C> {
     pub(crate) env: &'static dyn Env,
     driver: Box<dyn blk::Driver<Token = Slot>>,
-    irq: u8,
     pub(crate) max_inflights: usize,
     pub(crate) block_size: usize,
     pub(crate) num_blocks: u64,
@@ -39,7 +38,6 @@ impl<N: Notify<C>, C> Device<N, C> {
     pub fn new(
         env: &'static dyn Env,
         driver: Box<dyn blk::Driver<Token = Slot>>,
-        irq: u8,
     ) -> Result<Self, ErrorCode> {
         let max_inflights = driver.max_inflights();
         let inflights = SlotTable::new(max_inflights)?;
@@ -53,16 +51,11 @@ impl<N: Notify<C>, C> Device<N, C> {
         Ok(Self {
             env,
             driver,
-            irq,
             max_inflights,
             block_size,
             num_blocks,
             inflights: SpinLock::new(inflights),
         })
-    }
-
-    pub fn irq(&self) -> u8 {
-        self.irq
     }
 
     pub(crate) fn submit(&self, request: Box<Request<N, C>>) {

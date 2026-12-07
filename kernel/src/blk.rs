@@ -1,7 +1,6 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::sync::Weak;
-use alloc::vec::Vec;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
@@ -13,6 +12,7 @@ use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
 use ftl_types::thread::SyscallRegs;
 use ftl_utils::alignment::is_aligned;
+use ftl_utils::fxhash::FxHashMap;
 use ftl_utils::spinlock::SpinLock;
 
 use crate::address::UAddr;
@@ -34,7 +34,7 @@ type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
 
-static IRQ_DEVICES: SpinLock<Vec<Weak<Device>>> = SpinLock::new(Vec::new());
+static IRQ_DEVICES: SpinLock<FxHashMap<u8, Weak<Device>>> = SpinLock::new(FxHashMap::new());
 
 struct Ctx {
     _vmo: SharedRef<VmObject>,
@@ -179,7 +179,7 @@ pub fn sys_blk_subscribe(
 }
 
 fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {
-    let device = match Device::new(&DRIVER_ENV, driver, irq) {
+    let device = match Device::new(&DRIVER_ENV, driver) {
         Ok(device) => Arc::new(device),
         Err(err) => {
             warn!("failed to initialize a block device: {:?}", err);
@@ -197,12 +197,17 @@ fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {
 
     {
         let mut devices = IRQ_DEVICES.lock();
+        if devices.contains_key(&irq) {
+            warn!("IRQ {} is already used by another block device", irq);
+            return None;
+        }
+
         if let Err(err) = devices.try_reserve(1) {
             warn!("failed to register a block device IRQ: {:?}", err);
             return None;
         }
 
-        devices.push(Arc::downgrade(&device));
+        devices.insert(irq, Arc::downgrade(&device));
     }
 
     arch::interrupt_acquire(irq).expect("failed to enable blk IRQ");
@@ -220,25 +225,16 @@ pub fn probe(device: &ftl_driver::device::Device) -> Option<Blk> {
 }
 
 pub fn handle_irq(irq: u8) {
-    let mut index = 0;
-    loop {
-        let device = {
-            let devices = IRQ_DEVICES.lock();
-            let Some(weak) = devices.get(index) else {
-                break;
-            };
-
-            weak.upgrade()
+    let device = {
+        let devices = IRQ_DEVICES.lock();
+        let Some(weak) = devices.get(&irq) else {
+            return;
         };
 
-        index += 1;
+        weak.upgrade()
+    };
 
-        let Some(device) = device else {
-            continue;
-        };
-
-        if device.irq() == irq {
-            device.poll();
-        }
+    if let Some(device) = device {
+        device.poll();
     }
 }
