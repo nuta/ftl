@@ -1,6 +1,5 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
-use alloc::sync::Weak;
 
 use ftl_arrayvec::ArrayMap;
 use ftl_driver::blk;
@@ -29,7 +28,7 @@ type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
 type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
-static DEVICES: SpinLock<ArrayMap<u8, Weak<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());
+static DEVICES: SpinLock<ArrayMap<u8, Arc<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());
 
 struct Ctx {
     vmo: SharedRef<VmObject>,
@@ -176,7 +175,7 @@ fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {
             return None;
         }
 
-        if devices.try_insert(irq, Arc::downgrade(&device)).is_err() {
+        if devices.try_insert(irq, device.clone()).is_err() {
             warn!("too many block devices, ignoring");
             return None;
         }
@@ -199,14 +198,12 @@ pub fn probe(device: &ftl_driver::device::Device) -> Option<Blk> {
 pub fn handle_irq(irq: u8) {
     let device = {
         let devices = DEVICES.lock();
-        let Some(weak) = devices.get(&irq) else {
+        let Some(device) = devices.get(&irq) else {
             return;
         };
 
-        weak.upgrade()
+        device.clone()
     };
 
-    if let Some(device) = device {
-        device.poll();
-    }
+    device.poll();
 }
