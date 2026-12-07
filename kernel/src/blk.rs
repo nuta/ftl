@@ -3,6 +3,7 @@ use alloc::sync::Arc;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
+use ftl_driver::device::Device;
 use ftl_driver::blk::MAX_SEGMENTS;
 use ftl_driver::blk::Segment;
 use ftl_types::blk::Completion;
@@ -15,7 +16,9 @@ use ftl_utils::spinlock::SpinLock;
 
 use crate::address::UAddr;
 use crate::address::USlice;
+use crate::arch;
 use crate::arch::MIN_PAGE_SIZE;
+use crate::driver::DRIVER_ENV;
 use crate::handle::Handleable;
 use crate::poll::Poll;
 use crate::shared_ref::SharedRef;
@@ -30,6 +33,8 @@ pub type BlkDriver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
 pub type BlkDevice = ftl_blkmux::Device<SharedRef<Poll>, SharedRef<VmObject>>;
 
 pub static GLOBAL_BLK: SpinLock<Option<Arc<BlkDevice>>> = SpinLock::new(None);
+
+static BLK_DEVICE_PROBERS: &[fn(&Device) -> Option<BlkDriver>] = &[];
 
 impl ftl_blkmux::Notify for SharedRef<Poll> {
     fn notify(&self, cookie: usize) -> Result<(), ErrorCode> {
@@ -158,4 +163,42 @@ pub fn sys_blk_subscribe(
 
     out.write(Completion { cookie, result })?;
     Ok(SyscallOutput::Done(0))
+}
+
+fn init_blk_driver(driver: BlkDriver, irq: u8) {
+    let device = match BlkDevice::new(&DRIVER_ENV, driver, irq) {
+        Ok(device) => Arc::new(device),
+        Err(err) => {
+            warn!("failed to initialize a block device: {:?}", err);
+            return;
+        }
+    };
+
+    {
+        let mut lock = GLOBAL_BLK.lock();
+        if lock.is_some() {
+            warn!("multiple block devices are not supported, ignoring");
+            return;
+        }
+
+        *lock = Some(device.clone());
+    }
+
+    arch::interrupt_acquire(device.irq()).expect("failed to enable blk IRQ");
+}
+
+pub fn probe(device: &Device) {
+    for probe in BLK_DEVICE_PROBERS {
+        if let Some(driver) = probe(device) {
+            init_blk_driver(driver, device.irq);
+            break;
+        }
+    }
+}
+
+pub fn poll(irq: Option<u8>) {
+    let blk = GLOBAL_BLK.lock().clone();
+    if let Some(blk) = blk {
+        blk.poll(irq);
+    }
 }

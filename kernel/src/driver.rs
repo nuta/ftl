@@ -23,9 +23,6 @@ use crate::address::PAddr;
 use crate::arch;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::paddr2vaddr;
-use crate::blk::BlkDevice;
-use crate::blk::BlkDriver;
-use crate::blk::GLOBAL_BLK;
 use crate::memory::PAGE_ALLOCATOR;
 use crate::memory::PageType;
 use crate::nic::GLOBAL_NIC;
@@ -39,8 +36,6 @@ type NetDriver = Box<dyn net::Driver<Notifier = PollNotifier>>;
 /// The list of network device drivers.
 static NET_DEVICE_PROBERS: &[fn(&Device) -> Option<NetDriver>] =
     &[probe_net_driver::<virtio_net::VirtioNet<PollNotifier>>];
-
-static BLK_DEVICE_PROBERS: &[fn(&Device) -> Option<BlkDriver>] = &[];
 
 pub static DRIVER_ENV: DriverEnv = DriverEnv::new();
 
@@ -127,10 +122,7 @@ pub fn poll(irq: Option<u8>, now: MonoTime) {
         }
     }
 
-    let blk = GLOBAL_BLK.lock().clone();
-    if let Some(blk) = blk {
-        blk.poll(irq);
-    }
+    crate::blk::poll(irq);
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -267,28 +259,6 @@ where
     Some(Box::new(driver))
 }
 
-fn init_blk_driver(driver: BlkDriver, irq: u8) {
-    let device = match BlkDevice::new(&DRIVER_ENV, driver, irq) {
-        Ok(device) => Arc::new(device),
-        Err(err) => {
-            warn!("failed to initialize a block device: {:?}", err);
-            return;
-        }
-    };
-
-    {
-        let mut lock = GLOBAL_BLK.lock();
-        if lock.is_some() {
-            warn!("multiple block devices are not supported, ignoring");
-            return;
-        }
-
-        *lock = Some(device.clone());
-    }
-
-    arch::interrupt_acquire(device.irq()).expect("failed to enable blk IRQ");
-}
-
 fn init_net_driver(cmdline: &[u8], driver: NetDriver, irq: u8) {
     let pnic = Arc::new(ftl_netmux::Nic::new_physical(
         &DRIVER_ENV,
@@ -340,11 +310,6 @@ pub fn init(cmdline: &[u8]) {
             }
         }
 
-        for probe in BLK_DEVICE_PROBERS {
-            if let Some(driver) = probe(device) {
-                init_blk_driver(driver, device.irq);
-                break;
-            }
-        }
+        crate::blk::probe(device);
     }
 }
