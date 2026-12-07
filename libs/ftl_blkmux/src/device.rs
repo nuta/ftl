@@ -71,17 +71,15 @@ impl<N: Notify<C>, C> Device<N, C> {
         self.irq
     }
 
-    pub(crate) fn submit(&self, request: Request<N, C>) -> Result<(), ErrorCode> {
-        let request = Box::try_new(request).map_err(|_| ErrorCode::OutOfMemory)?;
+    pub(crate) fn submit(&self, request: Box<Request<N, C>>) {
         let mut mutable = self.mutable.lock();
-        mutable
-            .pending
-            .try_reserve(1)
-            .map_err(|_| ErrorCode::OutOfMemory)?;
+        if mutable.pending.try_reserve(1).is_err() {
+            request.blk.complete(request.ctx, Err(ErrorCode::OutOfMemory));
+            return;
+        }
 
         mutable.pending.push_back(request);
         self.flush_pending(&mut mutable);
-        Ok(())
     }
 
     fn flush_pending(&self, mutable: &mut Mutable<N, C>) {

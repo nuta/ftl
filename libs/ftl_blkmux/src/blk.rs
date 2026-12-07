@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
 
@@ -44,7 +45,6 @@ impl<N: Notify<C>, C> Blk<N, C> {
         })
     }
 
-
     /// Submits an I/O request to the device.
     pub fn submit(
         self: &Arc<Self>,
@@ -71,16 +71,6 @@ impl<N: Notify<C>, C> Blk<N, C> {
             return Err(ErrorCode::OutOfBounds);
         }
 
-        // Reserve an slot to
-        {
-            let mut mutable = self.mutable.lock();
-            if mutable.inflights >= self.device.max_inflight {
-                return Err(ErrorCode::Busy);
-            }
-
-            mutable.inflights += 1;
-        }
-
         let request = Request {
             blk: self.clone(),
             ctx,
@@ -89,11 +79,22 @@ impl<N: Notify<C>, C> Blk<N, C> {
             segments,
         };
 
-        if let Err(err) = self.device.submit(request) {
-            self.mutable.lock().inflights -= 1;
-            return Err(err);
+        let Ok(request) = Box::try_new(request) else {
+            return Err(ErrorCode::OutOfMemory);
+        };
+
+        // Consume an inflight slot.
+        {
+            let mut mutable = self.mutable.lock();
+            if mutable.inflights >= self.device.max_inflight {
+                // Too many inflight requests.
+                return Err(ErrorCode::TooManyInflights);
+            }
+
+            mutable.inflights += 1;
         }
 
+        self.device.submit(request);
         Ok(())
     }
 
