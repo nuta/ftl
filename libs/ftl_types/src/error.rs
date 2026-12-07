@@ -36,7 +36,7 @@ pub enum ErrorCode {
     TooDeep = -29,
     TimedOut = -30,
     Io = -31,
-    TooManyInflights = -32,
+    Full = -32,
     BadDevice = -33,
     // This must be the last variant.
     BadErrorCode = -34,

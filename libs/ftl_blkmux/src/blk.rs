@@ -88,7 +88,7 @@ impl<N: Notify<C>, C> Blk<N, C> {
             let mut mutable = self.mutable.lock();
             if mutable.inflights >= self.device.max_inflight {
                 // Too many inflight requests.
-                return Err(ErrorCode::TooManyInflights);
+                return Err(ErrorCode::Full);
             }
 
             mutable.inflights += 1;
