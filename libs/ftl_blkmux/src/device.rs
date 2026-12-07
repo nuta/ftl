@@ -69,24 +69,24 @@ impl<N: Notify<C>, C> Device<N, C> {
             }
         };
 
-        let driver_request = blk::Request {
+        let blk_request = blk::Request {
             op: request.op,
             block: request.block,
             segments: request.segments.as_slice(),
         };
 
-        let result = self.driver.try_submit(self.env, slot, &driver_request);
-        let Err((slot, err)) = result else {
-            return;
-        };
+        match self.driver.try_submit(self.env, slot, &blk_request) {
+            Ok(()) => {}
+            Err((slot, err)) => {
+                let Some(request) = inflights.remove(slot) else {
+                    warn!(self.env, "driver returned an unknown slot");
+                    return;
+                };
 
-        let Some(request) = inflights.remove(slot) else {
-            warn!(self.env, "driver returned an unknown slot");
-            return;
-        };
-
-        warn!(self.env, "failed to submit a request: {:?}", err);
-        request.blk.complete(request.ctx, Err(ErrorCode::Io));
+                warn!(self.env, "failed to submit a request: {:?}", err);
+                request.blk.complete(request.ctx, Err(ErrorCode::Io));
+            }
+        }
     }
 
     pub fn poll(&self) {
