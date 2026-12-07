@@ -1,5 +1,6 @@
 #![no_std]
 
+pub mod blk;
 pub mod device;
 pub mod dma;
 pub mod env;

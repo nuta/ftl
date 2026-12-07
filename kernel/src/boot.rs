@@ -53,8 +53,8 @@ pub fn boot(mut bootinfo: BootInfo) -> ! {
     crate::memory::init(&mut bootinfo);
     override_bootinfo(&mut bootinfo);
     crate::cpuvar::init(0);
-    crate::driver::init(&bootinfo.cmdline);
-    crate::loader::load(&bootinfo);
+    let root_blk = crate::driver::init(&bootinfo.cmdline);
+    crate::loader::load(&bootinfo, root_blk);
 
     // crate::loader copies the modules into VMOs. We can reuse the regions as
     // free memory.

@@ -35,8 +35,11 @@ pub enum ErrorCode {
     QuotaExceeded = -28,
     TooDeep = -29,
     TimedOut = -30,
+    Io = -31,
+    Full = -32,
+    BadDevice = -33,
     // This must be the last variant.
-    BadErrorCode = -31,
+    BadErrorCode = -34,
 }
 
 impl ErrorCode {

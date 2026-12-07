@@ -70,6 +70,9 @@ fn do_handle_syscall() -> Resched {
         Some(Syscall::HandleDuplicate) => crate::hspace::sys_handle_duplicate(&thread, &regs),
         Some(Syscall::ThreadDestroy) => crate::thread::sys_thread_destroy(&thread, &regs),
         Some(Syscall::ThreadYield) => crate::thread::sys_thread_yield(&thread, &regs),
+        Some(Syscall::BlkRead) => crate::blk::sys_blk_read(&thread, &regs),
+        Some(Syscall::BlkWrite) => crate::blk::sys_blk_write(&thread, &regs),
+        Some(Syscall::BlkSubscribe) => crate::blk::sys_blk_subscribe(&thread, &regs),
         None => Err(ErrorCode::UnknownSyscall),
     };
 

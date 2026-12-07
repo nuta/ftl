@@ -10,6 +10,7 @@ use ftl_utils::alignment::is_aligned;
 use crate::address::UAddr;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::USER_ADDR_END;
+use crate::blk::Blk;
 use crate::boot::BootInfo;
 use crate::console::Console;
 use crate::handle::Handle;
@@ -145,7 +146,7 @@ fn prepare_stack(quota: &SharedRef<Quota>, vmspace: &SharedRef<VmSpace>, cmdline
     stack_bottom.as_usize() + sp_offset
 }
 
-pub fn load(bootinfo: &BootInfo) {
+pub fn load(bootinfo: &BootInfo, root_blk: Option<Blk>) {
     #[cfg(feature = "embed_system_elf")]
     let elf_file = &SYSTEM_ELF.0;
     #[cfg(not(feature = "embed_system_elf"))]
@@ -173,12 +174,20 @@ pub fn load(bootinfo: &BootInfo) {
     hspace.insert_at(HandleId::new(2), quota_handle).unwrap();
     hspace.insert_at(HandleId::new(3), image_handle).unwrap();
     hspace.insert_at(HandleId::new(4), console_handle).unwrap();
+
     let pnic = GLOBAL_NIC.lock().clone();
     if let Some(pnic) = pnic {
         let pnic = SharedRef::new(Nic::new(pnic)).unwrap();
         let pnic_handle = Handle::new(pnic, HandleRight::READ | HandleRight::WRITE);
         hspace.insert_at(HandleId::new(5), pnic_handle).unwrap();
     }
+
+    if let Some(blk) = root_blk {
+        let blk = SharedRef::new(blk).unwrap();
+        let blk_handle = Handle::new(blk, HandleRight::READ | HandleRight::WRITE);
+        hspace.insert_at(HandleId::new(6), blk_handle).unwrap();
+    }
+
     let thread = Thread::new(&quota, hspace, vmspace, 0, 0, 0).unwrap();
     thread.start(entry, sp).unwrap();
 }
