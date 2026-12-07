@@ -7,7 +7,6 @@ pub struct Slot(usize);
 
 pub(crate) struct SlotTable<T> {
     entries: Vec<Option<T>>,
-    len: usize,
 }
 
 impl<T> SlotTable<T> {
@@ -18,11 +17,7 @@ impl<T> SlotTable<T> {
         }
 
         entries.resize_with(capacity, || None);
-        Ok(Self { entries, len: 0 })
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.len == 0
+        Ok(Self { entries })
     }
 
     pub(crate) fn insert(&mut self, value: T) -> Result<(Slot, &T), T> {
@@ -38,7 +33,6 @@ impl<T> SlotTable<T> {
             return Err(value);
         };
 
-        self.len += 1;
         let entry = self.entries[index].insert(value);
         Ok((Slot(index), entry))
     }
@@ -48,11 +42,6 @@ impl<T> SlotTable<T> {
             return None;
         };
 
-        let Some(value) = entry.take() else {
-            return None;
-        };
-
-        self.len -= 1;
-        Some(value)
+        entry.take()
     }
 }

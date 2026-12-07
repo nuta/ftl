@@ -1,5 +1,4 @@
 use alloc::boxed::Box;
-use alloc::collections::VecDeque;
 use alloc::sync::Arc;
 
 use ftl_arrayvec::ArrayVec;
@@ -24,11 +23,6 @@ pub(crate) struct Request<N, C> {
     pub(crate) segments: ArrayVec<Segment, MAX_SEGMENTS>,
 }
 
-struct Mutable<N, C> {
-    pending: VecDeque<Box<Request<N, C>>>,
-    inflight: SlotTable<Box<Request<N, C>>>,
-}
-
 pub struct Device<N, C> {
     pub(crate) env: &'static dyn Env,
     driver: Box<dyn blk::Driver<Token = Slot>>,
@@ -36,7 +30,7 @@ pub struct Device<N, C> {
     pub(crate) max_inflight: usize,
     pub(crate) block_size: usize,
     pub(crate) num_blocks: u64,
-    mutable: SpinLock<Mutable<N, C>>,
+    inflights: SpinLock<SlotTable<Box<Request<N, C>>>>,
 }
 
 impl<N: Notify<C>, C> Device<N, C> {
@@ -46,7 +40,7 @@ impl<N: Notify<C>, C> Device<N, C> {
         irq: u8,
     ) -> Result<Self, ErrorCode> {
         let max_inflight = driver.max_inflight();
-        let inflight = SlotTable::new(max_inflight)?;
+        let inflights = SlotTable::new(max_inflight)?;
 
         let block_size = driver.block_size();
         if !block_size.is_power_of_two() {
@@ -61,10 +55,7 @@ impl<N: Notify<C>, C> Device<N, C> {
             max_inflight,
             block_size,
             num_blocks,
-            mutable: SpinLock::new(Mutable {
-                pending: VecDeque::new(),
-                inflight,
-            }),
+            inflights: SpinLock::new(inflights),
         })
     }
 
@@ -73,52 +64,34 @@ impl<N: Notify<C>, C> Device<N, C> {
     }
 
     pub(crate) fn submit(&self, request: Box<Request<N, C>>) {
-        let mut mutable = self.mutable.lock();
-        if mutable.pending.try_reserve(1).is_err() {
-            request
-                .blk
-                .complete(request.ctx, Err(ErrorCode::OutOfMemory));
-            return;
-        }
-
-        mutable.pending.push_back(request);
-        self.flush_pending(&mut mutable);
-    }
-
-    fn flush_pending(&self, mutable: &mut Mutable<N, C>) {
-        while let Some(request) = mutable.pending.pop_front() {
-            let (slot, request) = match mutable.inflight.insert(request) {
-                Ok(inserted) => inserted,
-                Err(request) => {
-                    mutable.pending.push_front(request);
-                    break;
-                }
-            };
-
-            let driver_request = blk::Request {
-                op: request.op,
-                block: request.block,
-                segments: request.segments.as_slice(),
-            };
-
-            let result = self.driver.try_submit(self.env, slot, &driver_request);
-            let Err((slot, err)) = result else {
-                continue;
-            };
-
-            let Some(request) = mutable.inflight.remove(slot) else {
-                ftl_driver::warn!(self.env, "driver returned an unknown slot");
-                continue;
-            };
-
-            if err == blk::Error::QueueFull && !mutable.inflight.is_empty() {
-                mutable.pending.push_front(request);
-                break;
+        let mut inflights = self.inflights.lock();
+        let (slot, request) = match inflights.insert(request) {
+            Ok(inserted) => inserted,
+            Err(request) => {
+                ftl_driver::warn!(self.env, "no free inflight slot");
+                request.blk.complete(request.ctx, Err(ErrorCode::Io));
+                return;
             }
+        };
 
-            ftl_driver::warn!(self.env, "failed to submit a request: {:?}", err);
-            request.blk.complete(request.ctx, Err(ErrorCode::Io));
-        }
+        let driver_request = blk::Request {
+            op: request.op,
+            block: request.block,
+            segments: request.segments.as_slice(),
+        };
+
+        let result = self.driver.try_submit(self.env, slot, &driver_request);
+        let Err((slot, err)) = result else {
+            return;
+        };
+
+        let Some(request) = inflights.remove(slot) else {
+            ftl_driver::warn!(self.env, "driver returned an unknown slot");
+            return;
+        };
+
+        ftl_driver::warn!(self.env, "failed to submit a request: {:?}", err);
+        request.blk.complete(request.ctx, Err(ErrorCode::Io));
     }
 
     pub fn poll(&self, irq: Option<u8>) {
@@ -128,9 +101,9 @@ impl<N: Notify<C>, C> Device<N, C> {
 
         self.driver.handle_interrupt(self.env);
 
-        let mut mutable = self.mutable.lock();
+        let mut inflights = self.inflights.lock();
         while let Some((slot, result)) = self.driver.poll(self.env) {
-            let Some(request) = mutable.inflight.remove(slot) else {
+            let Some(request) = inflights.remove(slot) else {
                 ftl_driver::warn!(self.env, "driver completed an unknown slot");
                 continue;
             };
@@ -145,7 +118,5 @@ impl<N: Notify<C>, C> Device<N, C> {
 
             request.blk.complete(request.ctx, completion);
         }
-
-        self.flush_pending(&mut mutable);
     }
 }

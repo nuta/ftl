@@ -11,7 +11,6 @@ pub enum Op {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
-    QueueFull,
     InvalidRequest,
     Io,
 }
