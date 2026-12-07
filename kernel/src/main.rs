@@ -2,7 +2,6 @@
 #![no_main]
 #![feature(arbitrary_self_types)]
 #![feature(derive_coerce_pointee)]
-#![feature(allocator_ext)]
 
 extern crate alloc;
 

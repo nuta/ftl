@@ -1,4 +1,4 @@
-use ftl_types::blk::IO_ERROR_FLAG;
+use ftl_types::cookie;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::syscall::Syscall;
@@ -79,13 +79,7 @@ impl Blk {
             poll.handle().id().as_usize(),
         )?;
 
-        let cookie = retval & !IO_ERROR_FLAG;
-        let result = if retval & IO_ERROR_FLAG != 0 {
-            Err(ErrorCode::Io)
-        } else {
-            Ok(())
-        };
-
+        let (cookie, result) = cookie::decode(retval);
         Ok(Completion { cookie, result })
     }
 }

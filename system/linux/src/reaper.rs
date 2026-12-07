@@ -7,6 +7,7 @@ use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_utils::fxhash::FxHashMap;
 
+use crate::cookie::Cookie;
 use crate::thread::Thread;
 
 struct Mutable {
@@ -40,7 +41,7 @@ impl Reaper {
         }
 
         // Watch for the thread's exit.
-        thread.subscribe(poll, thread.id().as_usize())?;
+        thread.subscribe(poll, Cookie::Thread(thread.id()).as_usize())?;
         mutable.threads.insert(thread.id(), thread.clone());
         drop(mutable);
 

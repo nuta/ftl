@@ -268,7 +268,7 @@ where
 }
 
 fn init_blk_driver(driver: BlkDriver, irq: u8) {
-    let device = match BlkDevice::new(driver, irq) {
+    let device = match BlkDevice::new(&DRIVER_ENV, driver, irq) {
         Ok(device) => Arc::new(device),
         Err(err) => {
             warn!("failed to initialize a block device: {:?}", err);

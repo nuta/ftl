@@ -2,6 +2,7 @@ use alloc::collections::VecDeque;
 use core::mem::MaybeUninit;
 use core::mem::size_of;
 
+use ftl_types::cookie::COOKIE_MAX;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
@@ -114,7 +115,7 @@ struct Cookie(usize);
 
 impl Cookie {
     fn from_raw(raw: usize) -> Result<Self, ErrorCode> {
-        if raw > (isize::MAX as usize) {
+        if raw > COOKIE_MAX {
             return Err(ErrorCode::InvalidArg);
         }
 

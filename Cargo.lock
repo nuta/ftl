@@ -42,6 +42,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ftl_blkmux"
+version = "0.3.0"
+dependencies = [
+ "ftl_arrayvec",
+ "ftl_driver",
+ "ftl_types",
+ "ftl_utils",
+]
+
+[[package]]
 name = "ftl_driver"
 version = "0.3.0"
 
@@ -105,6 +115,7 @@ version = "0.3.0"
 dependencies = [
  "ftl_arrayvec",
  "ftl_bitmap_allocator",
+ "ftl_blkmux",
  "ftl_driver",
  "ftl_elf",
  "ftl_malloc",

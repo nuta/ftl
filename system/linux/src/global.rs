@@ -8,10 +8,9 @@ use ftl::time::MonoTimeExt;
 use ftl::vmo::Vmo;
 use ftl::vmspace::VmSpace;
 use ftl_types::error::ErrorCode;
-use ftl_types::handle::HANDLE_ID_MAX;
-use ftl_types::handle::HandleId;
 use ftl_types::time::Duration;
 
+use crate::cookie::Cookie;
 use crate::net::TcpIp;
 use crate::pid_table::PIdTable;
 use crate::process::PId;
@@ -24,10 +23,6 @@ use crate::vfs::Console;
 use crate::vfs::FileLike;
 use crate::vfs::PathNode;
 use crate::vfs::build_root_dir;
-
-// `cookie <= HANDLE_ID_MAX` are for threads.
-const NETWORK_COOKIE: usize = HANDLE_ID_MAX + 1;
-const CONSOLE_COOKIE: usize = HANDLE_ID_MAX + 2;
 
 pub struct Global {
     poll: Poll,
@@ -53,10 +48,10 @@ impl Global {
     ) -> Result<Arc<Self>, Errno> {
         let poll = Poll::create()?;
 
-        network.subscribe(&poll, NETWORK_COOKIE)?;
+        network.subscribe(&poll, Cookie::Network.as_usize())?;
 
         if let Some(console) = &console {
-            console.subscribe(&poll, CONSOLE_COOKIE)?;
+            console.subscribe(&poll, Cookie::Console.as_usize())?;
         }
 
         let quota = Arc::new(quota);
@@ -103,25 +98,27 @@ impl Global {
             None => now + Duration::from_secs(1),
         };
 
-        match self.poll.wait_until(deadline) {
-            Ok(NETWORK_COOKIE) => {
+        let raw = match self.poll.wait_until(deadline) {
+            Ok(raw) => raw,
+            Err(ErrorCode::TimedOut) => return,
+            Err(err) => panic!("poll wait failed: {:?}", err),
+        };
+
+        match Cookie::from_usize(raw) {
+            Some(Cookie::Network) => {
                 self.network.handle_rx();
                 self.network
-                    .subscribe(&self.poll, NETWORK_COOKIE)
+                    .subscribe(&self.poll, Cookie::Network.as_usize())
                     .expect("failed to subscribe to network events");
             }
-            Ok(CONSOLE_COOKIE) if let Some(console) = &self.console => {
+            Some(Cookie::Console) if let Some(console) = &self.console => {
                 console.handle_rx();
                 console
-                    .subscribe(&self.poll, CONSOLE_COOKIE)
+                    .subscribe(&self.poll, Cookie::Console.as_usize())
                     .expect("failed to subscribe to console events");
             }
-            Ok(thread_id) if thread_id <= HANDLE_ID_MAX => {
-                self.reaper.reap_thread(HandleId::new(thread_id))
-            }
-            Ok(cookie) => panic!("unexpected poll cookie: {:#x}", cookie),
-            Err(ErrorCode::TimedOut) => {}
-            Err(err) => panic!("poll wait failed: {:?}", err),
+            Some(Cookie::Thread(id)) => self.reaper.reap_thread(id),
+            _ => panic!("unexpected poll cookie: {:#x}", raw),
         }
     }
 }
