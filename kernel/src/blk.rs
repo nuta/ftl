@@ -2,6 +2,7 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::sync::Weak;
 
+use ftl_arrayvec::ArrayMap;
 use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
 use ftl_driver::blk::MAX_SEGMENTS;
@@ -12,7 +13,6 @@ use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
 use ftl_types::thread::SyscallRegs;
 use ftl_utils::alignment::is_aligned;
-use ftl_utils::fxhash::FxHashMap;
 use ftl_utils::spinlock::SpinLock;
 
 use crate::address::UAddr;
@@ -34,7 +34,10 @@ type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
 
-static IRQ_DEVICES: SpinLock<FxHashMap<u8, Weak<Device>>> = SpinLock::new(FxHashMap::new());
+const MAX_DEVICES: usize = 2;
+
+static IRQ_DEVICES: SpinLock<ArrayMap<u8, Weak<Device>, MAX_DEVICES>> =
+    SpinLock::new(ArrayMap::new());
 
 struct Ctx {
     _vmo: SharedRef<VmObject>,
@@ -202,12 +205,10 @@ fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {
             return None;
         }
 
-        if let Err(err) = devices.try_reserve(1) {
-            warn!("failed to register a block device IRQ: {:?}", err);
+        if devices.try_insert(irq, Arc::downgrade(&device)).is_err() {
+            warn!("too many block devices, ignoring");
             return None;
         }
-
-        devices.insert(irq, Arc::downgrade(&device));
     }
 
     arch::interrupt_acquire(irq).expect("failed to enable blk IRQ");
