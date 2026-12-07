@@ -1,6 +1,6 @@
-use ftl_types::cookie;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
+use ftl_types::syscall::SysRetVal;
 use ftl_types::syscall::Syscall;
 
 use crate::arch::syscall2;
@@ -79,7 +79,10 @@ impl Blk {
             poll.handle().id().as_usize(),
         )?;
 
-        let (cookie, result) = cookie::decode(retval);
-        Ok(Completion { cookie, result })
+        let retval = SysRetVal::from_usize(retval);
+        Ok(Completion {
+            cookie: retval.value(),
+            result: retval.result(),
+        })
     }
 }

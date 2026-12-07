@@ -5,10 +5,10 @@ use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
 use ftl_driver::blk::MAX_SEGMENTS;
 use ftl_driver::blk::Segment;
-use ftl_types::cookie;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
+use ftl_types::syscall::SysRetVal;
 use ftl_types::thread::SyscallRegs;
 use ftl_utils::alignment::is_aligned;
 use ftl_utils::spinlock::SpinLock;
@@ -148,5 +148,6 @@ pub fn sys_blk_subscribe(
         return Err(ErrorCode::Empty);
     };
 
-    Ok(SyscallOutput::Done(cookie::encode(cookie, completion)))
+    let retval = SysRetVal::new(cookie, completion);
+    Ok(SyscallOutput::Done(retval.as_usize()))
 }

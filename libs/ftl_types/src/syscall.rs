@@ -1,3 +1,5 @@
+use crate::error::ErrorCode;
+
 #[repr(usize)]
 pub enum Syscall {
     HandleClose = 0,
@@ -62,5 +64,44 @@ impl Syscall {
         } else {
             None
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SysRetVal(usize);
+
+impl SysRetVal {
+    const ERROR_SHIFT: u32 = usize::BITS - 8;
+    const ERROR_MASK: usize = 0x7f;
+    pub const VALUE_MAX: usize = (1 << Self::ERROR_SHIFT) - 1;
+
+    pub fn new(value: usize, result: Result<(), ErrorCode>) -> Self {
+        let code = match result {
+            Ok(()) => 0,
+            Err(err) => (-(err as isize)) as usize,
+        };
+
+        Self((code << Self::ERROR_SHIFT) | value)
+    }
+
+    pub const fn from_usize(raw: usize) -> Self {
+        Self(raw)
+    }
+
+    pub const fn as_usize(self) -> usize {
+        self.0
+    }
+
+    pub const fn value(self) -> usize {
+        self.0 & Self::VALUE_MAX
+    }
+
+    pub fn result(self) -> Result<(), ErrorCode> {
+        let code = (self.0 >> Self::ERROR_SHIFT) & Self::ERROR_MASK;
+        if code == 0 {
+            return Ok(());
+        }
+
+        Err(ErrorCode::from_usize((-(code as isize)) as usize))
     }
 }
