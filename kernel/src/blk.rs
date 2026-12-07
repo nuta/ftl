@@ -3,16 +3,12 @@ use alloc::sync::Arc;
 use alloc::sync::Weak;
 
 use ftl_arrayvec::ArrayMap;
-use ftl_arrayvec::ArrayVec;
 use ftl_driver::blk;
-use ftl_driver::blk::MAX_SEGMENTS;
-use ftl_driver::blk::Segment;
 use ftl_types::blk::Completion;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
 use ftl_types::thread::SyscallRegs;
-use ftl_utils::alignment::is_aligned;
 use ftl_utils::spinlock::SpinLock;
 
 use crate::address::UAddr;
@@ -27,7 +23,6 @@ use crate::syscall::SyscallOutput;
 use crate::thread::Thread;
 use crate::vmobject::VmObject;
 
-const MAX_LEN: usize = MAX_SEGMENTS * MIN_PAGE_SIZE;
 const MAX_DEVICES: usize = 2;
 
 type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
@@ -37,8 +32,17 @@ static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] 
 static DEVICES: SpinLock<ArrayMap<u8, Weak<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());
 
 struct Ctx {
-    _vmo: SharedRef<VmObject>,
+    vmo: SharedRef<VmObject>,
     cookie: usize,
+}
+
+impl ftl_blkmux::Buffer for Ctx {
+    const PAGE_SIZE: usize = MIN_PAGE_SIZE;
+
+    fn page_paddr(&self, index: usize) -> Result<usize, ErrorCode> {
+        let paddr = self.vmo.ensure_page(index)?;
+        Ok(paddr.as_usize())
+    }
 }
 
 impl ftl_blkmux::Notify<Ctx> for SharedRef<Poll> {
@@ -72,43 +76,8 @@ impl Blk {
             return Err(ErrorCode::InvalidArg);
         }
 
-        if !is_aligned(offset, MIN_PAGE_SIZE) || !is_aligned(len, MIN_PAGE_SIZE) {
-            return Err(ErrorCode::NotAligned);
-        }
-
-        if len > MAX_LEN {
-            return Err(ErrorCode::InvalidArg);
-        }
-
-        let first_page = offset / MIN_PAGE_SIZE;
-        let num_pages = len / MIN_PAGE_SIZE;
-        let end_page = first_page + num_pages;
-
-        let mut segments: ArrayVec<Segment, MAX_SEGMENTS> = ArrayVec::new();
-        for index in first_page..end_page {
-            let paddr = vmo.ensure_page(index)?;
-            let paddr = paddr.as_usize();
-
-            if let Some(last) = segments.as_slice_mut().last_mut() {
-                let last_end = last.paddr + last.len;
-                if last_end == paddr {
-                    last.len += MIN_PAGE_SIZE;
-                    continue;
-                }
-            }
-
-            let segment = Segment {
-                paddr,
-                len: MIN_PAGE_SIZE,
-            };
-
-            if segments.try_push(segment).is_err() {
-                return Err(ErrorCode::InvalidArg);
-            }
-        }
-
-        let ctx = Ctx { _vmo: vmo, cookie };
-        self.inner.submit(op, block, len, segments, ctx)
+        let ctx = Ctx { vmo, cookie };
+        self.inner.submit(op, block, offset, len, ctx)
     }
 
     fn subscribe(&self, poll: SharedRef<Poll>) -> Result<Completion, ErrorCode> {

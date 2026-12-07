@@ -17,6 +17,13 @@ pub trait Notify<C> {
     fn notify(&self, ctx: &C) -> Result<(), ErrorCode>;
 }
 
+pub trait Buffer {
+    const PAGE_SIZE: usize;
+
+    /// Returns the physical address of the `index`-th page.
+    fn page_paddr(&self, index: usize) -> Result<usize, ErrorCode>;
+}
+
 struct Mutable<N, C> {
     /// The number of inflight requests.
     num_inflights: usize,
@@ -53,11 +60,22 @@ impl<N: Notify<C>, C> Blk<N, C> {
         self: &Arc<Self>,
         op: blk::Op,
         block: u64,
+        offset: usize,
         len: usize,
-        segments: ArrayVec<Segment, MAX_SEGMENTS>,
         ctx: C,
-    ) -> Result<(), ErrorCode> {
+    ) -> Result<(), ErrorCode>
+    where
+        C: Buffer,
+    {
         if len == 0 {
+            return Err(ErrorCode::InvalidArg);
+        }
+
+        if !is_aligned(offset, C::PAGE_SIZE) || !is_aligned(len, C::PAGE_SIZE) {
+            return Err(ErrorCode::NotAligned);
+        }
+
+        if len > MAX_SEGMENTS * C::PAGE_SIZE {
             return Err(ErrorCode::InvalidArg);
         }
 
@@ -72,6 +90,31 @@ impl<N: Notify<C>, C> Blk<N, C> {
 
         if end > self.device.num_blocks {
             return Err(ErrorCode::OutOfBounds);
+        }
+
+        // Build the segments.
+        let first_page = offset / C::PAGE_SIZE;
+        let end_page = first_page + len / C::PAGE_SIZE;
+        let mut segments: ArrayVec<Segment, MAX_SEGMENTS> = ArrayVec::new();
+        for index in first_page..end_page {
+            let paddr = ctx.page_paddr(index)?;
+
+            if let Some(last) = segments.as_slice_mut().last_mut() {
+                let last_end = last.paddr + last.len;
+                if last_end == paddr {
+                    last.len += C::PAGE_SIZE;
+                    continue;
+                }
+            }
+
+            let segment = Segment {
+                paddr,
+                len: C::PAGE_SIZE,
+            };
+
+            if segments.try_push(segment).is_err() {
+                return Err(ErrorCode::InvalidArg);
+            }
         }
 
         let request = Request {

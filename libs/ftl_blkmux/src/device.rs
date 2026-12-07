@@ -31,6 +31,8 @@ pub struct Device<N, C> {
     pub(crate) max_inflights: usize,
     pub(crate) block_size: usize,
     pub(crate) num_blocks: u64,
+    /// Requests being processed by the device. `Request` is boxed since it is
+    /// large.
     inflights: SpinLock<SlotTable<Box<Request<N, C>>>>,
 }
 
