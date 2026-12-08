@@ -529,16 +529,15 @@ impl CurrentThread {
         // Switch FPU registers.
         let prev = unsafe { *self.ptr.get() };
         if !core::ptr::eq(prev, &*new_thread) {
+            // SAFETY: The `prev` thread is alive until `update` below.
+            if let Some(prev) = unsafe { prev.as_ref() } {
+                let prev_arch = unsafe { &*prev.arch.get() };
+                prev_arch.save_fpu();
+            }
+
             // SAFETY: The `new_thread` is alive since we hold its shared ref.
             let next_arch = unsafe { &*new_thread.arch.get() };
-
-            // SAFETY: The `prev` thread is alive until `update` below.
-            let prev_arch = match unsafe { prev.as_ref() } {
-                Some(prev) => Some(unsafe { &*prev.arch.get() }),
-                None => None,
-            };
-
-            arch::Thread::switch_fpu(prev_arch, next_arch);
+            next_arch.restore_fpu();
         }
 
         self.update(new_thread);

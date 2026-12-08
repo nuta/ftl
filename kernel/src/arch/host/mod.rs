@@ -122,7 +122,11 @@ impl Thread {
         todo!()
     }
 
-    pub fn switch_fpu(_prev: Option<&Thread>, _next: &Thread) {
+    pub fn save_fpu(&self) {
+        todo!()
+    }
+
+    pub fn restore_fpu(&self) {
         todo!()
     }
 

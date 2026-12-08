@@ -212,13 +212,12 @@ impl Thread {
         Ok(())
     }
 
-    pub fn switch_fpu(prev: Option<&Thread>, next: &Thread) {
-        if let Some(prev) = prev {
-            // Save the previous (current) thread's state.
-            xsave(prev.xsave_ptr);
-        }
+    pub fn save_fpu(&self) {
+        xsave(self.xsave_ptr);
+    }
 
-        xrstor(next.xsave_ptr);
+    pub fn restore_fpu(&self) {
+        xrstor(self.xsave_ptr);
     }
 
     pub fn enter(thread: *const Thread) -> Result<Infallible, ErrorCode> {
