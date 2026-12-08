@@ -12,6 +12,8 @@ use crate::types::c_long;
 use crate::types::c_short;
 use crate::types::c_ulong;
 use crate::types::errno::Errno;
+use crate::types::sys::poll::POLLIN;
+use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::Stat;
 use crate::wait_queue::Sleep;
@@ -357,7 +359,8 @@ pub trait FileLike: Send + Sync {
     }
 
     fn poll(&self) -> Result<c_short, Errno> {
-        Ok(0)
+        // Already ready by default (regular files and directories).
+        Ok(POLLIN | POLLOUT)
     }
 
     fn wait_queue(&self) -> Option<&WaitQueue> {
