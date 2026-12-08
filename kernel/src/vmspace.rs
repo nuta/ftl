@@ -269,8 +269,13 @@ impl VmSpace {
         let index = offset / MIN_PAGE_SIZE;
         let paddr = mapping.vmo.object().ensure_page(index)?;
         let len = MIN_PAGE_SIZE;
-        self.arch.map(aligned_uaddr, paddr, len, mapping.attrs)?;
-        Ok(())
+        match self.arch.map(aligned_uaddr, paddr, len, mapping.attrs) {
+            Ok(()) => Ok(()),
+            // The page fault has been handled by another CPU, running a
+            //different thread touching the same page.
+            Err(ErrorCode::AlreadyMapped) => Ok(()),
+            Err(err) => Err(err),
+        }
     }
 }
 
