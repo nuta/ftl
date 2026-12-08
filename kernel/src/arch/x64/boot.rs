@@ -11,6 +11,7 @@ use super::vmspace::BOOT_PDPT;
 use super::vmspace::BOOT_PML4;
 use super::vmspace::KERNEL_BASE;
 use crate::address::PAddr;
+use crate::cpuvar::CpuId;
 
 extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
     super::console::init();
@@ -26,8 +27,7 @@ extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
     enable_fsgsbase();
     enable_sse();
 
-    let cpu_id = 0;
-    super::gdt::init(cpu_id);
+    super::gdt::init(CpuId::BSP);
     super::idt::init();
     super::pic::init();
     super::syscall::init();

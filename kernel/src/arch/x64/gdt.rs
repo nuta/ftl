@@ -9,6 +9,7 @@ use ftl_utils::static_assert;
 
 use super::NUM_CPUS_MAX;
 use crate::address::VAddr;
+use crate::cpuvar::CpuId;
 
 const NUM_GDT_ENTRIES: usize = 8;
 pub(super) const GDT_KERNEL_CS: u16 = 8;
@@ -78,9 +79,9 @@ gdt_end:
 );
 
 // TODO: Build TSS at compile time.
-fn write_tss(cpu_id: usize) -> u64 {
+fn write_tss(cpu_id: CpuId) -> u64 {
     unsafe {
-        let tss = &mut TSS_ENTRIES[cpu_id];
+        let tss = &mut TSS_ENTRIES[cpu_id.as_usize()];
         tss.write(Tss {
             reserved0: 0,
             rsp0: super::boot::bsp_stack_top(),
@@ -99,7 +100,7 @@ fn write_tss(cpu_id: usize) -> u64 {
     }
 }
 
-pub(super) fn init(cpu_id: usize) {
+pub(super) fn init(cpu_id: CpuId) {
     let tss_base = write_tss(cpu_id);
 
     // Build a 64-bit TSS descriptor.
@@ -111,7 +112,7 @@ pub(super) fn init(cpu_id: usize) {
 
     // Build a GDT.
     let gdt_vaddr = unsafe {
-        let table = &mut GDT_ENTRIES[cpu_id];
+        let table = &mut GDT_ENTRIES[cpu_id.as_usize()];
         table.write([
             0x0000000000000000, // null
             0x00af9a000000ffff, // kernel_cs

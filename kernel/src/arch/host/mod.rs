@@ -13,6 +13,7 @@ use crate::address::UAddr;
 use crate::address::USlice;
 use crate::address::VAddr;
 use crate::boot::BootInfo;
+use crate::cpuvar::CpuId;
 use crate::quota::Quota;
 use crate::shared_ref::SharedRef;
 
@@ -133,7 +134,7 @@ impl Thread {
 pub struct CpuVar {}
 
 impl CpuVar {
-    pub fn new(_cpu_id: usize) -> Self {
+    pub fn new(_cpu_id: CpuId) -> Self {
         Self {}
     }
 }
@@ -142,7 +143,7 @@ pub fn get_cpuvar() -> &'static crate::cpuvar::CpuVar {
     todo!()
 }
 
-pub fn set_cpuvar(_cpu_id: usize, _cpuvar: crate::cpuvar::CpuVar) {
+pub fn set_cpuvar(_cpu_id: CpuId, _cpuvar: crate::cpuvar::CpuVar) {
     todo!()
 }
 

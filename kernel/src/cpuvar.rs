@@ -5,6 +5,17 @@ use ftl_types::time::MonoTime;
 use crate::arch;
 use crate::thread::CurrentThread;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CpuId(usize);
+
+impl CpuId {
+    pub const BSP: CpuId = CpuId(0);
+
+    pub const fn as_usize(self) -> usize {
+        self.0
+    }
+}
+
 pub struct CpuVar {
     pub arch: arch::CpuVar,
     // Note: Do not wrap this field. The assembly assumes it is pointer to
@@ -16,7 +27,7 @@ pub struct CpuVar {
     pub timer_armed_at: Cell<Option<MonoTime>>,
 }
 
-pub fn init(cpu_id: usize) {
+pub fn init(cpu_id: CpuId) {
     arch::set_cpuvar(
         cpu_id,
         CpuVar {

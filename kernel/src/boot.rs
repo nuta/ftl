@@ -6,6 +6,7 @@ use ftl_arrayvec::ArrayVec;
 
 use crate::address::PAddr;
 use crate::arch;
+use crate::cpuvar::CpuId;
 use crate::scheduler::Resched;
 
 pub struct FreeRam {
@@ -52,7 +53,7 @@ fn override_bootinfo(bootinfo: &mut BootInfo) {
 pub fn boot(mut bootinfo: BootInfo) -> ! {
     crate::memory::init(&mut bootinfo);
     override_bootinfo(&mut bootinfo);
-    crate::cpuvar::init(0);
+    crate::cpuvar::init(CpuId::BSP);
     let root_blk = crate::driver::init(&bootinfo.cmdline);
     crate::loader::load(&bootinfo, root_blk);
 

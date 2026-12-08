@@ -3,6 +3,7 @@ use core::mem::MaybeUninit;
 
 use super::NUM_CPUS_MAX;
 use super::local_apic::LocalApic;
+use crate::cpuvar::CpuId;
 
 const MAGIC: u64 = 0xc12c_12c1_2c12_c12c;
 
@@ -19,8 +20,8 @@ pub struct CpuVar {
 }
 
 impl CpuVar {
-    pub fn new(cpu_id: usize) -> Self {
-        let kernel_rsp = if cpu_id == 0 {
+    pub fn new(cpu_id: CpuId) -> Self {
+        let kernel_rsp = if cpu_id == CpuId::BSP {
             super::boot::bsp_stack_top()
         } else {
             todo!()
@@ -47,10 +48,11 @@ pub fn get_cpuvar() -> &'static crate::cpuvar::CpuVar {
     cpuvar
 }
 
-pub fn set_cpuvar(cpu_id: usize, value: crate::cpuvar::CpuVar) {
-    assert!(cpu_id < NUM_CPUS_MAX);
+pub fn set_cpuvar(cpu_id: CpuId, value: crate::cpuvar::CpuVar) {
+    let index = cpu_id.as_usize();
+    assert!(index < NUM_CPUS_MAX);
     unsafe {
-        let cpu_var = &mut CPU_VARS[cpu_id];
+        let cpu_var = &mut CPU_VARS[index];
         cpu_var.write(value);
         asm!("wrgsbase rax", in("rax") cpu_var.as_mut_ptr());
     }
