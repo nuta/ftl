@@ -25,6 +25,7 @@ const ENTRIES_PER_TABLE: usize = 512;
 const GIGA_PAGE_SIZE: usize = 1024 * 1024 * 1024;
 const DIRECT_MAP_SIZE: usize = 4 * GIGA_PAGE_SIZE;
 pub const DIRECT_MAP_END: PAddr = PAddr::new(DIRECT_MAP_SIZE);
+const TLB_FLUSH_PAGES_MAX: usize = 32;
 
 // Page table entry flags.
 const PTE_V: u64 = 1 << 0;
@@ -170,11 +171,6 @@ fn unmap_page(pml4: &mut Table, uaddr: usize) -> Result<usize, ErrorCode> {
     }
 
     *entry = Pte(0);
-
-    unsafe {
-        asm!("invlpg [{}]", in(reg) uaddr, options(nostack, preserves_flags));
-    }
-
     Ok(MIN_PAGE_SIZE)
 }
 
@@ -275,6 +271,29 @@ impl VmSpace {
         }
 
         write_cr3(self.cr3);
+    }
+
+    pub fn flush_tlb(&self, uaddr: UAddr, len: usize) {
+        if read_cr3() != self.cr3 {
+            // The current CPU is not using this page table. No need to flush.
+            return;
+        }
+
+        if len / MIN_PAGE_SIZE > TLB_FLUSH_PAGES_MAX {
+            // Too many pages to flush. Just switch to the new CR3 to flush
+            // all TLB entries.
+            write_cr3(self.cr3);
+            return;
+        }
+
+        // Flush each page.
+        let start = uaddr.as_usize();
+        let end = start + len;
+        for addr in (start..end).step_by(MIN_PAGE_SIZE) {
+            unsafe {
+                asm!("invlpg [{}]", in(reg) addr, options(nostack, preserves_flags));
+            }
+        }
     }
 
     pub fn map(

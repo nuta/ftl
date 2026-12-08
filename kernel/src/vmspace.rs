@@ -209,13 +209,28 @@ impl VmSpace {
         mutable.split_at(uaddr)?;
         mutable.split_at(end)?;
 
+        let range = mutable.overlapping_range(uaddr, end);
+
+        // Allocate a vector to keep the removed mappings alive, until CPUs
+        // flush TLB and stop accessing the pages.
+        let mut removed_mappings = Vec::new();
+        if removed_mappings.try_reserve_exact(range.len()).is_err() {
+            return Err(ErrorCode::OutOfMemory);
+        }
+
         // Unmap from the page table before removing the mapping.
         self.arch.unmap(uaddr, len)?;
 
-        // Remove the mapping. This decrements page reference counters and may
+        // Remove the mappings, and move them.
+        removed_mappings.extend(mutable.mappings.drain(range));
+
+        // Release the lock, and flush TLB.
+        drop(mutable);
+        self.arch.flush_tlb(uaddr, len);
+
+        // Remove the mappings. This decrements page reference counters and may
         // free the pages.
-        let range = mutable.overlapping_range(uaddr, end);
-        mutable.mappings.drain(range);
+        drop(removed_mappings);
         Ok(())
     }
 
@@ -244,6 +259,10 @@ impl VmSpace {
             mapping.attrs = attrs;
         }
 
+        // Release the lock, and flush TLB so that CPUs won't see old
+        // attributes.
+        drop(mutable);
+        self.arch.flush_tlb(uaddr, len);
         Ok(())
     }
 

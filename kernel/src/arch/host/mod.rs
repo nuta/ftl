@@ -86,6 +86,8 @@ impl VmSpace {
         todo!()
     }
 
+    pub fn flush_tlb(&self, _uaddr: UAddr, _len: usize) {}
+
     pub fn unmap(&self, _uaddr: UAddr, _len: usize) -> Result<(), ErrorCode> {
         todo!()
     }
