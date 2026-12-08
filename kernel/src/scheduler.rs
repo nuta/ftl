@@ -6,6 +6,7 @@ use ftl_types::time::MonoTime;
 use ftl_utils::spinlock::SpinLock;
 
 use crate::arch;
+use crate::cpuvar::CpuSet;
 use crate::quota::CpuTimeQuota;
 use crate::shared_ref::SharedRef;
 use crate::thread::Thread;
@@ -23,6 +24,7 @@ struct Mutable {
     run_queue: VecDeque<SharedRef<Thread>>,
     /// The number of threads in this system.
     num_threads: usize,
+    idle_cpus: CpuSet,
 }
 
 pub struct Scheduler {
@@ -35,6 +37,7 @@ impl Scheduler {
             mutable: SpinLock::new(Mutable {
                 run_queue: VecDeque::new(),
                 num_threads: 0,
+                idle_cpus: CpuSet::empty(),
             }),
         }
     }
@@ -70,12 +73,14 @@ impl Scheduler {
 
     /// Picks the next thread to run.
     pub fn pop(&self, now: MonoTime) -> Option<SharedRef<Thread>> {
+        let cpu_id = arch::get_cpuvar().cpu_id;
         let mut m = self.mutable.lock();
 
         // Iterate over the queue and find the first truely runnable one.
         for i in 0..m.run_queue.len() {
             let thread = &m.run_queue[i];
             if !thread.quota().is_exhausted::<CpuTimeQuota>(now) {
+                m.idle_cpus.remove(cpu_id);
                 return m.run_queue.remove(i);
             }
         }
@@ -85,6 +90,7 @@ impl Scheduler {
             timer::arm(now + TIME_SLICE);
         }
 
+        m.idle_cpus.insert(cpu_id);
         None
     }
 
@@ -93,7 +99,20 @@ impl Scheduler {
         let mut m = self.mutable.lock();
         debug_assert!(m.run_queue.len() < m.num_threads);
         m.run_queue.push_back(thread);
-        arch::get_cpuvar().need_reschedule.set(true);
+
+        // Wakes up an idle CPU to run the thread.
+        let cpuvar = arch::get_cpuvar();
+        let Some(cpu_id) = m.idle_cpus.pop_first_except(cpuvar.cpu_id) else {
+            // No other CPUs are idle. Preempt the current thread on this CPU
+            // to trigger a reschedule.
+            cpuvar.need_reschedule.set(true);
+            return;
+        };
+
+        // Send an IPI to the idle CPU. Release the lock first so that it can
+        // acquire the lock immediately.
+        drop(m);
+        arch::cpu_kick(cpu_id);
     }
 }
 

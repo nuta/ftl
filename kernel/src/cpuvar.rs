@@ -1,6 +1,7 @@
 use core::cell::Cell;
 
 use ftl_types::time::MonoTime;
+use ftl_utils::static_assert;
 
 use crate::arch;
 use crate::thread::CurrentThread;
@@ -16,8 +17,40 @@ impl CpuId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CpuSet(u64);
+
+static_assert!(arch::NUM_CPUS_MAX <= u64::BITS as usize);
+
+impl CpuSet {
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub fn insert(&mut self, cpu_id: CpuId) {
+        self.0 |= 1 << cpu_id.as_usize();
+    }
+
+    pub fn remove(&mut self, cpu_id: CpuId) {
+        self.0 &= !(1 << cpu_id.as_usize());
+    }
+
+    /// Pops the first ID from the set, except the given ID.
+    pub fn pop_first_except(&mut self, except: CpuId) -> Option<CpuId> {
+        let others = self.0 & !(1 << except.as_usize());
+        if others == 0 {
+            return None;
+        }
+
+        let cpu_id = CpuId(others.trailing_zeros() as usize);
+        self.remove(cpu_id);
+        Some(cpu_id)
+    }
+}
+
 pub struct CpuVar {
     pub arch: arch::CpuVar,
+    pub cpu_id: CpuId,
     // Note: Do not wrap this field. The assembly assumes it is pointer to
     //       `arch::Thread`.
     pub current_thread: CurrentThread,
@@ -32,6 +65,7 @@ pub fn init(cpu_id: CpuId) {
         cpu_id,
         CpuVar {
             arch: arch::CpuVar::new(cpu_id),
+            cpu_id,
             current_thread: CurrentThread::new(),
             switched_at: Cell::new(MonoTime::from_nanos(0)),
             slice_started_at: Cell::new(MonoTime::from_nanos(0)),

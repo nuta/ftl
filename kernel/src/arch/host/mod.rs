@@ -18,12 +18,15 @@ use crate::quota::Quota;
 use crate::shared_ref::SharedRef;
 
 pub const MIN_PAGE_SIZE: usize = 4096;
+pub const NUM_CPUS_MAX: usize = 1;
 pub const USER_ADDR_END: usize = 0x8000_0000;
 pub const DIRECT_MAP_END: PAddr = PAddr::new(usize::MAX);
 
 pub fn idle() {
     todo!()
 }
+
+pub fn cpu_kick(_cpu_id: CpuId) {}
 
 pub fn interrupt_acquire(_irq: u8) -> Result<(), ErrorCode> {
     Ok(())
