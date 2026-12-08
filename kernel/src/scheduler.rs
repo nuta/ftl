@@ -161,6 +161,10 @@ pub fn return_to_user(resched: Resched) -> ! {
                 // The current thread still has time left in its time slice.
                 continue_current = Some(thread);
             } else {
+                // We need to context switch to another thread. Save the
+                // current FPU state.
+                thread.save_fpu();
+
                 SCHEDULER.push_back(thread);
             }
         }
@@ -185,6 +189,7 @@ pub fn return_to_user(resched: Resched) -> ! {
                 // The thread can be blocked while in the runqueue. Make sure it
                 // is still runnable.
                 if thread.is_runnable() {
+                    thread.restore_fpu();
                     cpuvar.slice_started_at.set(now);
                     break thread;
                 }

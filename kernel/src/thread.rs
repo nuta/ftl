@@ -162,6 +162,9 @@ impl Thread {
         match poll.try_wait(self, deadline)? {
             Some(cookie) => Ok(SyscallOutput::Done(cookie)),
             None => {
+                // Save the FPU state. We will context switch to another thread.
+                self.save_fpu();
+
                 mutable.state = State::Blocked { poll, deadline };
 
                 Ok(SyscallOutput::Blocked)
@@ -185,6 +188,18 @@ impl Thread {
         let arch_thread = unsafe { &mut *self.arch.get() };
         arch_thread.set_syscall_retval(retval);
         mutable.state = State::Runnable;
+    }
+
+    /// Saves the FPU state of the current thread.
+    pub fn save_fpu(&self) {
+        let arch_thread = unsafe { &*self.arch.get() };
+        arch_thread.save_fpu();
+    }
+
+    /// Restores the FPU state.
+    pub fn restore_fpu(&self) {
+        let arch_thread = unsafe { &*self.arch.get() };
+        arch_thread.restore_fpu();
     }
 
     fn resume_locked(self: &SharedRef<Self>, mutable: &mut Mutable) {
@@ -525,20 +540,6 @@ impl CurrentThread {
     pub fn enter(&self, new_thread: SharedRef<Thread>) -> Result<Infallible, ErrorCode> {
         // Switch to the new thread's virtual memory space.
         new_thread.vmspace().switch();
-
-        // Switch FPU registers.
-        let prev = unsafe { *self.ptr.get() };
-        if !core::ptr::eq(prev, &*new_thread) {
-            // SAFETY: The `prev` thread is alive until `update` below.
-            if let Some(prev) = unsafe { prev.as_ref() } {
-                let prev_arch = unsafe { &*prev.arch.get() };
-                prev_arch.save_fpu();
-            }
-
-            // SAFETY: The `new_thread` is alive since we hold its shared ref.
-            let next_arch = unsafe { &*new_thread.arch.get() };
-            next_arch.restore_fpu();
-        }
 
         self.update(new_thread);
 
