@@ -22,6 +22,9 @@ use crate::address::VAddr;
 const MSR_KVM_WALL_CLOCK_NEW: u32 = 0x4b56_4d00;
 const MSR_KVM_SYSTEM_TIME_NEW: u32 = 0x4b56_4d01;
 const SYSTEM_TIME_ENABLE: u64 = 1 << 0;
+const KVM_FEATURE_CLOCKSOURCE2: u32 = 1 << 3;
+const KVM_FEATURE_CLOCKSOURCE_STABLE_BIT: u32 = 1 << 24;
+const PVCLOCK_TSC_STABLE_BIT: u8 = 1 << 0;
 
 /// `struct pvclock_wall_clock`.
 #[repr(C)]
@@ -76,6 +79,12 @@ impl VCpuTimeInfo {
         }
     }
 
+    /// Returns true if TSCs are synchronized across CPUs.
+    fn is_stable(&self) -> bool {
+        let flags = read_consistent(&self.version, || self.flags.load(Ordering::Relaxed));
+        flags & PVCLOCK_TSC_STABLE_BIT != 0
+    }
+
     fn read_nanos(&self) -> u64 {
         read_consistent(&self.version, || {
             let tsc_timestamp = self.tsc_timestamp.load(Ordering::Relaxed);
@@ -128,7 +137,17 @@ fn is_supported() -> bool {
     }
 
     // Does KVM provide kvmclock?
-    __cpuid(0x4000_0001).eax & (1 << 3) != 0
+    let features = __cpuid(0x4000_0001).eax;
+    if features & KVM_FEATURE_CLOCKSOURCE2 == 0 {
+        return false;
+    }
+
+    // Is the clock stable across CPUs?
+    if features & KVM_FEATURE_CLOCKSOURCE_STABLE_BIT == 0 {
+        return false;
+    }
+
+    true
 }
 
 #[repr(C, align(4096))]
@@ -176,6 +195,16 @@ pub(super) fn init() -> bool {
     let paddr = clock_page_paddr() + offset_of!(ClockPage, vcpu_time_info);
     unsafe {
         wrmsr(MSR_KVM_SYSTEM_TIME_NEW, (paddr as u64) | SYSTEM_TIME_ENABLE);
+    }
+
+    // The clock must be stable so that all CPUs can use the same clock.
+    if !CLOCK_PAGE.vcpu_time_info.is_stable() {
+        // Disable the clock.
+        unsafe {
+            wrmsr(MSR_KVM_SYSTEM_TIME_NEW, 0);
+        }
+
+        return false;
     }
 
     ENABLED.store(true, Ordering::Relaxed);
