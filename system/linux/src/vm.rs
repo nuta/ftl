@@ -804,6 +804,12 @@ fn load_elf(
             return Err(Errno::ENOEXEC);
         }
 
+        // Some binaries lack PT_PHDR. Derive AT_PHDR from the segment mapping
+        // the file header so that libc can find the program headers.
+        if phdr_vaddr == 0 && phdr.p_offset == 0 {
+            phdr_vaddr = vaddr + ehdr.e_phoff as usize;
+        }
+
         if phdr.p_filesz > phdr.p_memsz {
             return Err(Errno::ENOEXEC);
         }
