@@ -27,7 +27,8 @@ const MAX_DEVICES: usize = 2;
 type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
 type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
-static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[];
+static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] =
+    &[probe_blk_driver::<virtio_blk::VirtioBlk<ftl_blkmux::Slot>>];
 static DEVICES: SpinLock<ArrayMap<u8, Arc<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());
 
 struct Ctx {
@@ -149,6 +150,14 @@ pub fn sys_blk_subscribe(
     let completion = blk.subscribe(poll)?;
     out.write(completion)?;
     Ok(SyscallOutput::Done(0))
+}
+
+fn probe_blk_driver<D>(device: &ftl_driver::device::Device) -> Option<Driver>
+where
+    D: blk::Driver<Token = ftl_blkmux::Slot> + 'static,
+{
+    let driver = D::probe(&DRIVER_ENV, device)?;
+    Some(Box::new(driver))
 }
 
 fn init_blk_driver(driver: Driver, irq: u8) -> Option<Blk> {

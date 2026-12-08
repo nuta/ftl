@@ -146,6 +146,10 @@ impl<C> VirtQueue<C> {
         !self.free_indices.is_empty()
     }
 
+    pub fn next_head_index(&self) -> Option<u16> {
+        self.free_indices.last().copied()
+    }
+
     pub fn can_pop(&self) -> bool {
         let used = unsafe { self.dmabuf.as_slice().as_ptr().add(self.used_offset) as *mut Used };
         let used_idx = unsafe { read_volatile(&(*used).idx) };

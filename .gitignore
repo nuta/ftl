@@ -11,5 +11,6 @@ initfs.list
 *.tar.*
 *.pcap
 *.iso
+*.img
 *.bin
 node_modules
