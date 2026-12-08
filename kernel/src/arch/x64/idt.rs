@@ -8,7 +8,6 @@ use ftl_types::thread::Fault;
 use ftl_types::thread::FaultFrame;
 use ftl_types::thread::PageFaultInfo;
 use ftl_types::vmspace::PageAttrs;
-use ftl_utils::spinlock::SpinLock;
 
 use super::USER_ADDR_END;
 use super::console::COM1_IRQ;
@@ -68,8 +67,7 @@ const IDT_ENTRY_DEFAULT: IdtEntry = IdtEntry {
     reserved: 0,
 };
 
-static IDT: SpinLock<[IdtEntry; NUM_IDT_ENTRIES]> =
-    SpinLock::new([IDT_ENTRY_DEFAULT; NUM_IDT_ENTRIES]);
+static mut IDT: [IdtEntry; NUM_IDT_ENTRIES] = [IDT_ENTRY_DEFAULT; NUM_IDT_ENTRIES];
 
 const EXCEPTION_DIVIDE_ERROR: u8 = 0;
 const EXCEPTION_DEBUG: u8 = 1;
@@ -517,7 +515,7 @@ pub(super) fn init() {
     let handlers_vaddr = VAddr::new(unsafe { &idt_handlers as *const u8 as usize });
     let handler_base = handlers_vaddr.as_usize() as u64;
 
-    let mut idt = IDT.lock();
+    let idt = unsafe { &mut *(&raw mut IDT) };
     for i in 0..NUM_IDT_ENTRIES {
         let handler = handler_base + i as u64 * INTERRUPT_HANDLER_SIZE;
         idt[i].offset0 = handler as u16;
@@ -527,9 +525,12 @@ pub(super) fn init() {
         idt[i].offset1 = (handler >> 16) as u16;
         idt[i].offset2 = (handler >> 32) as u32;
     }
+}
 
+/// Loads the IDT. Must be called after [`init`].
+pub(super) fn load() {
     // Build an IDTR.
-    let idt_vaddr = VAddr::new(idt.as_ptr() as usize);
+    let idt_vaddr = VAddr::new(&raw const IDT as usize);
     let idtr = Idtr {
         limit: (NUM_IDT_ENTRIES * size_of::<IdtEntry>() - 1) as u16,
         base: idt_vaddr.as_usize() as u64,

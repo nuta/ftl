@@ -22,15 +22,9 @@ extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
 
     info!("Booting FTL...");
     check_cpu_features();
-    enable_smep();
-    enable_smap();
-    enable_fsgsbase();
-    enable_sse();
-
-    super::gdt::init(CpuId::BSP);
     super::idt::init();
+    init_cpu(CpuId::BSP);
     super::pic::init();
-    super::syscall::init();
     super::mp_table::init();
     super::console::enable_irq();
     super::timer::init();
@@ -42,6 +36,16 @@ extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
     };
 
     crate::boot::boot(bootinfo);
+}
+
+fn init_cpu(cpu_id: CpuId) {
+    enable_smep();
+    enable_smap();
+    enable_fsgsbase();
+    enable_sse();
+    super::gdt::init(cpu_id);
+    super::idt::load();
+    super::syscall::init();
 }
 
 fn check_cpu_features() {
@@ -152,7 +156,11 @@ struct Stack(#[allow(dead_code)] [u8; KERNEL_STACK_SIZE]);
 #[unsafe(link_section = ".bss")]
 static mut BSP_STACK: Stack = Stack([0; KERNEL_STACK_SIZE]);
 
-pub(super) fn bsp_stack_top() -> u64 {
+pub(super) fn get_kernel_stack_top(cpu_id: CpuId) -> u64 {
+    if cpu_id != CpuId::BSP {
+        todo!()
+    }
+
     &raw const BSP_STACK as u64 + KERNEL_STACK_SIZE as u64
 }
 

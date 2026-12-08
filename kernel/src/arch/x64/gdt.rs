@@ -84,7 +84,7 @@ fn write_tss(cpu_id: CpuId) -> u64 {
         let tss = &mut TSS_ENTRIES[cpu_id.as_usize()];
         tss.write(Tss {
             reserved0: 0,
-            rsp0: super::boot::bsp_stack_top(),
+            rsp0: super::boot::get_kernel_stack_top(cpu_id),
             rsp1: 0,
             rsp2: 0,
             reserved1: 0,

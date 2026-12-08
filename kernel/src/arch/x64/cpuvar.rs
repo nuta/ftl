@@ -21,16 +21,10 @@ pub struct CpuVar {
 
 impl CpuVar {
     pub fn new(cpu_id: CpuId) -> Self {
-        let kernel_rsp = if cpu_id == CpuId::BSP {
-            super::boot::bsp_stack_top()
-        } else {
-            todo!()
-        };
-
         Self {
             magic: MAGIC,
             scratch: 0,
-            kernel_rsp,
+            kernel_rsp: super::boot::get_kernel_stack_top(cpu_id),
             local_apic: LocalApic::init(),
         }
     }
