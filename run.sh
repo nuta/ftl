@@ -11,6 +11,10 @@ fi
 
 ./build.sh
 
+if [[ ! -f disk.img ]]; then
+  qemu-img create -f raw disk.img 64M
+fi
+
 qemuflags=()
 qemuflags+=(-machine microvm,acpi=off -m "${MEMORY:-128}")
 qemuflags+=(-cpu qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp)
@@ -21,6 +25,8 @@ qemuflags+=(-device isa-debug-exit,iobase=0x501,iosize=0x04)
 qemuflags+=(-netdev user,id=net0,hostfwd=tcp:127.0.0.1:30080-:80)
 qemuflags+=(-device virtio-net-device,netdev=net0)
 qemuflags+=(-object filter-dump,id=filter0,netdev=net0,file=network.pcap)
+qemuflags+=(-drive id=blk0,file=disk.img,format=raw,if=none)
+qemuflags+=(-device virtio-blk-device,drive=blk0)
 
 if [[ -n "${GUI:-}" ]]; then
   qemuflags+=()

@@ -14,6 +14,7 @@ pub enum Error {
     Full,
     InvalidRequest,
     Io,
+    Bug,
 }
 
 #[derive(Debug, Clone, Copy)]

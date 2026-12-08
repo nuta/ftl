@@ -19,6 +19,7 @@ ftl_driver = { workspace = true }
 ftl_netmux = { workspace = true }
 ftl_blkmux = { workspace = true }
 virtio_net = { workspace = true }
+virtio_blk = { workspace = true }
 hashbrown = { workspace = true }
 
 [features]
