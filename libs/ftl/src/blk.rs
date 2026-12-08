@@ -2,6 +2,7 @@ use core::mem::MaybeUninit;
 
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
+use ftl_types::handle::HandleRight;
 use ftl_types::syscall::Syscall;
 
 use crate::arch::syscall3;
@@ -31,6 +32,11 @@ impl Blk {
 
     pub fn id(&self) -> HandleId {
         self.handle.id()
+    }
+
+    pub fn duplicate(&self, rights: HandleRight) -> Result<Self, ErrorCode> {
+        let handle = self.handle.duplicate(rights)?;
+        Ok(Self { handle })
     }
 
     pub fn read(
