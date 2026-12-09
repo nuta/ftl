@@ -1,6 +1,10 @@
 use core::fmt;
 
+use ftl_utils::spinlock::SpinLock;
+
 use crate::arch;
+
+pub static PRINT_LOCK: SpinLock<()> = SpinLock::new(());
 
 pub struct Printer;
 
@@ -47,11 +51,13 @@ macro_rules! println {
     () => {{
         #[allow(unused_imports)]
         use core::fmt::Write;
+        let _guard = $crate::print::PRINT_LOCK.lock();
         writeln!($crate::print::Printer).ok();
     }};
     ($($arg:tt)*) => {{
         #[allow(unused_imports)]
         use core::fmt::Write;
+        let _guard = $crate::print::PRINT_LOCK.lock();
         writeln!($crate::print::Printer, $($arg)*).ok();
     }};
 }

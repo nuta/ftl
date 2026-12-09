@@ -20,14 +20,16 @@ export async function getAvailablePort(): Promise<number> {
 interface QemuArgs {
     hostPort?: number;
     init: string;
+    smp?: number;
     extra?: string[];
 }
 
-export function buildQemuArgs({ hostPort, init, extra = [] }: QemuArgs) {
+export function buildQemuArgs({ hostPort, init, smp = 1, extra = [] }: QemuArgs) {
     return [
         "qemu-system-x86_64",
         "-machine", "microvm,acpi=off",
         "-m", "32",
+        "-smp", `${smp}`,
         "-cpu", "qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp",
         "-kernel", "ftl.elf",
         "-initrd", "system.elf",
@@ -45,10 +47,11 @@ export function buildQemuArgs({ hostPort, init, extra = [] }: QemuArgs) {
 export interface BootParams {
     hostPort?: number;
     init: string;
+    smp?: number;
 }
 
-export async function boot({ hostPort, init }: BootParams) {
-    const qemu = Bun.spawn(buildQemuArgs({ hostPort, init }), {
+export async function boot({ hostPort, init, smp }: BootParams) {
+    const qemu = Bun.spawn(buildQemuArgs({ hostPort, init, smp }), {
         cwd: path.join(__dirname, "..", ".."),
         stdin: "ignore",
         stdout: "pipe",

@@ -111,6 +111,7 @@ pub fn sys_console_write(
     let mut buf = [0; MAX_WRITE_LEN];
     let slice = &mut buf[..len];
     USlice::new(UAddr::new(ctx.a0), len)?.read_bytes(slice)?;
+    let _guard = crate::print::PRINT_LOCK.lock();
     crate::arch::console_write(slice);
 
     Ok(SyscallOutput::Done(len))
