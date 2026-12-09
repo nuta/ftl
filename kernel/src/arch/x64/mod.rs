@@ -1,3 +1,4 @@
+mod ap_boot;
 mod boot;
 mod console;
 mod cpuvar;
@@ -20,11 +21,13 @@ mod smp;
 mod syscall;
 mod thread;
 mod timer;
+mod tlb;
 mod usercopy;
 mod vmspace;
 
 pub const NUM_CPUS_MAX: usize = 8;
 
+pub use ap_boot::start_secondary_cpus;
 pub use console::console_read;
 pub use console::console_write;
 pub use cpuvar::CpuVar;
@@ -34,6 +37,7 @@ pub use idle::idle;
 pub use io_apic::interrupt_acquire;
 pub use random::random_read;
 pub use smp::cpu_kick;
+pub use smp::set_cpu_online;
 // pub use semihosting::semihosting_exit;
 pub use thread::Thread;
 pub use timer::monotime_read;

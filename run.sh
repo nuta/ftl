@@ -16,7 +16,7 @@ if [[ ! -f disk.img ]]; then
 fi
 
 qemuflags=()
-qemuflags+=(-machine microvm,acpi=off -m "${MEMORY:-128}")
+qemuflags+=(-machine microvm,acpi=off -m "${MEMORY:-128}" -smp "${SMP:-1}")
 qemuflags+=(-cpu qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp)
 qemuflags+=(-kernel ftl.elf -initrd system.elf -append "$cmdline")
 qemuflags+=(--no-reboot -gdb tcp::7778)

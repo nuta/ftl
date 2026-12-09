@@ -274,26 +274,8 @@ impl VmSpace {
     }
 
     pub fn flush_tlb(&self, uaddr: UAddr, len: usize) {
-        if read_cr3() != self.cr3 {
-            // The current CPU is not using this page table. No need to flush.
-            return;
-        }
-
-        if len / MIN_PAGE_SIZE > TLB_FLUSH_PAGES_MAX {
-            // Too many pages to flush. Just switch to the new CR3 to flush
-            // all TLB entries.
-            write_cr3(self.cr3);
-            return;
-        }
-
-        // Flush each page.
-        let start = uaddr.as_usize();
-        let end = start + len;
-        for addr in (start..end).step_by(MIN_PAGE_SIZE) {
-            unsafe {
-                asm!("invlpg [{}]", in(reg) addr, options(nostack, preserves_flags));
-            }
-        }
+        flush_tlb_local(self.cr3, uaddr, len);
+        super::tlb::flush_tlb_remote(self.cr3, uaddr, len);
     }
 
     pub fn map(
@@ -359,6 +341,30 @@ impl VmSpace {
         }
 
         Ok(())
+    }
+}
+
+/// Flushes the TLB of the current CPU.
+pub(super) fn flush_tlb_local(cr3: u64, uaddr: UAddr, len: usize) {
+    if read_cr3() != cr3 {
+        // The current CPU is not using this page table. No need to flush.
+        return;
+    }
+
+    if len / MIN_PAGE_SIZE > TLB_FLUSH_PAGES_MAX {
+        // Too many pages to flush. Just switch to the new CR3 to flush
+        // all TLB entries.
+        write_cr3(cr3);
+        return;
+    }
+
+    // Flush each page.
+    let start = uaddr.as_usize();
+    let end = start + len;
+    for addr in (start..end).step_by(MIN_PAGE_SIZE) {
+        unsafe {
+            asm!("invlpg [{}]", in(reg) addr, options(nostack, preserves_flags));
+        }
     }
 }
 

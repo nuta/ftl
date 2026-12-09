@@ -28,6 +28,10 @@ pub fn idle() {
 
 pub fn cpu_kick(_cpu_id: CpuId) {}
 
+pub fn start_secondary_cpus() {}
+
+pub fn set_cpu_online(_cpu_id: CpuId) {}
+
 pub fn interrupt_acquire(_irq: u8) -> Result<(), ErrorCode> {
     Ok(())
 }

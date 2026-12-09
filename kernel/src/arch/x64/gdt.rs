@@ -79,12 +79,12 @@ gdt_end:
 );
 
 // TODO: Build TSS at compile time.
-fn write_tss(cpu_id: CpuId) -> u64 {
+fn write_tss(cpu_id: CpuId, stack_top: u64) -> u64 {
     unsafe {
         let tss = &mut TSS_ENTRIES[cpu_id.as_usize()];
         tss.write(Tss {
             reserved0: 0,
-            rsp0: super::boot::get_kernel_stack_top(cpu_id),
+            rsp0: stack_top,
             rsp1: 0,
             rsp2: 0,
             reserved1: 0,
@@ -100,8 +100,14 @@ fn write_tss(cpu_id: CpuId) -> u64 {
     }
 }
 
-pub(super) fn init(cpu_id: CpuId) {
-    let tss_base = write_tss(cpu_id);
+/// Returns the kernel stack top set in the CPU's TSS.
+pub(super) fn kernel_stack_top(cpu_id: CpuId) -> u64 {
+    let tss = unsafe { TSS_ENTRIES[cpu_id.as_usize()].assume_init_ref() };
+    tss.rsp0
+}
+
+pub(super) fn init(cpu_id: CpuId, stack_top: u64) {
+    let tss_base = write_tss(cpu_id, stack_top);
 
     // Build a 64-bit TSS descriptor.
     let mut tss_low = 0x0000890000000000;

@@ -24,7 +24,7 @@ impl CpuVar {
         Self {
             magic: MAGIC,
             scratch: 0,
-            kernel_rsp: super::boot::get_kernel_stack_top(cpu_id),
+            kernel_rsp: super::gdt::kernel_stack_top(cpu_id),
             local_apic: LocalApic::init(),
         }
     }

@@ -12,6 +12,10 @@ pub struct CpuId(usize);
 impl CpuId {
     pub const BSP: CpuId = CpuId(0);
 
+    pub const fn new(id: usize) -> Self {
+        Self(id)
+    }
+
     pub const fn as_usize(self) -> usize {
         self.0
     }
@@ -27,6 +31,14 @@ impl CpuSet {
         Self(0)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn contains(&self, cpu_id: CpuId) -> bool {
+        self.0 & (1 << cpu_id.as_usize()) != 0
+    }
+
     pub fn insert(&mut self, cpu_id: CpuId) {
         self.0 |= 1 << cpu_id.as_usize();
     }
@@ -35,8 +47,19 @@ impl CpuSet {
         self.0 &= !(1 << cpu_id.as_usize());
     }
 
+    /// Pops the first ID from the set.
+    pub fn pop(&mut self) -> Option<CpuId> {
+        if self.0 == 0 {
+            return None;
+        }
+
+        let cpu_id = CpuId(self.0.trailing_zeros() as usize);
+        self.remove(cpu_id);
+        Some(cpu_id)
+    }
+
     /// Pops the first ID from the set, except the given ID.
-    pub fn pop_first_except(&mut self, except: CpuId) -> Option<CpuId> {
+    pub fn pop_except(&mut self, except: CpuId) -> Option<CpuId> {
         let others = self.0 & !(1 << except.as_usize());
         if others == 0 {
             return None;

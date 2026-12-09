@@ -102,7 +102,7 @@ impl Scheduler {
 
         // Wakes up an idle CPU to run the thread.
         let cpuvar = arch::get_cpuvar();
-        let Some(cpu_id) = m.idle_cpus.pop_first_except(cpuvar.cpu_id) else {
+        let Some(cpu_id) = m.idle_cpus.pop_except(cpuvar.cpu_id) else {
             // No other CPUs are idle. Preempt the current thread on this CPU
             // to trigger a reschedule.
             cpuvar.need_reschedule.set(true);

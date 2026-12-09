@@ -37,7 +37,7 @@ pub struct BootInfo {
     #[allow(unused)]
     pub modules: ArrayVec<Module, NUM_MODULES_MAX>,
     pub free_rams: ArrayVec<FreeRam, 8>,
-    pub reserved_regions: ArrayVec<Range<PAddr>, { NUM_MODULES_MAX + 2 }>,
+    pub reserved_regions: ArrayVec<Range<PAddr>, { NUM_MODULES_MAX + 3 }>,
 }
 
 fn override_bootinfo(bootinfo: &mut BootInfo) {
@@ -50,10 +50,12 @@ fn override_bootinfo(bootinfo: &mut BootInfo) {
     }
 }
 
+/// The entry point for the primary/first CPU.
 pub fn boot(mut bootinfo: BootInfo) -> ! {
     crate::memory::init(&mut bootinfo);
     override_bootinfo(&mut bootinfo);
     crate::cpuvar::init(CpuId::BSP);
+    crate::arch::set_cpu_online(CpuId::BSP);
     let root_blk = crate::driver::init(&bootinfo.cmdline);
     crate::loader::load(&bootinfo, root_blk);
 
@@ -63,6 +65,17 @@ pub fn boot(mut bootinfo: BootInfo) -> ! {
         crate::memory::PAGE_ALLOCATOR.add_region(module.start, module.end);
     }
 
+    crate::arch::start_secondary_cpus();
+
     trace!("kernel is ready");
+    crate::scheduler::return_to_user(Resched::Init);
+}
+
+/// The entry point for secondary CPUs.
+pub fn boot_secondary(cpu_id: CpuId) -> ! {
+    crate::cpuvar::init(cpu_id);
+    crate::arch::set_cpu_online(cpu_id);
+    trace!("CPU {} is online", cpu_id.as_usize());
+
     crate::scheduler::return_to_user(Resched::Init);
 }

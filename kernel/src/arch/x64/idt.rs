@@ -15,6 +15,7 @@ use super::gdt::GDT_KERNEL_CS;
 use super::get_cpuvar;
 use super::io_apic::IRQ_VECTOR_BASE;
 use super::local_apic::SPURIOUS_INTERRUPT_VECTOR;
+use super::smp::IPI_VECTOR;
 use super::syscall::USER_RFLAGS;
 use super::syscall::syscall_copy_recover;
 use super::thread::Thread;
@@ -370,6 +371,11 @@ fn handle_user_page_fault(cr2: u64, error_code: u64) -> Result<(), ErrorCode> {
 fn handle_external_interrupt(vector: u8) {
     if vector == SPURIOUS_INTERRUPT_VECTOR {
         // Ignore spurious interrupts.
+        return;
+    }
+
+    if vector == IPI_VECTOR {
+        super::smp::handle_interrupt();
         return;
     }
 

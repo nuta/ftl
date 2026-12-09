@@ -4,6 +4,7 @@
 
 use core::ops::Range;
 
+use super::local_apic::ApicId;
 use crate::address::PAddr;
 
 /// The MP floating pointer table.
@@ -78,6 +79,8 @@ pub struct ProcessorEntry {
 
 const ENTRY_TYPE_PROCESSOR: u8 = 0;
 const ENTRY_TYPE_IO_APIC: u8 = 2;
+const CPU_FLAG_ENABLED: u8 = 1 << 0;
+const CPU_FLAG_BSP: u8 = 1 << 1;
 
 /// The I/O APIC entry.
 #[derive(Debug)]
@@ -196,7 +199,12 @@ pub fn init() {
 
     for entry in iter.clone() {
         if let MpTableEntry::Processor(entry) = entry {
-            trace!("processor: {:x}", entry.local_apic_id);
+            if entry.cpu_flags & CPU_FLAG_ENABLED == 0 {
+                continue;
+            }
+
+            let is_bsp = entry.cpu_flags & CPU_FLAG_BSP != 0;
+            super::smp::add_cpu(ApicId::new(entry.local_apic_id), is_bsp);
         }
     }
 

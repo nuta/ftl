@@ -23,27 +23,43 @@ extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
     info!("Booting FTL...");
     check_cpu_features();
     super::idt::init();
-    init_cpu(CpuId::BSP);
+    let stack_top = &raw const BSP_STACK as u64 + KERNEL_STACK_SIZE as u64;
+    init_cpu(CpuId::BSP, stack_top);
     super::pic::init();
     super::mp_table::init();
     super::console::enable_irq();
     super::timer::init();
 
-    let bootinfo = if multiboot_magic == 0x36d76289 {
+    let mut bootinfo = if multiboot_magic == 0x36d76289 {
         multiboot::parse_multiboot2_info(PAddr::new(start_info as usize))
     } else {
         pvh::parse_start_info(PAddr::new(start_info as usize))
     };
 
+    let trampoline = super::ap_boot::trampoline_region();
+    for region in bootinfo.reserved_regions.as_slice() {
+        if region.start < trampoline.end && trampoline.start < region.end {
+            panic!(
+                "AP trampoline overlaps a reserved region: {} - {}",
+                region.start, region.end
+            );
+        }
+    }
+
+    bootinfo
+        .reserved_regions
+        .try_push(trampoline)
+        .expect("too many reserved regions");
+
     crate::boot::boot(bootinfo);
 }
 
-fn init_cpu(cpu_id: CpuId) {
+pub(super) fn init_cpu(cpu_id: CpuId, stack_top: u64) {
     enable_smep();
     enable_smap();
     enable_fsgsbase();
     enable_sse();
-    super::gdt::init(cpu_id);
+    super::gdt::init(cpu_id, stack_top);
     super::idt::load();
     super::syscall::init();
 }
@@ -155,14 +171,6 @@ struct Stack(#[allow(dead_code)] [u8; KERNEL_STACK_SIZE]);
 
 #[unsafe(link_section = ".bss")]
 static mut BSP_STACK: Stack = Stack([0; KERNEL_STACK_SIZE]);
-
-pub(super) fn get_kernel_stack_top(cpu_id: CpuId) -> u64 {
-    if cpu_id != CpuId::BSP {
-        todo!()
-    }
-
-    &raw const BSP_STACK as u64 + KERNEL_STACK_SIZE as u64
-}
 
 #[unsafe(no_mangle)]
 #[unsafe(naked)]
