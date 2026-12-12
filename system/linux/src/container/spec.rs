@@ -9,6 +9,7 @@ const LINE_LEN_MAX: usize = 4096;
 /// A container spec. What you write to `/ftl/container/fork`.
 pub struct Spec {
     pub net: bool,
+    pub root_blk: Option<Vec<u8>>,
     pub stdio: Option<SocketAddrV4>,
     pub init: Vec<u8>,
     pub args: Vec<Vec<u8>>,
@@ -17,6 +18,7 @@ pub struct Spec {
 /// A parser for container specs.
 pub struct SpecParser {
     net: bool,
+    root_blk: Option<Vec<u8>>,
     stdio: Option<SocketAddrV4>,
     init: Option<Vec<u8>>,
     args: Vec<Vec<u8>>,
@@ -27,6 +29,7 @@ impl SpecParser {
     pub const fn new() -> Self {
         Self {
             net: false,
+            root_blk: None,
             stdio: None,
             init: None,
             args: Vec::new(),
@@ -69,6 +72,22 @@ impl SpecParser {
 
                 if mem::replace(&mut self.net, true) {
                     // Multiple net specs are not allowed.
+                    return Err(Errno::EINVAL);
+                }
+
+                Ok(None)
+            }
+            b"root_blk" => {
+                let Some(name) = value.strip_prefix(b"/dev/") else {
+                    return Err(Errno::EINVAL);
+                };
+
+                if name.is_empty() {
+                    return Err(Errno::EINVAL);
+                }
+
+                if self.root_blk.replace(name.to_vec()).is_some() {
+                    // Multiple root_blk specs are not allowed.
                     return Err(Errno::EINVAL);
                 }
 
@@ -122,6 +141,7 @@ impl SpecParser {
                 let init = self.init.take().ok_or(Errno::EINVAL)?;
                 Ok(Some(Spec {
                     net: self.net,
+                    root_blk: self.root_blk.take(),
                     stdio: self.stdio.take(),
                     init,
                     args: mem::take(&mut self.args),

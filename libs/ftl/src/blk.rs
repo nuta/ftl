@@ -1,10 +1,12 @@
 use core::mem::MaybeUninit;
 
+pub use ftl_types::blk::Info;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
 use ftl_types::syscall::Syscall;
 
+use crate::arch::syscall2;
 use crate::arch::syscall3;
 use crate::arch::syscall6;
 use crate::handle::OwnedHandle;
@@ -34,9 +36,15 @@ impl Blk {
         self.handle.id()
     }
 
-    pub fn duplicate(&self, rights: HandleRight) -> Result<Self, ErrorCode> {
-        let handle = self.handle.duplicate(rights)?;
-        Ok(Self { handle })
+    pub fn share(&self, rights: HandleRight) -> Result<Self, ErrorCode> {
+        let id = syscall2(
+            Syscall::BlkShare,
+            self.handle.id().as_usize(),
+            rights.as_raw(),
+        )?;
+        Ok(Self {
+            handle: OwnedHandle::new(HandleId::new(id)),
+        })
     }
 
     pub fn read(
@@ -77,6 +85,16 @@ impl Blk {
             cookie,
         )?;
         Ok(())
+    }
+
+    pub fn info(&self) -> Result<Info, ErrorCode> {
+        let mut raw = MaybeUninit::<Info>::uninit();
+        syscall2(
+            Syscall::BlkInfo,
+            self.handle.id().as_usize(),
+            raw.as_mut_ptr() as usize,
+        )?;
+        Ok(unsafe { raw.assume_init() })
     }
 
     pub fn subscribe(&self, poll: &Poll) -> Result<Completion, ErrorCode> {

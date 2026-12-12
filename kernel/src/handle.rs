@@ -5,7 +5,12 @@ use ftl_types::handle::HandleRight;
 
 use crate::shared_ref::SharedRef;
 
-pub trait Handleable: Any + Send + Sync {}
+pub trait Handleable: Any + Send + Sync {
+    /// Returns whether this object can be duplicated by `handle_duplicate`.
+    fn is_duplicatable(&self) -> bool {
+        true
+    }
+}
 
 /// A reference to a kernel object and allowed operations on it.
 pub struct Handle<T: Handleable + ?Sized> {
@@ -62,6 +67,10 @@ impl AnyHandle {
             object: self.0.object,
             rights,
         }))
+    }
+
+    pub fn is_duplicatable(&self) -> bool {
+        self.0.object.is_duplicatable()
     }
 
     pub fn is<T: Handleable>(&self) -> bool {

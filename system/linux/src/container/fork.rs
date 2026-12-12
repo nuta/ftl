@@ -2,9 +2,11 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::net::Ipv4Addr;
 
+use ftl::blk::Blk;
 use ftl::mutex::Mutex;
 use ftl::quota::Quota;
 use ftl::vmo::Vmo;
+use ftl_types::handle::HandleRight;
 
 use crate::container::Container;
 use crate::container::spec::SpecParser;
@@ -12,9 +14,11 @@ use crate::net::TcpIp;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
+use crate::vfs::Directory;
 use crate::vfs::FTL_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
+use crate::vfs::INode;
 use crate::wait_queue::Sleep;
 
 const CHILD_IP_START: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 2);
@@ -75,6 +79,7 @@ struct Globals {
     quota: Arc<Quota>,
     image: Vmo,
     network: Arc<TcpIp>,
+    devfs: Arc<dyn Directory>,
     child_ips: Arc<ChildIpAllocator>,
 }
 
@@ -83,12 +88,18 @@ pub struct Fork {
 }
 
 impl Fork {
-    pub fn new(quota: Arc<Quota>, image: Vmo, network: Arc<TcpIp>) -> Self {
+    pub fn new(
+        quota: Arc<Quota>,
+        image: Vmo,
+        network: Arc<TcpIp>,
+        devfs: Arc<dyn Directory>,
+    ) -> Self {
         Self {
             globals: Arc::new(Globals {
                 quota,
                 image,
                 network,
+                devfs,
                 child_ips: ChildIpAllocator::new(),
             }),
         }
@@ -122,6 +133,21 @@ struct ForkBuilder {
     state: Mutex<State>,
 }
 
+impl ForkBuilder {
+    fn lookup_blk(&self, name: &[u8]) -> Result<Blk, Errno> {
+        let INode::File(file) = self.globals.devfs.lookup(name)? else {
+            return Err(Errno::ENOTBLK);
+        };
+
+        let Some(blk) = file.as_blk() else {
+            return Err(Errno::ENOTBLK);
+        };
+
+        let blk = blk.share(HandleRight::READ)?;
+        Ok(blk)
+    }
+}
+
 impl FileLike for ForkBuilder {
     fn fs(&self) -> &dyn FileSystem {
         &FTL_FS
@@ -146,12 +172,18 @@ impl FileLike for ForkBuilder {
             Ok(Some(spec)) => {
                 *state = State::Done;
 
+                let root_blk = match &spec.root_blk {
+                    Some(name) => Some(self.lookup_blk(name)?),
+                    None => None,
+                };
+
                 // Start a new container.
                 let child_ip = self.globals.child_ips.alloc()?;
                 let container = Container::spawn(
                     &self.globals.quota,
                     &self.globals.image,
                     &self.globals.network,
+                    root_blk,
                     &spec,
                     child_ip.ip(),
                 )?;

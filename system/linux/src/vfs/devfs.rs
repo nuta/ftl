@@ -1,9 +1,13 @@
 use alloc::sync::Arc;
+use alloc::vec::Vec;
+
+use ftl::blk::Blk;
 
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::types::sys::stat::S_IFBLK;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
 use crate::vfs::DirEntry;
@@ -166,6 +170,24 @@ impl FileLike for URandom {
     }
 }
 
+pub struct BlkDevice {
+    blk: Blk,
+}
+
+impl FileLike for BlkDevice {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        Ok(Stat::new(addr_as_ino(self), S_IFBLK | 0o600, 0))
+    }
+
+    fn as_blk(&self) -> Option<&Blk> {
+        Some(&self.blk)
+    }
+}
+
 /// The device file system (`/dev`).
 pub struct DevFs {
     _private: (),
@@ -176,15 +198,19 @@ impl FileSystem for DevFs {}
 pub static DEV_FS: DevFs = DevFs { _private: () };
 
 impl DevFs {
-    pub fn new() -> MemDir {
+    pub fn new(vda: Option<Blk>) -> MemDir {
         let null = Null::new();
-        MemDir::with_entries(
-            &DEV_FS,
-            [
-                DirEntry::new(b"null", INode::File(Arc::new(null))),
-                DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
-                DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
-            ],
-        )
+        let mut entries = Vec::from([
+            DirEntry::new(b"null", INode::File(Arc::new(null))),
+            DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
+            DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
+        ]);
+
+        if let Some(blk) = vda {
+            let device = BlkDevice { blk };
+            entries.push(DirEntry::new(b"vda", INode::File(Arc::new(device))));
+        }
+
+        MemDir::with_entries(&DEV_FS, entries)
     }
 }

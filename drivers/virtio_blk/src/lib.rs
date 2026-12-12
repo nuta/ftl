@@ -23,6 +23,7 @@ use ftl_virtio::VirtioTransport;
 use ftl_virtio::virtqueue::PushError;
 
 const SECTOR_SIZE: usize = 512;
+const CONFIG_CAPACITY: u16 = 0;
 
 const VIRTIO_BLK_T_IN: u32 = 0;
 const VIRTIO_BLK_T_OUT: u32 = 1;
@@ -47,6 +48,7 @@ pub enum InitError {
     VqSetup(ftl_virtio::Error),
     QueueTooSmall(usize),
     OutOfMemory,
+    BadGeometry,
 }
 
 /// A `VirtioBlkReq` for each descriptor, indexed by the head descriptor index
@@ -102,7 +104,7 @@ struct Mutable<T> {
 
 pub struct VirtioBlk<T> {
     transport: Transport,
-    num_blocks: u64,
+    num_sectors: u64,
     max_inflights: usize,
     mutable: SpinLock<Mutable<T>>,
 }
@@ -114,14 +116,14 @@ impl<T> VirtioBlk<T> {
             .write_guest_features(env, 0)
             .map_err(InitError::FeaturesNotAccepted)?;
 
-        // Read the capacity.
-        let mut capacity = [0; 8];
-        for (i, byte) in capacity.iter_mut().enumerate() {
-            *byte = transport.read_device_config8(env, i as u16);
+        let mut capacity_raw = [0; 8];
+        read_config(&transport, env, CONFIG_CAPACITY, &mut capacity_raw);
+        let num_sectors = u64::from_le_bytes(capacity_raw);
+        if num_sectors == 0 {
+            return Err(InitError::BadGeometry);
         }
 
-        let num_blocks = u64::from_le_bytes(capacity);
-        trace!(env, "virtio-blk: {} sectors", num_blocks);
+        trace!(env, "virtio-blk: num_sectors={}", num_sectors);
 
         let vq = transport
             .setup_virtqueue(env, 0)
@@ -143,10 +145,16 @@ impl<T> VirtioBlk<T> {
 
         Ok(Self {
             transport,
-            num_blocks,
+            num_sectors,
             max_inflights,
             mutable: SpinLock::new(Mutable { vq, req_table }),
         })
+    }
+}
+
+fn read_config(transport: &Transport, env: &dyn Env, offset: u16, buf: &mut [u8]) {
+    for (i, byte) in buf.iter_mut().enumerate() {
+        *byte = transport.read_device_config8(env, offset + i as u16);
     }
 }
 
@@ -169,7 +177,7 @@ impl<T: Send> Driver for VirtioBlk<T> {
     }
 
     fn num_blocks(&self) -> u64 {
-        self.num_blocks
+        self.num_sectors
     }
 
     fn max_inflights(&self) -> usize {

@@ -1,0 +1,119 @@
+use alloc::sync::Arc;
+
+use ftl::blk::Blk;
+use ftl::mutex::Mutex;
+use ftl::mutex::MutexGuard;
+use ftl::quota::Quota;
+
+use crate::types::errno::Errno;
+use crate::types::sys::stat::S_IFDIR;
+use crate::types::sys::stat::S_IFLNK;
+use crate::types::sys::stat::S_IFMT;
+use crate::types::sys::stat::S_IFREG;
+use crate::types::sys::stat::Stat;
+use crate::vfs::Directory;
+use crate::vfs::FileSystem;
+use crate::vfs::INode;
+use crate::vfs::imagefs::format::FsHeader;
+use crate::vfs::imagefs::format::Inode;
+use crate::vfs::imagefs::format::MAGIC;
+use crate::vfs::imagefs::format::VERSION;
+use crate::vfs::imagefs::format::from_bytes;
+
+mod dir;
+mod disk;
+mod file;
+mod format;
+mod symlink;
+
+use dir::ImageDir;
+use disk::Disk;
+use file::ImageFile;
+use symlink::ImageSymlink;
+
+pub struct ImageFs {
+    disk: Mutex<Disk>,
+    num_inodes: u32,
+    inode_table_off: usize,
+}
+
+impl FileSystem for ImageFs {}
+
+impl ImageFs {
+    pub fn mount(quota: &Quota, blk: Blk) -> Result<Arc<dyn Directory>, Errno> {
+        let disk = Disk::new(quota, blk)?;
+
+        let mut raw = [0u8; size_of::<FsHeader>()];
+        disk.read(0, &mut raw)?;
+        let Some(header) = from_bytes::<FsHeader>(&raw) else {
+            return Err(Errno::EIO);
+        };
+
+        if &header.magic != MAGIC {
+            return Err(Errno::EINVAL);
+        }
+
+        if header.version != VERSION {
+            return Err(Errno::EINVAL);
+        }
+
+        let capacity = disk.capacity();
+        if header.image_size > capacity {
+            return Err(Errno::EIO);
+        }
+
+        let fs = Arc::new(Self {
+            disk: Mutex::new(disk),
+            num_inodes: header.num_inodes,
+            inode_table_off: header.inode_table_off as usize,
+        });
+
+        let INode::Dir(root) = fs.open_inode(header.root_ino)? else {
+            return Err(Errno::ENOTDIR);
+        };
+
+        Ok(root)
+    }
+
+    fn disk(&self) -> MutexGuard<'_, Disk> {
+        self.disk.lock()
+    }
+
+    fn open_inode(self: &Arc<Self>, ino: u32) -> Result<INode, Errno> {
+        if ino >= self.num_inodes {
+            return Err(Errno::EIO);
+        }
+
+        let mut raw = [0u8; size_of::<Inode>()];
+        let offset = self.inode_table_off + (ino as usize) * size_of::<Inode>();
+        self.disk().read(offset, &mut raw)?;
+        let Some(inode) = from_bytes::<Inode>(&raw) else {
+            return Err(Errno::EIO);
+        };
+
+        let data_off = inode.data_off as usize;
+
+        let mut stat = Stat::new(ino as u64, inode.mode, inode.size as usize);
+        stat.st_nlink = inode.nlink as u64;
+        stat.st_atime = inode.mtime;
+        stat.st_mtime = inode.mtime;
+        stat.st_ctime = inode.mtime;
+
+        let fs = self.clone();
+        match inode.mode & S_IFMT {
+            S_IFDIR => {
+                let dir = ImageDir::new(fs, stat, data_off);
+                Ok(INode::Dir(Arc::new(dir)))
+            }
+            S_IFREG => {
+                let file = ImageFile::new(fs, stat, data_off);
+                Ok(INode::File(Arc::new(file)))
+            }
+            S_IFLNK => {
+                let symlink = ImageSymlink::new(fs, stat, data_off);
+                Ok(INode::Symlink(Arc::new(symlink)))
+            }
+            _ => Err(Errno::EIO),
+        }
+    }
+}

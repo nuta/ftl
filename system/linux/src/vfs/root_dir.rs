@@ -1,68 +1,123 @@
 use alloc::sync::Arc;
 
+use ftl::blk::Blk;
 use ftl::quota::Quota;
 use ftl::vmo::Vmo;
+use ftl_types::handle::HandleRight;
 
-use crate::initfs::InitFsLoader;
 use crate::net::TcpIp;
+use crate::types::errno::Errno;
+use crate::types::sys::stat::Stat;
 use crate::vfs::DevFs;
+use crate::vfs::DirEntry;
+use crate::vfs::DirOffset;
 use crate::vfs::Directory;
+use crate::vfs::FileSystem;
 use crate::vfs::FtlFs;
 use crate::vfs::INode;
-use crate::vfs::PathNode;
+use crate::vfs::ImageFs;
 use crate::vfs::ProcFs;
 use crate::vfs::TmpDir;
-use crate::wait_queue::Sleep;
 
-fn populate_from_initfs(root_dir: &Arc<TmpDir>) {
-    let root = PathNode::root_dir(INode::Dir(root_dir.clone()));
-    for file in InitFsLoader::new(&crate::INITFS.0) {
-        let top_level = file.name.split(|&b| b == b'/').next().unwrap();
-        // Ignore top-level /dev, /ftl, and /proc since we'll add them later.
-        if matches!(top_level, b"" | b"." | b"dev" | b"ftl" | b"proc") {
-            continue;
+struct RootDir {
+    disk: Arc<dyn Directory>,
+    mounts: [DirEntry; 4],
+}
+
+impl RootDir {
+    fn find_mount(&self, name: &[u8]) -> Option<&DirEntry> {
+        for mount in &self.mounts {
+            if *mount.name == *name {
+                return Some(mount);
+            }
         }
 
-        let (parent_path, name) = match file.name.iter().rposition(|&b| b == b'/') {
-            Some(pos) => (&file.name[..pos], &file.name[pos + 1..]),
-            None => (&b""[..], file.name),
-        };
+        None
+    }
 
-        let parent = root.lookup(parent_path).expect("initfs: parent not found");
-        let INode::Dir(parent_dir) = parent.inode() else {
-            panic!("initfs: parent is not a directory");
-        };
+    fn is_mount_point(&self, name: &[u8]) -> bool {
+        self.find_mount(name).is_some()
+    }
 
-        if file.is_dir {
-            parent_dir
-                .mkdir(name, file.mode)
-                .expect("initfs: failed to mkdir");
-        } else if file.is_symlink {
-            parent_dir
-                .symlink(name, file.data)
-                .expect("initfs: failed to create symlink");
-        } else {
-            let new_file = parent_dir.create(name, file.mode).unwrap();
-            let mut pos = 0;
-            new_file
-                .write(file.data, &mut pos, false, false, Sleep::Uninterruptible)
-                .unwrap();
+    fn readdir_from_mounts(&self, index: usize) -> Option<(DirEntry, DirOffset)> {
+        let mount = self.mounts.get(index)?;
+        Some((mount.clone(), DirOffset::new(index + 1)))
+    }
+
+    fn readdir_from_disk(&self, index: usize) -> Result<Option<(DirEntry, DirOffset)>, Errno> {
+        let num_mounts = self.mounts.len();
+        let mut disk_offset = DirOffset::new(index - num_mounts);
+        loop {
+            match self.disk.readdir(disk_offset)? {
+                None => return Ok(None),
+                Some((entry, next)) if self.is_mount_point(&entry.name) => {
+                    // We already visited the same entry in the mounts. Skip it.
+                    disk_offset = next;
+                }
+                Some((entry, next)) => {
+                    let next = DirOffset::new(num_mounts + next.as_usize());
+                    return Ok(Some((entry, next)));
+                }
+            }
         }
     }
 }
 
+impl Directory for RootDir {
+    fn fs(&self) -> &dyn FileSystem {
+        self.disk.fs()
+    }
+
+    fn lookup(&self, name: &[u8]) -> Result<INode, Errno> {
+        match self.find_mount(name) {
+            Some(mount) => Ok(mount.inode.clone()),
+            None => self.disk.lookup(name),
+        }
+    }
+
+    fn readdir(&self, offset: DirOffset) -> Result<Option<(DirEntry, DirOffset)>, Errno> {
+        let index = offset.as_usize();
+        if let Some(entry) = self.readdir_from_mounts(index) {
+            return Ok(Some(entry));
+        }
+
+        self.readdir_from_disk(index)
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        self.disk.stat()
+    }
+}
+
 /// Builds the root directory.
-pub fn build_root_dir(quota: Arc<Quota>, image: Vmo, network: Arc<TcpIp>) -> INode {
-    let root_dir = Arc::new(TmpDir::new_root(0o755));
-    populate_from_initfs(&root_dir);
+pub fn build_root_dir(
+    quota: Arc<Quota>,
+    image: Vmo,
+    network: Arc<TcpIp>,
+    root_blk: Option<Blk>,
+) -> INode {
+    let (root_dir, vda): (Arc<dyn Directory>, Option<Blk>) = match root_blk {
+        Some(blk) => {
+            let vda = blk
+                .share(HandleRight::READ)
+                .expect("failed to share the root disk");
+            let root_dir = ImageFs::mount(&quota, blk).expect("failed to mount the root disk");
+            (root_dir, Some(vda))
+        }
+        None => (Arc::new(TmpDir::new_root(0o755)), None),
+    };
 
-    let devfs = DevFs::new();
-    let procfs = ProcFs::new();
-    let ftlfs = FtlFs::new(quota, image, network);
-    root_dir.add(b"proc", INode::Dir(Arc::new(procfs))).unwrap();
-    root_dir.add(b"dev", INode::Dir(Arc::new(devfs))).unwrap();
-    root_dir.add(b"ftl", INode::Dir(Arc::new(ftlfs))).unwrap();
-    root_dir.mkdir(b"tmp", 0o1777).unwrap();
+    let devfs = Arc::new(DevFs::new(vda));
+    let ftlfs = FtlFs::new(quota, image, network, devfs.clone());
+    let mounts = [
+        DirEntry::new(b"dev", INode::Dir(devfs)),
+        DirEntry::new(b"proc", INode::Dir(Arc::new(ProcFs::new()))),
+        DirEntry::new(b"ftl", INode::Dir(Arc::new(ftlfs))),
+        DirEntry::new(b"tmp", INode::Dir(Arc::new(TmpDir::new_root(0o1777)))),
+    ];
 
-    INode::Dir(root_dir)
+    INode::Dir(Arc::new(RootDir {
+        disk: root_dir,
+        mounts,
+    }))
 }

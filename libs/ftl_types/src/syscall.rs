@@ -44,12 +44,14 @@ pub enum Syscall {
     BlkRead = 41,
     BlkWrite = 42,
     BlkSubscribe = 43,
+    BlkShare = 44,
+    BlkInfo = 45,
     // Note: Do not forget to update Syscall::END when adding a new syscall.
 }
 
 impl Syscall {
     pub const BASE: usize = usize::MAX - 0x1000;
-    const END: usize = Self::BASE + Self::BlkSubscribe as usize;
+    const END: usize = Self::BASE + Self::BlkInfo as usize;
 
     pub const fn as_usize(self) -> usize {
         Self::BASE + self as usize

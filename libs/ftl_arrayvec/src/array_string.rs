@@ -1,4 +1,5 @@
 use core::cmp;
+use core::fmt;
 
 use crate::array_vec::ArrayVec;
 
@@ -96,6 +97,15 @@ impl<const N: usize> Clone for ArrayString<N> {
 impl<const N: usize> AsRef<str> for ArrayString<N> {
     fn as_ref(&self) -> &str {
         self.as_str()
+    }
+}
+
+impl<const N: usize> fmt::Write for ArrayString<N> {
+    fn write_str(&mut self, string: &str) -> fmt::Result {
+        match self.push_str(string) {
+            Ok(()) => Ok(()),
+            Err(CapacityError) => Err(fmt::Error),
+        }
     }
 }
 

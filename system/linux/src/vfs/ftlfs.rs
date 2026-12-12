@@ -6,6 +6,7 @@ use ftl::vmo::Vmo;
 use crate::container::Fork;
 use crate::net::TcpIp;
 use crate::vfs::DirEntry;
+use crate::vfs::Directory;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
@@ -19,8 +20,13 @@ impl FileSystem for FtlFs {}
 pub static FTL_FS: FtlFs = FtlFs { _private: () };
 
 impl FtlFs {
-    pub fn new(quota: Arc<Quota>, image: Vmo, network: Arc<TcpIp>) -> MemDir {
-        let fork = Fork::new(quota, image, network);
+    pub fn new(
+        quota: Arc<Quota>,
+        image: Vmo,
+        network: Arc<TcpIp>,
+        devfs: Arc<dyn Directory>,
+    ) -> MemDir {
+        let fork = Fork::new(quota, image, network, devfs);
         let fork_dir = MemDir::with_entries(
             &FTL_FS,
             [DirEntry::new(b"fork", INode::File(Arc::new(fork)))],

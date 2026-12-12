@@ -4,6 +4,7 @@ use core::cmp::min;
 use core::ptr;
 use core::slice;
 
+use ftl::blk::Blk;
 use ftl::time::WallTime;
 
 use crate::types;
@@ -28,6 +29,7 @@ mod eventfd;
 mod filesystem;
 mod flock;
 mod ftlfs;
+mod imagefs;
 mod inode;
 mod path;
 mod pipe;
@@ -59,6 +61,7 @@ pub use flock::FileLockHolder;
 pub use flock::FileLockMode;
 pub use ftlfs::FTL_FS;
 pub use ftlfs::FtlFs;
+pub use imagefs::ImageFs;
 pub use inode::INode;
 pub use path::MAX_FOLLOWS;
 pub use path::PathNode;
@@ -383,6 +386,10 @@ pub trait FileLike: Send + Sync {
     }
 
     fn as_epoll(&self) -> Option<&Epoll> {
+        None
+    }
+
+    fn as_blk(&self) -> Option<&Blk> {
         None
     }
 }

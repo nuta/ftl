@@ -34,6 +34,7 @@ jobs:
         persist-credentials: false
     - name: Use build cache
       uses: $/.github/actions/build-cache
+    - uses: oven-sh/setup-bun@v2.2.0
     - name: Build World
       run: ./build.sh
     - uses: actions/upload-artifact@v7.0.2
@@ -42,6 +43,7 @@ jobs:
         path: |
           ftl.elf
           system.elf
+          disk.img
         if-no-files-found: error
 
   e2e:
@@ -71,6 +73,7 @@ jobs:
         persist-credentials: false
     - name: Use build cache
       uses: $/.github/actions/build-cache
+    - uses: oven-sh/setup-bun@v2.2.0
     - name: Build World
       run: ./build.sh
 

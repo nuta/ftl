@@ -1,3 +1,7 @@
+use core::fmt::Write;
+use core::str;
+
+use ftl_arrayvec::ArrayString;
 use ftl_elf::Elf;
 use ftl_elf::PhdrType;
 use ftl_types::handle::HandleId;
@@ -30,6 +34,9 @@ struct Aligned<const N: usize>([u8; N]);
 #[cfg(feature = "embed_system_elf")]
 static SYSTEM_ELF: Aligned<{ include_bytes!("../../system.elf").len() }> =
     Aligned(*include_bytes!("../../system.elf"));
+
+const BLK_HANDLE_ID: HandleId = HandleId::new(6);
+const CMDLINE_MAX: usize = 1024;
 
 fn load_elf(
     quota: &SharedRef<Quota>,
@@ -162,7 +169,14 @@ pub fn load(bootinfo: &BootInfo, root_blk: Option<Blk>) {
     let elf = Elf::parse(elf_file, ftl_elf::ET_EXEC).expect("failed to parse ELF file");
     let image = create_elf_vmo(&quota, &elf, elf_file);
     let entry = load_elf(&quota, &vmspace, &image, &elf);
-    let sp = prepare_stack(&quota, &vmspace, &bootinfo.cmdline);
+    let bootinfo_cmdline = str::from_utf8(&bootinfo.cmdline).expect("non-UTF-8 cmdline");
+    let mut cmdline: ArrayString<CMDLINE_MAX> =
+        ArrayString::try_from(bootinfo_cmdline).expect("too long cmdline");
+    if root_blk.is_some() {
+        write!(cmdline, " ftl.blk={}", BLK_HANDLE_ID.as_usize()).expect("too long cmdline");
+    }
+
+    let sp = prepare_stack(&quota, &vmspace, cmdline.as_bytes());
 
     let hspace = SharedRef::new(HandleSpace::new(0)).unwrap();
     let vmspace_handle = Handle::new(vmspace.clone(), HandleRight::READ | HandleRight::WRITE);
@@ -185,7 +199,7 @@ pub fn load(bootinfo: &BootInfo, root_blk: Option<Blk>) {
     if let Some(blk) = root_blk {
         let blk = SharedRef::new(blk).unwrap();
         let blk_handle = Handle::new(blk, HandleRight::READ | HandleRight::WRITE);
-        hspace.insert_at(HandleId::new(6), blk_handle).unwrap();
+        hspace.insert_at(BLK_HANDLE_ID, blk_handle).unwrap();
     }
 
     let thread = Thread::new(&quota, hspace, vmspace, 0, 0, 0).unwrap();

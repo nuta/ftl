@@ -1,9 +1,9 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
-
 use ftl_arrayvec::ArrayMap;
 use ftl_driver::blk;
 use ftl_types::blk::Completion;
+use ftl_types::blk::Info;
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
@@ -15,6 +15,7 @@ use crate::address::USlice;
 use crate::arch;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::driver::DRIVER_ENV;
+use crate::handle::Handle;
 use crate::handle::Handleable;
 use crate::poll::Poll;
 use crate::shared_ref::SharedRef;
@@ -63,6 +64,13 @@ impl Blk {
         })
     }
 
+    fn share(&self) -> Result<Self, ErrorCode> {
+        let inner = self.inner.share()?;
+        Ok(Self {
+            inner: Arc::new(inner),
+        })
+    }
+
     fn submit(
         &self,
         op: blk::Op,
@@ -78,6 +86,13 @@ impl Blk {
 
         let ctx = Ctx { vmo, cookie };
         self.inner.submit(op, block, offset, len, ctx)
+    }
+
+    fn info(&self) -> Info {
+        Info {
+            num_blocks: self.inner.num_blocks(),
+            block_size: self.inner.block_size(),
+        }
     }
 
     fn subscribe(&self, poll: SharedRef<Poll>) -> Result<Completion, ErrorCode> {
@@ -97,7 +112,11 @@ impl Blk {
     }
 }
 
-impl Handleable for Blk {}
+impl Handleable for Blk {
+    fn is_duplicatable(&self) -> bool {
+        false
+    }
+}
 
 pub fn sys_blk_read(
     current: &SharedRef<Thread>,
@@ -149,6 +168,41 @@ pub fn sys_blk_subscribe(
 
     let completion = blk.subscribe(poll)?;
     out.write(completion)?;
+    Ok(SyscallOutput::Done(0))
+}
+
+pub fn sys_blk_share(
+    current: &SharedRef<Thread>,
+    ctx: &SyscallRegs,
+) -> Result<SyscallOutput, ErrorCode> {
+    let blk_id = HandleId::new(ctx.a0);
+    let rights = HandleRight::from_raw(ctx.a1)?;
+
+    let blk_handle = current.hspace().get::<Blk>(blk_id)?;
+    if !blk_handle.rights().contains(rights) {
+        return Err(ErrorCode::NotAllowed);
+    }
+
+    let blk = blk_handle.object().share()?;
+    let handle = Handle::new(SharedRef::new(blk)?, rights);
+    let id = current.hspace().insert(handle)?;
+    Ok(SyscallOutput::Done(id.as_usize()))
+}
+
+pub fn sys_blk_info(
+    current: &SharedRef<Thread>,
+    ctx: &SyscallRegs,
+) -> Result<SyscallOutput, ErrorCode> {
+    let blk_id = HandleId::new(ctx.a0);
+    let out = USlice::new(UAddr::new(ctx.a1), size_of::<Info>())?;
+
+    let blk_handle = current.hspace().get::<Blk>(blk_id)?;
+    let rights = blk_handle.rights();
+    if !rights.contains(HandleRight::READ) && !rights.contains(HandleRight::WRITE) {
+        return Err(ErrorCode::NotAllowed);
+    }
+
+    out.write(blk_handle.object().info())?;
     Ok(SyscallOutput::Done(0))
 }
 

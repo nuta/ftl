@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 use core::net::Ipv4Addr;
 
 pub use fork::Fork;
+use ftl::blk::Blk;
 use ftl::handle::OwnedHandle;
 use ftl::hspace::HandleSpace;
 use ftl::net::Nic;
@@ -95,6 +96,7 @@ fn prepare_stack(quota: &Quota, vmspace: &VmSpace, cmdline: &[u8]) -> Result<usi
 }
 
 const NIC_HANDLE_ID: usize = 4;
+const BLK_HANDLE_ID: usize = 5;
 
 fn move_handle_to(
     hspace: &HandleSpace,
@@ -123,6 +125,7 @@ impl Container {
         parent_quota: &Quota,
         image: &Vmo,
         network: &Arc<TcpIp>,
+        root_blk: Option<Blk>,
         spec: &Spec,
         child_ip: Ipv4Addr,
     ) -> Result<Container, Errno> {
@@ -136,6 +139,11 @@ impl Container {
         };
         let net = format!("ftl.nic={NIC_HANDLE_ID} ftl.ports={port_min}-{port_max} ");
         cmdline.extend_from_slice(net.as_bytes());
+
+        if root_blk.is_some() {
+            let arg = format!("ftl.blk={BLK_HANDLE_ID} ");
+            cmdline.extend_from_slice(arg.as_bytes());
+        }
 
         if let Some(addr) = spec.stdio {
             network.setup_container_nic(&nic, addr, child_ip)?;
@@ -177,6 +185,9 @@ impl Container {
             HandleRight::READ | HandleRight::WRITE,
             NIC_HANDLE_ID,
         )?;
+        if let Some(blk) = root_blk {
+            move_handle_to(&hspace, blk.into_handle(), HandleRight::READ, BLK_HANDLE_ID)?;
+        }
 
         thread.start(entry, sp)?;
         Ok(Container {

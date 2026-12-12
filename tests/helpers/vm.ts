@@ -40,6 +40,8 @@ export function buildQemuArgs({ hostPort, init, smp = 1, extra = [] }: QemuArgs)
         "-device", "isa-debug-exit,iobase=0x501,iosize=0x04",
         "-netdev", hostPort ? `user,id=net0,hostfwd=tcp:127.0.0.1:${hostPort}-:80` : "user,id=net0",
         "-device", "virtio-net-device,netdev=net0",
+        "-drive", "id=blk0,file=disk.img,format=raw,if=none,readonly=on",
+        "-device", "virtio-blk-device,drive=blk0",
         ...extra,
     ]
 }

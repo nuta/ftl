@@ -121,8 +121,7 @@ impl HandleSpace {
             .cloned()
             .ok_or(ErrorCode::HandleNotFound)?;
 
-        if handle.is::<HandleSpace>() {
-            // A hspace handle cannot be duplicated.
+        if !handle.is_duplicatable() {
             return Err(ErrorCode::NotAllowed);
         }
 
@@ -228,7 +227,11 @@ impl HandleSpace {
     }
 }
 
-impl Handleable for HandleSpace {}
+impl Handleable for HandleSpace {
+    fn is_duplicatable(&self) -> bool {
+        false
+    }
+}
 
 impl HandleSpace {
     pub fn destroy(&self) {

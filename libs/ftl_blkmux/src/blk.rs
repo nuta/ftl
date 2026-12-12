@@ -55,6 +55,22 @@ impl<N: Notify<C>, C> Blk<N, C> {
         })
     }
 
+    pub fn block_size(&self) -> usize {
+        self.device.block_size
+    }
+
+    pub fn num_blocks(&self) -> u64 {
+        self.device.num_blocks
+    }
+
+    /// Creates a new blk on the same device.
+    ///
+    /// This is different from `Arc::clone` of `Arc<Blk>` because the new blk
+    /// has its own state such as completion queue.
+    pub fn share(&self) -> Result<Self, ErrorCode> {
+        Self::new(self.device.clone())
+    }
+
     /// Submits an I/O request to the device.
     pub fn submit(
         self: &Arc<Self>,

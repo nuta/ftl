@@ -20,12 +20,16 @@ build_default_initfs() {
 
 build_initfs() {
   local initfs_dir="$1"
-  local initfs_cpio="$2"
+  local disk_img="$2"
 
-  pushd "${initfs_dir}" >/dev/null
-  find * -print0 | cpio -o -0 -H newc 2>&1 > "${initfs_cpio}" \
-    | grep -v '^[0-9]* blocks$' >&2 || true
-  popd >/dev/null
+  local sources=()
+  if [[ -n "${IMAGE:-}" ]]; then
+    bun tools/download-container-image.ts "${IMAGE}" build/container-image
+    sources+=(build/container-image/layer-*)
+  fi
+  sources+=("${initfs_dir}")
+
+  bun tools/mkimagefs.ts "${disk_img}" "${sources[@]}"
 }
 
 build_os() {
@@ -96,7 +100,7 @@ main() {
     build_default_initfs
   fi
 
-  build_initfs "${INITFS:-initfs}" "$(pwd)/initfs.cpio"
+  build_initfs "${INITFS:-initfs}" "$(pwd)/disk.img"
   build_os
 
   # Build ISO if $ISO is set.

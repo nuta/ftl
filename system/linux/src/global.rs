@@ -1,5 +1,6 @@
 use alloc::sync::Arc;
 
+use ftl::blk::Blk;
 use ftl::mutex::Mutex;
 use ftl::poll::Poll;
 use ftl::quota::Quota;
@@ -47,6 +48,7 @@ impl Global {
         root_vmspace: VmSpace,
         image: Vmo,
         network: Arc<TcpIp>,
+        root_blk: Option<Blk>,
         console: Option<Arc<Console>>,
         stdio: Option<(Arc<dyn FileLike>, Arc<dyn FileLike>)>,
         argv: &[&[u8]],
@@ -60,7 +62,7 @@ impl Global {
         }
 
         let quota = Arc::new(quota);
-        let root_dir = build_root_dir(quota.clone(), image, network.clone());
+        let root_dir = build_root_dir(quota.clone(), image, network.clone(), root_blk);
         let this = Arc::new(Self {
             poll,
             quota,

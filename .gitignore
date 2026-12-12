@@ -1,5 +1,6 @@
 .git
 /target
+/build
 /initfs
 initfs.cpio
 initfs.list

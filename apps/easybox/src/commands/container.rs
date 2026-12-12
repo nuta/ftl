@@ -32,7 +32,7 @@ pub fn main(args: &[String]) -> ExitCode {
 
 fn run(init: &str, args: &[String]) -> std::io::Result<u8> {
     let listener = TcpListener::bind((LOCAL_IP, STDIO_PORT))?;
-    let mut spec = format!("stdio {LOCAL_IP}:{STDIO_PORT}\ninit {init}\n");
+    let mut spec = format!("root_blk /dev/vda\nstdio {LOCAL_IP}:{STDIO_PORT}\ninit {init}\n");
     for arg in args {
         let arg = arg.replace('\\', "\\\\").replace('\n', "\\n");
         spec.push_str(&format!("arg {arg}\n"));

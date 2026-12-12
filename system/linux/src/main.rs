@@ -11,7 +11,6 @@ mod fault;
 mod fd_table;
 mod futex;
 mod global;
-mod initfs;
 mod net;
 mod open_file;
 mod pid_table;
@@ -32,6 +31,7 @@ use core::net::SocketAddrV4;
 use core::str;
 
 use ftl::allocator;
+use ftl::blk::Blk;
 use ftl::net::Nic;
 use ftl::quota::Quota;
 use ftl::vmo::Vmo;
@@ -47,12 +47,6 @@ use crate::global::Global;
 use crate::types::errno::Errno;
 use crate::vfs::Console;
 use crate::vfs::FileLike;
-
-#[repr(C, align(8))]
-struct Aligned<const N: usize>([u8; N]);
-
-static INITFS: Aligned<{ include_bytes!("../../../initfs.cpio").len() }> =
-    Aligned(*include_bytes!("../../../initfs.cpio"));
 
 /// The size of the system's heap.
 const HEAP_SIZE: usize = 128 * 1024 * 1024;
@@ -136,6 +130,17 @@ fn main(cmdline: &[u8]) {
 
     let net = parse_cmdline(cmdline, b"ftl.net").expect("failed to parse cmdline");
     let nic_id = parse_cmdline(cmdline, b"ftl.nic").expect("failed to parse cmdline");
+
+    let blk_id = parse_cmdline(cmdline, b"ftl.blk").expect("failed to parse cmdline");
+    let root_blk = match blk_id {
+        Some(blk_id) => {
+            let blk_id = str::from_utf8(blk_id).expect("invalid ftl.blk");
+            let blk_id = blk_id.parse().expect("invalid ftl.blk");
+            Some(unsafe { Blk::from_handle(HandleId::new(blk_id)) })
+        }
+        None => None,
+    };
+
     let network = match (net, nic_id) {
         (Some(value), _) => panic!("unknown ftl.net: {:?}", value),
         (None, Some(nic_id)) => {
@@ -206,6 +211,7 @@ fn main(cmdline: &[u8]) {
         root_vmspace,
         image,
         network,
+        root_blk,
         console,
         stdio,
         &argv,
