@@ -4,17 +4,17 @@ import { boot } from "../helpers/vm";
 
 describe("container", () => {
     test("stdout", async () => {
-        using vm = await boot({ init: "/bin/easybox container /bin/easybox echo hello from container" });
+        using vm = await boot({ init: "/usr/bin/easybox container /usr/bin/easybox echo hello from container" });
         await vm.waitForLog("[container:stdout] hello from container");
     }, 5000);
 
     test("stderr", async () => {
-        using vm = await boot({ init: "/bin/easybox container /bin/easybox cat /nonexistent" });
+        using vm = await boot({ init: "/usr/bin/easybox container /usr/bin/easybox cat /nonexistent" });
         await vm.waitForLog("[container:stderr] cat: /nonexistent:");
     }, 5000);
 
     test("exit status", async () => {
-        using vm = await boot({ init: "/bin/easybox container /bin/easybox exit 42" });
+        using vm = await boot({ init: "/usr/bin/easybox container /usr/bin/easybox exit 42" });
         await vm.waitForLog("[container:exit] status 42");
     }, 5000);
 });

@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { parseArgs } from "node:util";
 
 const PLATFORM = "linux/amd64";
-const CACHE_DIR = path.join(import.meta.dir, "..", "build", "cache", "oci");
+const CACHE_DIR = path.join(import.meta.dir, "..", "..", "..", "build", "cache", "oci");
 
 const IS_TTY = process.stdout.isTTY;
 

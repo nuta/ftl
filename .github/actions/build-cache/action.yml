@@ -22,8 +22,8 @@ runs:
         ~/.cargo/registry/index
         ~/.cargo/registry/cache
         target
-        apps/*/target
-      key: ${{ inputs.name }}-${{ runner.os }}-${{ github.ref_name }}-${{ hashFiles('Cargo.lock', 'apps/*/Cargo.lock', 'rust-toolchain.toml') }}
+        system/linux/usr/*/*/target
+      key: ${{ inputs.name }}-${{ runner.os }}-${{ github.ref_name }}-${{ hashFiles('Cargo.lock', 'system/linux/usr/*/*/Cargo.lock', 'rust-toolchain.toml') }}
       restore-keys: |
         ${{ inputs.name }}-${{ runner.os }}-${{ github.ref_name }}-
         ${{ inputs.name }}-${{ runner.os }}-main-

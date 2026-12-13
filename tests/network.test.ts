@@ -4,7 +4,7 @@ import { boot, getAvailablePort } from "./helpers/vm";
 
 test("HTTP server handles a request", async () => {
     const hostPort = await getAvailablePort();
-    using vm = await boot({ hostPort, init: "/bin/easybox httpd" });
+    using vm = await boot({ hostPort, init: "/usr/bin/easybox httpd" });
     await vm.waitForLog("HTTP server listening on port 80");
 
     const resp1 = await fetch(`http://127.0.0.1:${hostPort}`, {
@@ -31,7 +31,7 @@ test("TCP active open", async () => {
         },
     });
 
-    using vm = await boot({ init: `/bin/easybox nc 10.0.2.2 ${server.port}` });
+    using vm = await boot({ init: `/usr/bin/easybox nc 10.0.2.2 ${server.port}` });
     await vm.waitForLog("echo: hello from nc");
 }, 5000);
 
@@ -47,7 +47,7 @@ test("UDP send and receive", async () => {
     });
 
     try {
-        using vm = await boot({ init: `/bin/easybox nc -u 10.0.2.2 ${server.port}` });
+        using vm = await boot({ init: `/usr/bin/easybox nc -u 10.0.2.2 ${server.port}` });
         await vm.waitForLog("echo: hello from nc");
     } finally {
         server.close();

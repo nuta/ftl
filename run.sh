@@ -5,8 +5,8 @@ cmdline=""
 if [[ $# -gt 0 ]]; then
   cmdline="ftl.run=\"$1\""
 else
-  echo "run.sh: No init program specified, using default \"/bin/easybox httpd\""
-  cmdline="ftl.run=\"/bin/easybox httpd\""
+  echo "run.sh: No init program specified, using default \"/usr/bin/easybox httpd\""
+  cmdline="ftl.run=\"/usr/bin/easybox httpd\""
 fi
 
 ./build.sh

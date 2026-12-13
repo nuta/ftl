@@ -4,34 +4,6 @@ set -eu -o pipefail
 RELEASE=${RELEASE:-}
 ARCH=${ARCH:-x64}
 
-build_rust_app() {
-  local name="$1"
-  pushd "apps/${name}" >/dev/null
-  cargo build --release --target x86_64-unknown-linux-musl
-  popd >/dev/null
-  cp "apps/${name}/target/x86_64-unknown-linux-musl/release/${name}" "initfs/bin/${name}"
-}
-
-build_default_initfs() {
-  rm -rf initfs
-  mkdir -p initfs/bin
-  build_rust_app easybox
-}
-
-build_initfs() {
-  local initfs_dir="$1"
-  local disk_img="$2"
-
-  local sources=()
-  if [[ -n "${IMAGE:-}" ]]; then
-    bun tools/download-container-image.ts "${IMAGE}" build/container-image
-    sources+=(build/container-image/layer-*)
-  fi
-  sources+=("${initfs_dir}")
-
-  bun tools/mkimagefs.ts "${disk_img}" "${sources[@]}"
-}
-
 build_os() {
   export CARGO_TERM_HYPERLINKS=false
 
@@ -59,7 +31,7 @@ build_os() {
     cargo_command=check
   fi
 
-  # Build system.
+  # Build Linux system.
   cargo "${cargo_command}" "${CARGOFLAGS[@]}" --target libs/ftl/src/arch/$ARCH/user.json \
     --manifest-path system/linux/Cargo.toml
 
@@ -96,11 +68,7 @@ build_iso() {
 }
 
 main() {
-  if [[ ! -n "${INITFS:-}" ]]; then
-    build_default_initfs
-  fi
-
-  build_initfs "${INITFS:-initfs}" "$(pwd)/disk.img"
+  system/linux/build-disk.sh "$(pwd)/disk.img"
   build_os
 
   # Build ISO if $ISO is set.
