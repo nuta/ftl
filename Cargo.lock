@@ -125,6 +125,7 @@ dependencies = [
  "hashbrown",
  "virtio_blk",
  "virtio_net",
+ "virtio_scsi",
 ]
 
 [[package]]

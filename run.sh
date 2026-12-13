@@ -22,7 +22,12 @@ qemuflags+=(-netdev user,id=net0,hostfwd=tcp:127.0.0.1:30080-:80)
 qemuflags+=(-device virtio-net-device,netdev=net0)
 qemuflags+=(-object filter-dump,id=filter0,netdev=net0,file=network.pcap)
 qemuflags+=(-drive id=blk0,file=disk.img,format=raw,if=none,readonly=on)
-qemuflags+=(-device virtio-blk-device,drive=blk0)
+if [[ -n "${SCSI:-}" ]]; then
+  qemuflags+=(-device virtio-scsi-device,id=scsi0)
+  qemuflags+=(-device scsi-hd,bus=scsi0.0,drive=blk0)
+else
+  qemuflags+=(-device virtio-blk-device,drive=blk0)
+fi
 
 if [[ -n "${GUI:-}" ]]; then
   qemuflags+=()

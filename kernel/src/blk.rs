@@ -1,5 +1,6 @@
 use alloc::boxed::Box;
 use alloc::sync::Arc;
+
 use ftl_arrayvec::ArrayMap;
 use ftl_driver::blk;
 use ftl_types::blk::Completion;
@@ -28,8 +29,10 @@ const MAX_DEVICES: usize = 2;
 type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
 type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
-static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] =
-    &[probe_blk_driver::<virtio_blk::VirtioBlk<ftl_blkmux::Slot>>];
+static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[
+    probe_blk_driver::<virtio_blk::VirtioBlk<ftl_blkmux::Slot>>,
+    probe_blk_driver::<virtio_scsi::VirtioScsi<ftl_blkmux::Slot>>,
+];
 static DEVICES: SpinLock<ArrayMap<u8, Arc<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());
 
 struct Ctx {

@@ -22,7 +22,6 @@ use ftl_driver::trace;
 use ftl_driver::warn;
 use ftl_utils::spinlock::SpinLock;
 use ftl_virtio::ChainEntry;
-use ftl_virtio::DeviceType;
 use ftl_virtio::Transport;
 use ftl_virtio::VirtQueue;
 use ftl_virtio::VirtioTransport;
@@ -504,7 +503,7 @@ impl<T: Send> Driver for VirtioScsi<T> {
     type Token = T;
 
     fn probe(env: &dyn Env, device: &Device) -> Option<Self> {
-        let transport = Transport::probe(env, device, DeviceType::Scsi)?;
+        let transport = Transport::probe(env, device, ftl_virtio::DeviceType::Scsi)?;
         match Self::init(env, transport) {
             Ok(driver) => Some(driver),
             Err(err) => {
