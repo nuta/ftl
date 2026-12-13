@@ -10,6 +10,7 @@ use crate::virtqueue::VirtQueue;
 pub enum DeviceType {
     Network = 1,
     Block = 2,
+    Scsi = 8,
 }
 
 #[derive(Debug)]

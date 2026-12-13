@@ -21,6 +21,7 @@ ftl_netmux = { path = "libs/ftl_netmux" }
 ftl_blkmux = { path = "libs/ftl_blkmux" }
 virtio_net = { path = "drivers/virtio_net" }
 virtio_blk = { path = "drivers/virtio_blk" }
+virtio_scsi = { path = "drivers/virtio_scsi" }
 hashbrown = "0.17.1"
 rustc-hash = { version = "2.1", default-features = false }
 

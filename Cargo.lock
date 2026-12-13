@@ -162,3 +162,13 @@ dependencies = [
  "ftl_utils",
  "ftl_virtio",
 ]
+
+[[package]]
+name = "virtio_scsi"
+version = "0.3.0"
+dependencies = [
+ "ftl_arrayvec",
+ "ftl_driver",
+ "ftl_utils",
+ "ftl_virtio",
+]
