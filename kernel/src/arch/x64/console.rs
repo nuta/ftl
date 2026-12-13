@@ -1,5 +1,6 @@
 use core::hint::spin_loop;
 
+use super::io_apic::TriggerMode;
 use super::ioport::in8;
 use super::ioport::out8;
 
@@ -83,5 +84,5 @@ pub(super) fn init() {
 }
 
 pub(super) fn enable_irq() {
-    super::io_apic::interrupt_acquire(COM1_IRQ).expect("failed to enable COM1 IRQ");
+    super::io_apic::enable_irq(COM1_IRQ, TriggerMode::Edge).expect("failed to enable COM1 IRQ");
 }

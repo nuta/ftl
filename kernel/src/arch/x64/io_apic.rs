@@ -38,7 +38,14 @@ fn redir_reg_high(irq: u8) -> u32 {
 
 const REG_IOAPICVER: u32 = 0x01;
 const REDIR_TABLE_BASE: u32 = 0x10;
+const REDIR_TRIGGER_LEVEL: u32 = 1 << 15;
 pub(super) const IRQ_VECTOR_BASE: u8 = 32;
+
+#[derive(Clone, Copy)]
+pub enum TriggerMode {
+    Edge,
+    Level,
+}
 
 pub struct IoApic {
     base: VAddr,
@@ -52,19 +59,29 @@ impl IoApic {
         Self { base, num_entries }
     }
 
-    pub fn enable_irq(&mut self, irq: u8) -> Result<(), ErrorCode> {
-        self.enable_irq_at(irq, irq)
+    pub fn enable_irq(&mut self, irq: u8, trigger: TriggerMode) -> Result<(), ErrorCode> {
+        self.enable_irq_at(irq, irq, trigger)
     }
 
-    pub(super) fn enable_irq_at(&mut self, redir_index: u8, irq: u8) -> Result<(), ErrorCode> {
+    pub fn enable_irq_at(
+        &mut self,
+        redir_index: u8,
+        irq: u8,
+        trigger: TriggerMode,
+    ) -> Result<(), ErrorCode> {
         if redir_index >= self.num_entries {
             return Err(ErrorCode::OutOfBounds);
         }
 
         let vector = IRQ_VECTOR_BASE + irq;
 
-        // Unkased, edge-triggered, active-high, "fixed" delivery.
-        write_ioapic(self.base, redir_reg_low(redir_index), vector as u32);
+        let mut low = vector as u32;
+        if let TriggerMode::Level = trigger {
+            low |= REDIR_TRIGGER_LEVEL;
+        }
+
+        // Unmasked, active-high, "fixed" delivery.
+        write_ioapic(self.base, redir_reg_low(redir_index), low);
         // Destination: BSP (APIC ID 0)
         write_ioapic(self.base, redir_reg_high(redir_index), 0);
 
@@ -85,10 +102,14 @@ pub fn init(base: PAddr) {
     *lock = Some(ioapic);
 }
 
-pub fn interrupt_acquire(irq: u8) -> Result<(), ErrorCode> {
+pub fn enable_irq(irq: u8, trigger: TriggerMode) -> Result<(), ErrorCode> {
     let mut lock = IOAPIC.lock();
     let ioapic = lock.as_mut().expect("I/O APIC is not initialized");
-    ioapic.enable_irq(irq)
+    ioapic.enable_irq(irq, trigger)
+}
+
+pub fn interrupt_acquire(irq: u8) -> Result<(), ErrorCode> {
+    enable_irq(irq, TriggerMode::Level)
 }
 
 pub fn interrupt_acknowledge(_irq: u8) {
