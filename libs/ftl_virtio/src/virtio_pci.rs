@@ -34,7 +34,11 @@ impl VirtioPci {
 
 impl VirtioTransport for VirtioPci {
     fn acknowledge(&self, env: &dyn Env) {
-        // 1. Reset the device. This is not required on initial startup.
+        // 1. Reset the device.
+        unsafe {
+            env.out8(self.iobase + PCI_IOPORT_STATUS, 0);
+        }
+
         // 2. The ACKNOWLEDGE status bit is set: we have noticed the device.
         unsafe {
             env.out8(self.iobase + PCI_IOPORT_STATUS, STATUS_ACKNOWLEDGE);
