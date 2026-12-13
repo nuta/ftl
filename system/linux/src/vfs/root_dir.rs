@@ -19,6 +19,12 @@ use crate::vfs::ImageFs;
 use crate::vfs::ProcFs;
 use crate::vfs::TmpDir;
 
+#[cfg(feature = "embed_root_disk")]
+static EMBEDDED_ROOT_DISK: Option<&[u8]> = Some(include_bytes!("../../../../disk.img"));
+
+#[cfg(not(feature = "embed_root_disk"))]
+static EMBEDDED_ROOT_DISK: Option<&[u8]> = None;
+
 struct RootDir {
     disk: Arc<dyn Directory>,
     mounts: [DirEntry; 4],
@@ -96,15 +102,20 @@ pub fn build_root_dir(
     network: Arc<TcpIp>,
     root_blk: Option<Blk>,
 ) -> INode {
-    let (root_dir, vda): (Arc<dyn Directory>, Option<Blk>) = match root_blk {
-        Some(blk) => {
+    let (root_dir, vda): (Arc<dyn Directory>, Option<Blk>) = match (EMBEDDED_ROOT_DISK, root_blk) {
+        (Some(image), root_blk) => {
+            let root_dir =
+                ImageFs::mount_embedded(image).expect("failed to mount the embedded image");
+            (root_dir, root_blk)
+        }
+        (None, Some(blk)) => {
             let vda = blk
                 .share(HandleRight::READ)
                 .expect("failed to share the root disk");
             let root_dir = ImageFs::mount(&quota, blk).expect("failed to mount the root disk");
             (root_dir, Some(vda))
         }
-        None => (Arc::new(TmpDir::new_root(0o755)), None),
+        (None, None) => (Arc::new(TmpDir::new_root(0o755)), None),
     };
 
     let devfs = Arc::new(DevFs::new(vda));

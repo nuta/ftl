@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use alloc::sync::Arc;
 
 use ftl::blk::Blk;
@@ -14,6 +15,7 @@ use crate::types::sys::stat::Stat;
 use crate::vfs::Directory;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
+use crate::vfs::imagefs::disk::EmbeddedDisk;
 use crate::vfs::imagefs::format::FsHeader;
 use crate::vfs::imagefs::format::Inode;
 use crate::vfs::imagefs::format::MAGIC;
@@ -27,12 +29,13 @@ mod format;
 mod symlink;
 
 use dir::ImageDir;
+use disk::BlkDisk;
 use disk::Disk;
 use file::ImageFile;
 use symlink::ImageSymlink;
 
 pub struct ImageFs {
-    disk: Mutex<Disk>,
+    disk: Mutex<Box<dyn Disk>>,
     num_inodes: u32,
     inode_table_off: usize,
 }
@@ -41,8 +44,15 @@ impl FileSystem for ImageFs {}
 
 impl ImageFs {
     pub fn mount(quota: &Quota, blk: Blk) -> Result<Arc<dyn Directory>, Errno> {
-        let disk = Disk::new(quota, blk)?;
+        let disk = BlkDisk::new(quota, blk)?;
+        Self::mount_disk(Box::new(disk))
+    }
 
+    pub fn mount_embedded(data: &'static [u8]) -> Result<Arc<dyn Directory>, Errno> {
+        Self::mount_disk(Box::new(EmbeddedDisk::new(data)))
+    }
+
+    fn mount_disk(disk: Box<dyn Disk>) -> Result<Arc<dyn Directory>, Errno> {
         let mut raw = [0u8; size_of::<FsHeader>()];
         disk.read(0, &mut raw)?;
         let Some(header) = from_bytes::<FsHeader>(&raw) else {
@@ -75,7 +85,7 @@ impl ImageFs {
         Ok(root)
     }
 
-    fn disk(&self) -> MutexGuard<'_, Disk> {
+    fn disk(&self) -> MutexGuard<'_, Box<dyn Disk>> {
         self.disk.lock()
     }
 

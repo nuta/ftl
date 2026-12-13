@@ -31,8 +31,13 @@ build_os() {
     cargo_command=check
   fi
 
+  SYSTEM_CARGOFLAGS=("${CARGOFLAGS[@]}")
+  if [[ -n "${EMBED_ROOT_DISK:-}" ]]; then
+    SYSTEM_CARGOFLAGS+=(--features embed_root_disk)
+  fi
+
   # Build Linux system.
-  cargo "${cargo_command}" "${CARGOFLAGS[@]}" --target libs/ftl/src/arch/$ARCH/user.json \
+  cargo "${cargo_command}" "${SYSTEM_CARGOFLAGS[@]}" --target libs/ftl/src/arch/$ARCH/user.json \
     --manifest-path system/linux/Cargo.toml
 
   if [[ "$cargo_command" != "check" ]]; then

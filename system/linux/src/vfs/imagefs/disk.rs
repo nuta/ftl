@@ -14,7 +14,39 @@ use crate::vm::PAGE_SIZE;
 /// The size of our bounce buffer.
 const IO_BUFFER_SIZE: usize = 32 * 1024;
 
-pub struct Disk {
+pub trait Disk: Send {
+    fn capacity(&self) -> u64;
+    fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno>;
+}
+
+pub struct EmbeddedDisk(&'static [u8]);
+
+impl EmbeddedDisk {
+    pub fn new(data: &'static [u8]) -> Self {
+        Self(data)
+    }
+}
+
+impl Disk for EmbeddedDisk {
+    fn capacity(&self) -> u64 {
+        self.0.len() as u64
+    }
+
+    fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
+        let Some(end) = offset.checked_add(buf.len()) else {
+            return Err(Errno::EIO);
+        };
+
+        let Some(src) = self.0.get(offset..end) else {
+            return Err(Errno::EIO);
+        };
+
+        buf.copy_from_slice(src);
+        Ok(())
+    }
+}
+
+pub struct BlkDisk {
     blk: Blk,
     poll: Poll,
     buffer: Vmo,
@@ -22,7 +54,7 @@ pub struct Disk {
     capacity: u64,
 }
 
-impl Disk {
+impl BlkDisk {
     pub fn new(quota: &Quota, blk: Blk) -> Result<Self, Errno> {
         let info = blk.info()?;
         if info.block_size > PAGE_SIZE {
@@ -44,10 +76,6 @@ impl Disk {
         })
     }
 
-    pub fn capacity(&self) -> u64 {
-        self.capacity
-    }
-
     fn wait(&self) -> Result<(), Errno> {
         loop {
             match self.blk.subscribe(&self.poll) {
@@ -64,8 +92,14 @@ impl Disk {
             }
         }
     }
+}
 
-    pub fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
+impl Disk for BlkDisk {
+    fn capacity(&self) -> u64 {
+        self.capacity
+    }
+
+    fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
         let mut done = 0;
         while done < buf.len() {
             let pos = offset + done;
