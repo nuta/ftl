@@ -116,9 +116,7 @@ impl<T> VirtioBlk<T> {
             .write_guest_features(env, 0)
             .map_err(InitError::FeaturesNotAccepted)?;
 
-        let mut capacity_raw = [0; 8];
-        read_config(&transport, env, CONFIG_CAPACITY, &mut capacity_raw);
-        let num_sectors = u64::from_le_bytes(capacity_raw);
+        let num_sectors = u64::from_le_bytes(transport.read_device_config(env, CONFIG_CAPACITY));
         if num_sectors == 0 {
             return Err(InitError::BadGeometry);
         }
@@ -149,12 +147,6 @@ impl<T> VirtioBlk<T> {
             max_inflights,
             mutable: SpinLock::new(Mutable { vq, req_table }),
         })
-    }
-}
-
-fn read_config(transport: &Transport, env: &dyn Env, offset: u16, buf: &mut [u8]) {
-    for (i, byte) in buf.iter_mut().enumerate() {
-        *byte = transport.read_device_config8(env, offset + i as u16);
     }
 }
 

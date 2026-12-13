@@ -88,14 +88,7 @@ impl<N: Notifier> VirtioNet<N> {
             size_of::<VirtioNetHdrLegacy>()
         };
 
-        let mac = [
-            transport.read_device_config8(env, 0),
-            transport.read_device_config8(env, 1),
-            transport.read_device_config8(env, 2),
-            transport.read_device_config8(env, 3),
-            transport.read_device_config8(env, 4),
-            transport.read_device_config8(env, 5),
-        ];
+        let mac: [u8; 6] = transport.read_device_config(env, 0);
 
         trace!(
             env,

@@ -44,6 +44,15 @@ pub trait VirtioTransport: Send + Sync {
 
     fn read_device_config8(&self, env: &dyn Env, offset: u16) -> u8;
 
+    fn read_device_config<const N: usize>(&self, env: &dyn Env, offset: u16) -> [u8; N] {
+        let mut buf = [0; N];
+        for i in 0..N {
+            buf[i] = self.read_device_config8(env, offset + i as u16);
+        }
+
+        buf
+    }
+
     fn read_isr(&self, env: &dyn Env) -> IsrStatus;
 
     fn notify<C>(&self, env: &dyn Env, virtqueue: &VirtQueue<C>);
