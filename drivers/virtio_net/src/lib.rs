@@ -101,7 +101,7 @@ impl<N: Notifier> VirtioNet<N> {
             mac[5],
         );
 
-        let txq = transport
+        let mut txq = transport
             .setup_virtqueue(env, 1)
             .map_err(InitError::TxVqSetup)?;
 
@@ -110,6 +110,8 @@ impl<N: Notifier> VirtioNet<N> {
             .map_err(InitError::RxVqSetup)?;
 
         transport.driver_ok(env);
+
+        txq.set_interrupts_enabled(false);
 
         Ok(Self {
             mac,
@@ -122,6 +124,26 @@ impl<N: Notifier> VirtioNet<N> {
                 rx_notifier: None,
             }),
         })
+    }
+}
+
+/// Reclaims processed TX descriptors and buffers.
+fn reclaim_tx(env: &dyn Env, txq: &mut VirtQueue<TxData>) {
+    loop {
+        match txq.pop() {
+            Ok(Some((data, _total_len))) => {
+                env.free_dma(data.header_buf);
+                if let Some(payload_buf) = data.payload_buf {
+                    env.free_dma(payload_buf);
+                }
+            }
+            Ok(None) => break,
+            Err(err) => {
+                // Ignore bad descriptors.
+                warn!(env, "txq pop error: {err:?}");
+                continue;
+            }
+        }
     }
 }
 
@@ -160,6 +182,7 @@ impl<N: Notifier> Driver for VirtioNet<N> {
         }
 
         let mut mutable = self.mutable.lock();
+        reclaim_tx(env, &mut mutable.txq);
 
         // Fill the virtio-net header with zeros.
         let header_offset = headroom - self.header_size;
@@ -193,7 +216,10 @@ impl<N: Notifier> Driver for VirtioNet<N> {
             return Err((data.header_buf, data.payload_buf, Error::TxFull));
         }
 
-        self.transport.notify(env, &mutable.txq);
+        if mutable.txq.needs_notification() {
+            self.transport.notify(env, &mutable.txq);
+        }
+
         Ok(())
     }
 
@@ -209,7 +235,10 @@ impl<N: Notifier> Driver for VirtioNet<N> {
             return Err((Error::RxFull, buf));
         }
 
-        self.transport.notify(env, &mutable.rxq);
+        if mutable.rxq.needs_notification() {
+            self.transport.notify(env, &mutable.rxq);
+        }
+
         Ok(())
     }
 
@@ -239,7 +268,11 @@ impl<N: Notifier> Driver for VirtioNet<N> {
     fn subscribe_tx(&self, notifier: Self::Notifier) -> Result<(), Error> {
         let mut mutable = self.mutable.lock();
 
-        if mutable.txq.can_push() {
+        // Enable interrupts before checking the queue so that we don't miss
+        // a completion that arrives in between.
+        mutable.txq.set_interrupts_enabled(true);
+
+        if mutable.txq.can_push() || mutable.txq.can_pop() {
             // The queue is already ready to push a packet.
             notifier.notify(Event::TxAvailable);
             return Ok(());
@@ -266,27 +299,18 @@ impl<N: Notifier> Driver for VirtioNet<N> {
         let mut mutable = self.mutable.lock();
         let status = self.transport.read_isr(env);
         if status.virtqueue_updated() {
-            loop {
-                match mutable.txq.pop() {
-                    Ok(Some((data, _total_len))) => {
-                        env.free_dma(data.header_buf);
-                        if let Some(payload_buf) = data.payload_buf {
-                            env.free_dma(payload_buf);
-                        }
-                    }
-                    Ok(None) => break,
-                    // Ignore bad descriptors.
-                    Err(err) => {
-                        warn!(env, "txq pop error: {err:?}");
-                        continue;
-                    }
-                }
-            }
+            reclaim_tx(env, &mut mutable.txq);
 
             if mutable.txq.can_push()
                 && let Some(notifier) = mutable.tx_notifier.take()
             {
                 notifier.notify(Event::TxAvailable);
+            }
+
+            // Disable TX used ring interrupts if nobody is waiting for
+            // completions.
+            if mutable.tx_notifier.is_none() {
+                mutable.txq.set_interrupts_enabled(false);
             }
 
             if mutable.rxq.can_pop()

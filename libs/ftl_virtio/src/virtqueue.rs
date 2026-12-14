@@ -10,6 +10,8 @@ use ftl_utils::alignment::align_up;
 
 const DESC_F_NEXT: u16 = 1;
 const DESC_F_WRITE: u16 = 2;
+const AVAIL_F_NO_INTERRUPT: u16 = 1;
+const USED_F_NO_NOTIFY: u16 = 1;
 
 pub(crate) fn vring_size(queue_size: u16) -> usize {
     let n = queue_size as usize;
@@ -140,6 +142,35 @@ impl<C> VirtQueue<C> {
 
     pub(crate) fn used_paddr(&self) -> u64 {
         (self.dmabuf.paddr() + self.used_offset) as u64
+    }
+
+    /// Enables or disables interrupts for the available ring.
+    pub fn set_interrupts_enabled(&mut self, enabled: bool) {
+        let avail = unsafe {
+            self.dmabuf
+                .as_mut_slice()
+                .as_mut_ptr()
+                .add(self.avail_offset) as *mut Avail
+        };
+        let flags = if enabled { 0 } else { AVAIL_F_NO_INTERRUPT };
+        unsafe { write_volatile(&mut (*avail).flags, flags) };
+
+        // Ensure the device sees the new flag before the we recheck used.idx
+        // (i.e. virtq.pop()). Full memory barrier to order a store before a
+        // load.
+        fence(Ordering::SeqCst);
+    }
+
+    /// Checks if the used ring needs a notification.
+    pub fn needs_notification(&self) -> bool {
+        // Ensure the device sees the new avail.idx (i.e. virtq.push()) before
+        // we read used.flags. Full memory barrier to order a store before a
+        // load.
+        fence(Ordering::SeqCst);
+
+        let used = unsafe { self.dmabuf.as_slice().as_ptr().add(self.used_offset) as *const Used };
+        let flags = unsafe { read_volatile(&(*used).flags) };
+        flags & USED_F_NO_NOTIFY == 0
     }
 
     pub fn can_push(&self) -> bool {
