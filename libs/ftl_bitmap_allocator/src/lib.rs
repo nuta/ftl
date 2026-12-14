@@ -1,10 +1,12 @@
 #![no_std]
 
-use core::ops::Range;
-
 use ftl_arrayvec::ArrayVec;
 use ftl_utils::alignment::is_aligned;
 use ftl_utils::spinlock::SpinLock;
+
+use crate::bitmap::Bitmap;
+
+mod bitmap;
 
 const NUM_REGIONS_MAX: usize = 8;
 
@@ -29,51 +31,26 @@ pub enum AllocError {
 }
 
 struct Region {
-    bitmap: *mut u8,
+    bitmap: Bitmap,
     paddr_start: usize,
     paddr_end: usize,
     num_pages: usize,
 }
 
-unsafe impl Send for Region {}
-
 impl Region {
-    fn find_free_pages(&self, n: usize) -> Option<Range<usize>> {
-        let mut free_pages = 0;
-        for i in 0..self.num_pages {
-            let byte = unsafe { *self.bitmap.add(i / 8) };
-            if byte & (1 << (i % 8)) != 0 {
-                free_pages = 0;
-                continue;
-            }
-
-            free_pages += 1;
-            if free_pages == n {
-                let start = i + 1 - n;
-                return Some(start..i + 1);
-            }
-        }
-
-        None
-    }
-
     pub fn allocate(&mut self, page_size: usize, n: usize) -> Result<usize, AllocError> {
         if n == 0 || n > self.num_pages {
             return Err(AllocError::NoMemory);
         }
 
-        let Some(range) = self.find_free_pages(n) else {
+        let Some(range) = self.bitmap.find_zeros(n) else {
             return Err(AllocError::NoMemory);
         };
 
         // Mark the pages as allocated.
-        for j in range.start..range.end {
-            unsafe {
-                *self.bitmap.add(j / 8) |= 1 << (j % 8);
-            }
-        }
-
-        Ok(self.paddr_start + range.start * page_size)
+        let start = range.start;
+        self.bitmap.set(range);
+        Ok(self.paddr_start + start * page_size)
     }
 
     fn contains_paddr(&self, paddr: usize) -> bool {
@@ -90,12 +67,8 @@ impl Region {
         if n == 0 || n > self.num_pages - i {
             return Err(FreeError::NotFound);
         }
-        for j in i..i + n {
-            unsafe {
-                *self.bitmap.add(j / 8) &= !(1 << (j % 8));
-            }
-        }
 
+        self.bitmap.clear(i..i + n);
         Ok(())
     }
 }
@@ -138,27 +111,29 @@ impl BitmapAllocator {
         }
 
         let total_pages = len / self.page_size;
-        let bitmap_len = total_pages.div_ceil(8);
+        let bitmap_len = total_pages.div_ceil(64) * size_of::<u64>();
         let bitmap_pages = bitmap_len.div_ceil(self.page_size);
         if total_pages <= bitmap_pages {
             // The region is too short to reserve space for the bitmap.
             return Err(AddRegionError::TooShort);
         }
 
-        let region = Region {
-            bitmap: ptr,
-            paddr_start: paddr + bitmap_pages * self.page_size,
-            paddr_end,
-            num_pages: total_pages - bitmap_pages,
-        };
-
         let mut regions = self.regions.lock();
-        if regions.try_push(region).is_err() {
+        if regions.len() >= NUM_REGIONS_MAX {
             return Err(AddRegionError::TooManyRegions);
         }
 
-        unsafe {
-            ptr.write_bytes(0, bitmap_len);
+        let num_pages = total_pages - bitmap_pages;
+        let bitmap = unsafe { Bitmap::new(ptr.cast(), num_pages) };
+        let region = Region {
+            bitmap,
+            paddr_start: paddr + bitmap_pages * self.page_size,
+            paddr_end,
+            num_pages,
+        };
+
+        if regions.try_push(region).is_err() {
+            return Err(AddRegionError::TooManyRegions);
         }
 
         Ok(())
