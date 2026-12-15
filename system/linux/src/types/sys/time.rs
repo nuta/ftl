@@ -1,7 +1,10 @@
+use core::cmp::min;
+
 use ftl_types::time::Duration;
 
 use crate::types::c_int;
 use crate::types::c_long;
+use crate::user::Pod;
 
 pub const CLOCK_REALTIME: c_int = 0;
 pub const CLOCK_MONOTONIC: c_int = 1;
@@ -21,6 +24,8 @@ pub struct TimeSpec {
     pub tv_sec: time_t,
     pub tv_nsec: c_long,
 }
+
+unsafe impl Pod for TimeSpec {}
 
 impl TimeSpec {
     pub fn from_nanos(nanos: u64) -> Self {
@@ -42,6 +47,12 @@ impl TimeSpec {
         (self.tv_sec as u64)
             .checked_mul(1_000_000_000)?
             .checked_add(self.tv_nsec as u64)
+    }
+
+    pub fn to_millis_ceil(&self) -> Option<c_int> {
+        let nanos = self.to_nanos()?;
+        let millis = min(nanos.div_ceil(1_000_000), c_int::MAX as u64);
+        Some(millis as c_int)
     }
 }
 

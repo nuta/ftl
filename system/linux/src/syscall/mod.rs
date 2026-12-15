@@ -73,6 +73,7 @@ mod openat;
 mod pipe;
 mod pipe2;
 mod poll;
+mod ppoll;
 mod prctl;
 mod pread64;
 mod prlimit64;
@@ -194,6 +195,7 @@ use self::openat::sys_openat;
 use self::pipe::sys_pipe;
 use self::pipe2::sys_pipe2;
 use self::poll::sys_poll;
+use self::ppoll::sys_ppoll;
 use self::prctl::sys_prctl;
 use self::pread64::sys_pread64;
 use self::prlimit64::sys_prlimit64;
@@ -337,6 +339,7 @@ use crate::types::sys::syscall::SYS_OPENAT;
 use crate::types::sys::syscall::SYS_PIPE;
 use crate::types::sys::syscall::SYS_PIPE2;
 use crate::types::sys::syscall::SYS_POLL;
+use crate::types::sys::syscall::SYS_PPOLL;
 use crate::types::sys::syscall::SYS_PRCTL;
 use crate::types::sys::syscall::SYS_PREAD64;
 use crate::types::sys::syscall::SYS_PRLIMIT64;
@@ -385,6 +388,7 @@ use crate::types::sys::time::TimeSpec;
 use crate::types::sys::time::TimeVal;
 use crate::types::sys::uio::IoVec;
 use crate::types::sys::utsname::UtsName;
+use crate::user::UserPtr;
 
 pub enum SyscallResult {
     Done(c_long),
@@ -627,6 +631,14 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_PIPE => sys_pipe(current, arg0 as *mut c_int),
         SYS_PIPE2 => sys_pipe2(current, arg0 as *mut c_int, arg1 as c_int),
         SYS_POLL => sys_poll(current, arg0 as *mut PollFd, arg1 as nfds_t, arg2 as c_int),
+        SYS_PPOLL => {
+            sys_ppoll(
+                current,
+                arg0 as *mut PollFd,
+                arg1 as nfds_t,
+                UserPtr::new(arg2),
+            )
+        }
         SYS_PSELECT6 => {
             sys_pselect6(
                 current,

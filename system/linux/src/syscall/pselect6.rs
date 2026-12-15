@@ -1,5 +1,4 @@
 use alloc::vec::Vec;
-use core::cmp::min;
 use core::slice;
 
 use super::SyscallResult;
@@ -71,12 +70,12 @@ pub fn sys_pselect6(
         -1
     } else {
         let timespec = unsafe { *timeout };
-        let Some(nanos) = timespec.to_nanos() else {
+        // Round up to milliseconds, as defined in pselect(2).
+        let Some(millis) = timespec.to_millis_ceil() else {
             return Err(Errno::EINVAL);
         };
 
-        // Round up to milliseconds, as defined in pselect(2).
-        min(nanos.div_ceil(1_000_000), c_int::MAX as u64) as c_int
+        millis
     };
 
     let mut readfds = FdSet::from_user(readfds, nfds);
