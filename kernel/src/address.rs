@@ -184,7 +184,16 @@ impl USlice {
             return Err(ErrorCode::InvalidArg);
         }
 
-        unsafe { usercopy_write(src.as_ptr(), self.addr, src.len()) }
+        // Write until the end of the user slice, or the usercopy fails due to
+        // a page fault.
+        let mut n = 0;
+        while n < src.len() {
+            let rest = &src[n..];
+            let dst = self.subslice(n, rest.len())?;
+            n += unsafe { usercopy_write(rest.as_ptr(), dst.addr, rest.len())? };
+        }
+
+        Ok(())
     }
 
     pub fn write<T: Copy>(self, src: T) -> Result<(), ErrorCode> {
@@ -228,7 +237,7 @@ impl USlice {
     ///
     /// - `ptr` must be a non-null pointer.
     /// - The buffer must be at least `len` bytes long.
-    pub unsafe fn do_write(self, ptr: *const u8, len: usize) -> Result<(), ErrorCode> {
+    pub unsafe fn do_write(self, ptr: *const u8, len: usize) -> Result<usize, ErrorCode> {
         if len != self.len() {
             return Err(ErrorCode::InvalidArg);
         }

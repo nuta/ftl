@@ -514,7 +514,7 @@ impl Vm {
 
         let vmo_offset = mapping.offset + (addr - mapping.start);
         loop {
-            match mapping.vmo.write(vmo_offset, buf) {
+            match mapping.vmo.write_all(vmo_offset, buf) {
                 Ok(()) => {
                     return Ok(());
                 }
@@ -878,10 +878,10 @@ fn prepare_stack(
     let mut offset = args_offset;
     for strings in [argv, envp] {
         for s in strings {
-            stack.write(offset, s)?;
+            stack.write_all(offset, s)?;
             words.push(sp_bottom + offset);
             offset += s.len();
-            stack.write(offset, &[0])?;
+            stack.write_all(offset, &[0])?;
             offset += 1;
         }
         words.push(0); // NULL (terminator)
@@ -890,7 +890,7 @@ fn prepare_stack(
     // Read random bytes for AT_RANDOM.
     let mut random = [0u8; AT_RANDOM_LEN];
     ftl::random::read(&mut random)?;
-    stack.write(offset, &random)?;
+    stack.write_all(offset, &random)?;
     let random_addr = sp_bottom + offset;
 
     // auxv
@@ -913,7 +913,7 @@ fn prepare_stack(
 
     // Copy argc, argv/envp pointers, and auxv.
     let bytes = unsafe { slice::from_raw_parts(words.as_ptr().cast(), len) };
-    stack.write(sp_offset, bytes)?;
+    stack.write_all(sp_offset, bytes)?;
     Ok(sp_bottom + sp_offset)
 }
 

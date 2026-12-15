@@ -286,75 +286,85 @@ impl VmObject {
         Ok(new_vmo)
     }
 
-    pub fn read_user(&self, offset: usize, uslice: USlice) -> Result<(), ErrorCode> {
+    /// Copies the VMO into a user slice.
+    pub fn read_user(&self, offset: usize, uslice: USlice) -> Result<usize, ErrorCode> {
         let mut off = 0;
-        self.read_write(offset, uslice.len(), |page_slice| {
+        let result = self.read_write(offset, uslice.len(), |page_slice| {
             let dst = uslice.subslice(off, page_slice.len())?;
-            page_slice.write_user(dst)?;
-            off += page_slice.len();
-            Ok(())
-        })
+            let written_len = page_slice.write_user(dst)?;
+            off += written_len;
+            Ok(written_len)
+        });
+
+        match result {
+            Ok(read_len) => Ok(read_len),
+            Err(_) if off > 0 => Ok(off),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn write(&self, offset: usize, buf: &[u8]) -> Result<(), ErrorCode> {
         let mut off = 0;
         self.read_write(offset, buf.len(), |page_slice| {
-            page_slice.write(&buf[off..off + page_slice.len()])?;
-            off += page_slice.len();
-            Ok(())
-        })
+            let copy_len = page_slice.len();
+            page_slice.write(&buf[off..off + copy_len])?;
+            off += copy_len;
+            Ok(copy_len)
+        })?;
+
+        Ok(())
     }
 
     pub fn write_user(&self, offset: usize, uslice: USlice) -> Result<(), ErrorCode> {
         let mut off = 0;
         self.read_write(offset, uslice.len(), |page_slice| {
-            let src = uslice.subslice(off, page_slice.len())?;
+            let copy_len = page_slice.len();
+            let src = uslice.subslice(off, copy_len)?;
             page_slice.read_user(src)?;
-            off += page_slice.len();
-            Ok(())
-        })
+            off += copy_len;
+            Ok(copy_len)
+        })?;
+
+        Ok(())
     }
 
-    /// Visits the memory region in page-aligned chunks.
+    /// Visits the memory region in page-aligned chunks, until `f` returns
+    /// fewer bytes than given (i.e. partial read/write). Returns the total
+    /// number of bytes handled.
     ///
-    /// `vmo_offset` and `copy_len` don't need to be page-aligned.
-    fn read_write<F>(
-        &self,
-        mut vmo_offset: usize,
-        copy_len: usize,
-        mut f: F,
-    ) -> Result<(), ErrorCode>
+    /// `vmo_offset` and `len` don't need to be page-aligned.
+    fn read_write<F>(&self, mut vmo_offset: usize, len: usize, mut f: F) -> Result<usize, ErrorCode>
     where
-        F: FnMut(PageSlice) -> Result<(), ErrorCode>,
+        F: FnMut(PageSlice) -> Result<usize, ErrorCode>,
     {
-        let end = vmo_offset
-            .checked_add(copy_len)
-            .ok_or(ErrorCode::OutOfBounds)?;
+        let end = vmo_offset.checked_add(len).ok_or(ErrorCode::OutOfBounds)?;
 
         if end > self.len {
             return Err(ErrorCode::OutOfBounds);
         }
 
-        let mut remaining = copy_len;
+        let mut remaining = len;
         while remaining > 0 {
             let page_index = vmo_offset / MIN_PAGE_SIZE;
             let page_offset = vmo_offset % MIN_PAGE_SIZE;
-            let len = min(remaining, MIN_PAGE_SIZE - page_offset);
+            let page_len = min(remaining, MIN_PAGE_SIZE - page_offset);
 
             let paddr = self.get_page(page_index)?;
-            let page_slice = PageSlice::new(paddr, page_offset, len)?;
+            let page_slice = PageSlice::new(paddr, page_offset, page_len)?;
 
             // Note: Do not hold the VMO lock before calling the callback.
             //
             // When the callback accesses an unmapped user page, it may cause
             // a page fault on this VMO, causing a dead lock.
-            f(page_slice)?;
-
-            vmo_offset += len;
-            remaining -= len;
+            let n = f(page_slice)?;
+            vmo_offset += n;
+            remaining -= n;
+            if n < page_len {
+                break;
+            }
         }
 
-        Ok(())
+        Ok(len - remaining)
     }
 }
 
@@ -406,7 +416,7 @@ impl PageSlice {
         unsafe { uslice.do_read(self.vaddr.as_mut_ptr(), self.len) }
     }
 
-    fn write_user(&self, uslice: USlice) -> Result<(), ErrorCode> {
+    fn write_user(&self, uslice: USlice) -> Result<usize, ErrorCode> {
         // SAFETY: Pages are not freed until the VMO is dropped.
         unsafe { uslice.do_write(self.vaddr.as_ptr(), self.len) }
     }
@@ -459,8 +469,8 @@ pub fn sys_vmo_read(
     let vmo_handle = current.hspace().get::<VmObject>(id)?;
     let vmo = vmo_handle.authorize(HandleRight::READ)?;
 
-    vmo.read_user(offset, uslice)?;
-    Ok(SyscallOutput::Done(len))
+    let read_len = vmo.read_user(offset, uslice)?;
+    Ok(SyscallOutput::Done(read_len))
 }
 
 pub fn sys_vmo_write(

@@ -46,8 +46,9 @@ pub unsafe fn usercopy_read(src: UAddr, dst: *mut u8, len: usize) -> Result<(), 
 /// This function must not be inlined since the page fault handler uses RIP to
 /// determine faults from this function.
 #[inline(never)]
-pub unsafe fn usercopy_write(src: *const u8, dst: UAddr, len: usize) -> Result<(), ErrorCode> {
+pub unsafe fn usercopy_write(src: *const u8, dst: UAddr, len: usize) -> Result<usize, ErrorCode> {
     let retval: usize;
+    let remaining: usize;
     unsafe {
         asm!(
             "xor eax, eax",
@@ -58,15 +59,20 @@ pub unsafe fn usercopy_write(src: *const u8, dst: UAddr, len: usize) -> Result<(
             "clac", // Disable user page access.
             inout("rsi") src => _,
             inout("rdi") dst.as_usize() => _,
-            inout("rcx") len => _,
+            inout("rcx") len => remaining,
             lateout("rax") retval,
             options(nostack),
         );
     }
 
     if retval != 0 {
+        let written_len = len - remaining;
+        if written_len > 0 {
+            return Ok(written_len);
+        }
+
         return Err(ErrorCode::from_usize(retval));
     }
 
-    Ok(())
+    Ok(len)
 }

@@ -43,7 +43,7 @@ const STACK_TOP: usize = 0x70000000;
 
 fn load_system_elf(quota: &Quota, vmspace: &VmSpace, image: &Vmo) -> Result<usize, Errno> {
     let mut header = vec![0u8; PAGE_SIZE];
-    image.read(0, &mut header)?;
+    image.read_exact(0, &mut header)?;
     let elf = Elf::parse(&header, ftl_elf::ET_EXEC).map_err(|_| Errno::ENOEXEC)?;
 
     for phdr in elf.phdrs {
@@ -81,9 +81,9 @@ fn prepare_stack(quota: &Quota, vmspace: &VmSpace, cmdline: &[u8]) -> Result<usi
     let sp_offset = align_down(cmdline_offset - 2 * size_of::<usize>(), 16);
     let cmdline_ptr = stack_bottom + cmdline_offset;
 
-    vmo.write(cmdline_offset, cmdline)?;
-    vmo.write(sp_offset, &cmdline_ptr.to_ne_bytes())?;
-    vmo.write(sp_offset + 8, &cmdline.len().to_ne_bytes())?;
+    vmo.write_all(cmdline_offset, cmdline)?;
+    vmo.write_all(sp_offset, &cmdline_ptr.to_ne_bytes())?;
+    vmo.write_all(sp_offset + 8, &cmdline.len().to_ne_bytes())?;
 
     vmspace.map(
         &vmo,

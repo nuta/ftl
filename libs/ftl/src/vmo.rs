@@ -72,36 +72,44 @@ impl Vmo {
         Ok(Self { handle })
     }
 
-    pub fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), ErrorCode> {
-        let mut read = 0;
-        while read < buf.len() {
-            let rest = &mut buf[read..];
-            read += syscall4(
-                Syscall::VmoRead,
-                self.handle.id().as_usize(),
-                offset + read,
-                rest.as_mut_ptr() as usize,
-                rest.len(),
-            )?;
+    pub fn read_exact(&self, offset: usize, buf: &mut [u8]) -> Result<(), ErrorCode> {
+        let mut total_len = 0;
+        while total_len < buf.len() {
+            let rest = &mut buf[total_len..];
+            total_len += self.read(offset + total_len, rest)?;
         }
 
         Ok(())
     }
 
-    pub fn write(&self, offset: usize, buf: &[u8]) -> Result<(), ErrorCode> {
-        let mut written = 0;
-        while written < buf.len() {
-            let rest = &buf[written..];
-            written += syscall4(
-                Syscall::VmoWrite,
-                self.handle.id().as_usize(),
-                offset + written,
-                rest.as_ptr() as usize,
-                rest.len(),
-            )?;
+    pub fn read(&self, offset: usize, buf: &mut [u8]) -> Result<usize, ErrorCode> {
+        syscall4(
+            Syscall::VmoRead,
+            self.handle.id().as_usize(),
+            offset,
+            buf.as_mut_ptr() as usize,
+            buf.len(),
+        )
+    }
+
+    pub fn write_all(&self, offset: usize, buf: &[u8]) -> Result<(), ErrorCode> {
+        let mut total_len = 0;
+        while total_len < buf.len() {
+            let rest = &buf[total_len..];
+            total_len += self.write(offset + total_len, rest)?;
         }
 
         Ok(())
+    }
+
+    pub fn write(&self, offset: usize, buf: &[u8]) -> Result<usize, ErrorCode> {
+        syscall4(
+            Syscall::VmoWrite,
+            self.handle.id().as_usize(),
+            offset,
+            buf.as_ptr() as usize,
+            buf.len(),
+        )
     }
 
     /// Fills absent pages in a user-paged VMO with `buf`.

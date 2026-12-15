@@ -120,7 +120,7 @@ impl Disk for BlkDisk {
             self.wait()?;
 
             let copy_len = min(len - skip, remaining);
-            self.buffer.read(skip, &mut buf[done..done + copy_len])?;
+            self.buffer.read_exact(skip, &mut buf[done..done + copy_len])?;
             done += copy_len;
         }
 
