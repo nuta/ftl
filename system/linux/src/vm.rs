@@ -3,7 +3,10 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cmp::max;
 use core::cmp::min;
+use core::mem;
 use core::mem::MaybeUninit;
+use core::ops::Deref;
+use core::ops::DerefMut;
 use core::slice;
 
 use ftl::mutex::Mutex;
@@ -632,14 +635,55 @@ struct PageFiller {
 impl PageFiller {
     pub fn fill(self) -> Result<(), Errno> {
         // Read the page from the file.
-        // TODO: Zero-filling the vec is not necessary.
         // TODO: Eliminate this memory copy.
-        let mut buf = vec![0u8; PAGE_SIZE];
+        let mut buf = PageBuffer::alloc()?;
         read_exact(self.file.as_ref(), self.file_offset, &mut buf[..self.len])?;
+        buf[self.len..].fill(0);
 
         // Fill the page with the file data.
         self.vmo.supply(self.vmo_offset, &buf)?;
         Ok(())
+    }
+}
+
+static PAGE_BUFFER: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+struct PageBuffer(Vec<u8>);
+
+impl PageBuffer {
+    fn alloc() -> Result<Self, Errno> {
+        if let Some(buf) = PAGE_BUFFER.lock().take() {
+            return Ok(Self(buf));
+        }
+
+        let mut buf = Vec::new();
+        if buf.try_reserve_exact(PAGE_SIZE).is_err() {
+            return Err(Errno::ENOMEM);
+        }
+
+        buf.resize(PAGE_SIZE, 0);
+        Ok(Self(buf))
+    }
+}
+
+impl Deref for PageBuffer {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl DerefMut for PageBuffer {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.0
+    }
+}
+
+impl Drop for PageBuffer {
+    fn drop(&mut self) {
+        let buf = mem::take(&mut self.0);
+        *PAGE_BUFFER.lock() = Some(buf);
     }
 }
 
