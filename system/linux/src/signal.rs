@@ -1,3 +1,5 @@
+use alloc::vec::Vec;
+
 use crate::types;
 use crate::types::c_int;
 use crate::types::errno::Errno;
@@ -104,21 +106,31 @@ impl SignalSet {
     }
 }
 
+const NUM_SIGNALS: usize = NSIG as usize - 1;
+
 pub struct SignalMap<T> {
-    actions: [T; NSIG as usize - 1],
+    actions: Vec<T>,
 }
 
 impl<T: Copy> SignalMap<T> {
-    pub const fn new(default: T) -> Self {
-        Self {
-            actions: [default; NSIG as usize - 1],
+    pub fn new(default: T) -> Result<Self, Errno> {
+        let mut actions = Vec::new();
+        if actions.try_reserve_exact(NUM_SIGNALS).is_err() {
+            return Err(Errno::ENOMEM);
         }
+
+        actions.resize(NUM_SIGNALS, default);
+        Ok(Self { actions })
     }
 
-    pub fn fork(&self) -> Self {
-        Self {
-            actions: self.actions,
+    pub fn fork(&self) -> Result<Self, Errno> {
+        let mut actions = Vec::new();
+        if actions.try_reserve_exact(NUM_SIGNALS).is_err() {
+            return Err(Errno::ENOMEM);
         }
+
+        actions.extend_from_slice(&self.actions);
+        Ok(Self { actions })
     }
 }
 

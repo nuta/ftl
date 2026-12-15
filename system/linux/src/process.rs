@@ -128,7 +128,7 @@ impl Process {
             PId(1),
             None,
             entry,
-            SignalMap::new(SigAction::default()),
+            SignalMap::new(SigAction::default())?,
             |_thread| Ok(sp),
         )?;
 
@@ -242,7 +242,7 @@ impl Process {
         // TODO: copy on write
         let mutable = self.mutable.lock();
         let new_vm = current.vm().fork(&self.global.root_vmspace)?;
-        let signal_actions = mutable.signal_actions.fork();
+        let signal_actions = mutable.signal_actions.fork()?;
         let cwd = mutable.cwd.clone();
         let umask = mutable.umask;
         drop(mutable);
