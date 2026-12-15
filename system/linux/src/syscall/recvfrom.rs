@@ -32,7 +32,7 @@ pub fn sys_recvfrom(
     }
 
     let iovec = IoVec {
-        iov_base: buf,
+        iov_base: buf as usize,
         iov_len: len,
     };
 

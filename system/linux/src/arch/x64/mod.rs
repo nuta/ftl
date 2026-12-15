@@ -5,8 +5,15 @@ use ftl_types::thread::Fault;
 use ftl_utils::static_assert;
 
 mod context;
+mod usercopy;
 
 pub use context::UserContext;
+pub use usercopy::recover_from_unresolved_fault;
+pub use usercopy::recover_from_usercopy_fault;
+pub use usercopy::trigger_read_fault;
+pub use usercopy::trigger_write_fault;
+pub use usercopy::usercopy;
+pub use usercopy::usercopy_cstr;
 
 #[derive(Clone, Copy)]
 #[repr(C)]

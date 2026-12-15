@@ -75,7 +75,7 @@ impl FileLike for StdioStream {
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let iovec = IoVec {
-            iov_base: buf.as_ptr().cast_mut().cast(),
+            iov_base: buf.as_ptr() as usize,
             iov_len: buf.len(),
         };
 

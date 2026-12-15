@@ -55,6 +55,43 @@ pub struct FaultFrame {
 
 pub const FAULT_REGS_SIZE: usize = 0;
 
+pub unsafe fn usercopy(dst: *mut u8, src: *const u8, len: usize) -> usize {
+    unsafe { core::ptr::copy_nonoverlapping(src, dst, len) };
+    len
+}
+
+pub fn trigger_read_fault(_addr: usize) -> Result<(), crate::types::errno::Errno> {
+    Ok(())
+}
+
+pub fn trigger_write_fault(_addr: usize) -> Result<(), crate::types::errno::Errno> {
+    Ok(())
+}
+
+pub unsafe fn usercopy_cstr(
+    dst: *mut u8,
+    src: *const u8,
+    len: usize,
+) -> Result<usize, crate::types::errno::Errno> {
+    for i in 0..len {
+        let byte = unsafe { src.add(i).read() };
+        unsafe { dst.add(i).write(byte) };
+        if byte == 0 {
+            return Ok(i);
+        }
+    }
+
+    Ok(len)
+}
+
+pub fn recover_from_unresolved_fault(_frame: &mut FaultFrame) -> bool {
+    false
+}
+
+pub fn recover_from_usercopy_fault(_frame: &mut FaultFrame) -> bool {
+    false
+}
+
 pub extern "C" fn syscall_handler() -> ! {
     let mut frame = SyscallFrame { nr: 0 };
     crate::syscall::handle_syscall(&mut frame as *mut SyscallFrame);

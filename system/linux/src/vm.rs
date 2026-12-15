@@ -44,7 +44,7 @@ const STACK_BOTTOM: usize = 0x0800_0000;
 pub(crate) const STACK_SIZE: usize = 256 * 1024;
 const BRK_END: usize = STACK_BOTTOM;
 const MMAP_START: usize = STACK_BOTTOM + STACK_SIZE;
-const USER_END: usize = 0x6ff0_0000;
+pub(crate) const USER_END: usize = 0x6ff0_0000;
 const PIE_BASE: usize = 0x0040_0000;
 const INTERP_BASE: usize = 0x6000_0000;
 

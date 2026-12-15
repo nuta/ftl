@@ -37,7 +37,7 @@ pub fn sys_sendto(
     };
 
     let iovec = IoVec {
-        iov_base: buf.cast_mut(),
+        iov_base: buf as usize,
         iov_len: len,
     };
 

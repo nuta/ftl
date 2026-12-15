@@ -31,26 +31,25 @@ fn do_handle_fault(frame: &mut FaultFrame, current: &Thread, in_system: bool) ->
     let addr = frame.addr;
     let info = frame.info;
 
+    if in_system && crate::arch::recover_from_usercopy_fault(frame) {
+        return FaultResult::Resolved;
+    }
+
     if fault == Fault::PageFault {
         let info = PageFaultInfo::from_raw(info);
         match current.vm().handle_page_fault(addr, info) {
             Ok(()) => return FaultResult::Resolved,
-            Err(errno) if in_system => {
-                // FIXME: If the fault happened in the system (e.g. a system call
-                //        handler dereferences a bad user pointer), we
-                //        should return EFAULT instead of killing the
-                //        process.
-                //
-                //        What's worse, exiting here may leaks locks and
-                //        cause dead locks.
+            Err(errno) => {
                 trace!("failed to handle page fault at {:#x}: {:?}", addr, errno);
-                return FaultResult::Exit;
             }
-            Err(_) => {}
         }
     }
 
     if in_system {
+        if crate::arch::recover_from_unresolved_fault(frame) {
+            return FaultResult::Resolved;
+        }
+
         warn!(
             "pid {}: {:?} in the system: pc={:#x}, addr={:#x}, info={:#x}",
             current.process().id().as_int(),
@@ -106,6 +105,10 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
     match do_handle_fault(frame, current, in_system) {
         FaultResult::Resolved => {
             current.leave_fault_handler();
+            if in_system {
+                return frame;
+            }
+
             if let Some(Interrupt::Exit) = current.interrupt() {
                 // Another thread had exited the process. Terminate
                 // thread too now.

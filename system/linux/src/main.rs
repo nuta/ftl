@@ -21,6 +21,7 @@ mod signal;
 mod syscall;
 mod thread;
 mod types;
+mod user;
 mod vfs;
 mod vm;
 mod wait_queue;

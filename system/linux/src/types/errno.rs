@@ -36,6 +36,7 @@ impl Errno {
     pub const EROFS: Self = Self(30);
     pub const EPIPE: Self = Self(32);
     pub const ERANGE: Self = Self(34);
+    pub const ENAMETOOLONG: Self = Self(36);
     pub const ENOLCK: Self = Self(37);
     pub const ENOSYS: Self = Self(38);
     pub const ENOTEMPTY: Self = Self(39);

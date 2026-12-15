@@ -150,7 +150,7 @@ impl FileLike for Pipe {
         sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let iovec = IoVec {
-            iov_base: buf.as_ptr().cast_mut().cast(), // FIXME:
+            iov_base: buf.as_ptr() as usize, // FIXME:
             iov_len: buf.len(),
         };
 
