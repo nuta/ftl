@@ -9,6 +9,18 @@ pub fn unreachable() -> ! {
     }
 }
 
+#[unsafe(naked)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn start() {
+    core::arch::naked_asm!(
+        "mov rdi, [rsp]", // cmdline pointer
+        "mov rsi, [rsp + 8]", // cmdline len
+        "call {entry}",
+        "ud2",
+        entry = sym crate::start::start_main,
+    );
+}
+
 fn convert_retval(rax: usize) -> Result<usize, ErrorCode> {
     let ret = rax as isize;
     if ret < 0 {
