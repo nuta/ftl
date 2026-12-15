@@ -1,8 +1,7 @@
 use alloc::vec::Vec;
-use core::slice;
 
 use super::SyscallResult;
-use super::poll::sys_poll;
+use super::poll::poll;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -13,23 +12,33 @@ use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLNVAL;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::poll::PollFd;
-use crate::types::sys::poll::nfds_t;
 use crate::types::sys::time::TimeSpec;
+use crate::user::UserPtr;
+use crate::user::UserSlice;
 
 const FD_SETSIZE: usize = 1024;
 
-struct FdSet<'a> {
-    bits: &'a mut [u8],
+struct FdSet {
+    user_slice: Option<UserSlice<u8>>,
+    bits: Vec<u8>,
 }
 
-impl FdSet<'_> {
-    fn from_user(set: *mut u8, nfds: usize) -> Self {
-        if set.is_null() {
-            return Self { bits: &mut [] };
+impl FdSet {
+    fn from_user(set: usize, nfds: usize) -> Result<Self, Errno> {
+        if set == 0 {
+            return Ok(Self {
+                user_slice: None,
+                bits: Vec::new(),
+            });
         }
 
-        let bits = unsafe { slice::from_raw_parts_mut(set, nfds.div_ceil(8)) };
-        Self { bits }
+        // Read the bits from the user.
+        let slice = UserSlice::new(set, nfds.div_ceil(8))?;
+        let bits = slice.read_to_vec()?;
+        Ok(Self {
+            user_slice: Some(slice),
+            bits,
+        })
     }
 
     fn contains(&self, fd: usize) -> bool {
@@ -46,15 +55,23 @@ impl FdSet<'_> {
     fn clear(&mut self) {
         self.bits.fill(0);
     }
+
+    fn write_to_user(&self) -> Result<(), Errno> {
+        let Some(user) = &self.user_slice else {
+            return Ok(());
+        };
+
+        user.write(&self.bits)
+    }
 }
 
-pub fn sys_pselect6(
+pub fn do_select(
     current: &Thread,
     nfds: c_int,
-    readfds: *mut u8,
-    writefds: *mut u8,
-    exceptfds: *mut u8,
-    timeout: *const TimeSpec,
+    readfds: usize,
+    writefds: usize,
+    exceptfds: usize,
+    timeout_ms: c_int,
 ) -> Result<SyscallResult, Errno> {
     let Ok(nfds) = usize::try_from(nfds) else {
         return Err(Errno::EINVAL);
@@ -64,23 +81,12 @@ pub fn sys_pselect6(
         return Err(Errno::EINVAL);
     }
 
-    // Parse the timeout.
-    let timeout_ms = if timeout.is_null() {
-        // Wait indefinitely.
-        -1
-    } else {
-        let timespec = unsafe { *timeout };
-        // Round up to milliseconds, as defined in pselect(2).
-        let Some(millis) = timespec.to_millis_ceil() else {
-            return Err(Errno::EINVAL);
-        };
-
-        millis
-    };
-
-    let mut readfds = FdSet::from_user(readfds, nfds);
-    let mut writefds = FdSet::from_user(writefds, nfds);
-    let mut exceptfds = FdSet::from_user(exceptfds, nfds);
+    let readfds_addr = readfds;
+    let writefds_addr = writefds;
+    let exceptfds_addr = exceptfds;
+    let mut readfds = FdSet::from_user(readfds_addr, nfds)?;
+    let mut writefds = FdSet::from_user(writefds_addr, nfds)?;
+    let mut exceptfds = FdSet::from_user(exceptfds_addr, nfds)?;
 
     // Convert the sets into Vec<PollFd>.
     let mut fds = Vec::new();
@@ -103,8 +109,7 @@ pub fn sys_pselect6(
         }
     }
 
-    // TODO: Support sigmask.
-    sys_poll(current, fds.as_mut_ptr(), fds.len() as nfds_t, timeout_ms)?;
+    poll(current, &mut fds, timeout_ms)?;
 
     // Clear the fd sets before writing file descriptors.
     readfds.clear();
@@ -131,5 +136,33 @@ pub fn sys_pselect6(
         }
     }
 
+    readfds.write_to_user()?;
+    writefds.write_to_user()?;
+    exceptfds.write_to_user()?;
     Ok(SyscallResult::Done(n))
+}
+
+pub fn sys_pselect6(
+    current: &Thread,
+    nfds: c_int,
+    readfds: usize,
+    writefds: usize,
+    exceptfds: usize,
+    timeout: UserPtr<TimeSpec>,
+) -> Result<SyscallResult, Errno> {
+    let timeout_ms = if timeout.is_null() {
+        // Wait indefinitely.
+        -1
+    } else {
+        let timespec = timeout.read()?;
+        // Round up to milliseconds, as defined in pselect(2).
+        let Some(millis) = timespec.to_millis_ceil() else {
+            return Err(Errno::EINVAL);
+        };
+
+        millis
+    };
+
+    // TODO: Support sigmask.
+    do_select(current, nfds, readfds, writefds, exceptfds, timeout_ms)
 }

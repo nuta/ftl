@@ -6,6 +6,7 @@ use crate::types::sys::resource::RLIM_INFINITY;
 use crate::types::sys::resource::RLIMIT_NOFILE;
 use crate::types::sys::resource::RLIMIT_STACK;
 use crate::types::sys::resource::RLimit;
+use crate::user::UserPtr;
 use crate::vm::STACK_SIZE;
 
 const RLIM_NLIMITS: u32 = 16;
@@ -14,8 +15,8 @@ pub fn sys_prlimit64(
     current: &Thread,
     pid: c_int,
     resource: u32,
-    new_limit: *const RLimit,
-    old_limit: *mut RLimit,
+    new_limit: UserPtr<RLimit>,
+    old_limit: UserPtr<RLimit>,
 ) -> Result<SyscallResult, Errno> {
     if pid != 0 && pid != current.process().id().as_int() {
         return Err(Errno::EPERM);
@@ -36,12 +37,10 @@ pub fn sys_prlimit64(
             _ => RLIM_INFINITY,
         };
 
-        unsafe {
-            old_limit.write(RLimit {
-                rlim_cur: limit,
-                rlim_max: limit,
-            })
-        };
+        old_limit.write(&RLimit {
+            rlim_cur: limit,
+            rlim_max: limit,
+        })?;
     }
 
     Ok(SyscallResult::Done(0))

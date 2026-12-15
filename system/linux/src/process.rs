@@ -24,6 +24,7 @@ use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::O_RDONLY;
 use crate::types::sys::fcntl::O_WRONLY;
+use crate::user::UserPtr;
 use crate::vfs::Console;
 use crate::vfs::FileLike;
 use crate::vfs::INode;
@@ -295,7 +296,7 @@ impl Process {
         frame: &SyscallFrame,
         stack: usize,
         tls: Option<usize>,
-        parent_tid: Option<*mut c_int>,
+        parent_tid: Option<UserPtr<c_int>>,
         clear_child_tid: Option<usize>,
     ) -> Result<PId, Errno> {
         // Allocate a new thread ID.
@@ -327,7 +328,7 @@ impl Process {
         // Write the new thread's ID to the parent's clear_child_tid.
         let tid = thread.tid();
         if let Some(parent_tid) = parent_tid {
-            unsafe { parent_tid.write(tid.as_int()) };
+            let _ = parent_tid.write(&tid.as_int());
         }
 
         // Write the new thread's initial registers.

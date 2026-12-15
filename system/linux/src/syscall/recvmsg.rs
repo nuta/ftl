@@ -6,7 +6,8 @@ use crate::types::errno::Errno;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
-use crate::types::sys::socket::write_sockaddr;
+use crate::types::sys::socket::SockAddrIn;
+use crate::user::UserPtr;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
@@ -15,18 +16,14 @@ const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 pub fn sys_recvmsg(
     current: &Thread,
     fd: c_int,
-    msg: *mut MsgHdr,
+    msg: UserPtr<MsgHdr>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
     if flags & !SUPPORTED_FLAGS != 0 {
         return Err(Errno::EINVAL);
     }
 
-    if msg.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let mut hdr = unsafe { msg.read_unaligned() };
+    let mut hdr = msg.read()?;
     if hdr.msg_iov.is_null() {
         return Err(Errno::EFAULT);
     }
@@ -48,12 +45,14 @@ pub fn sys_recvmsg(
     )?;
 
     if !hdr.msg_name.is_null() {
-        write_sockaddr(hdr.msg_name, &mut hdr.msg_namelen, &addr.as_raw())?;
+        let name = UserPtr::<SockAddrIn>::new(hdr.msg_name.addr());
+        name.write_partially(&addr.as_raw(), hdr.msg_namelen as usize)?;
+        hdr.msg_namelen = size_of::<SockAddrIn>() as u32;
     }
 
     hdr.msg_controllen = 0;
     hdr.msg_flags = 0;
-    unsafe { msg.write_unaligned(hdr) };
+    msg.write(&hdr)?;
 
     Ok(SyscallResult::Done(n as c_long))
 }

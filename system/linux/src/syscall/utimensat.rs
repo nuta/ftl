@@ -1,5 +1,3 @@
-use core::ffi::CStr;
-
 use ftl::time::WallTime;
 use ftl::time::WallTimeExt;
 
@@ -13,6 +11,8 @@ use crate::types::sys::fcntl::AT_SYMLINK_NOFOLLOW;
 use crate::types::sys::stat::UTIME_NOW;
 use crate::types::sys::stat::UTIME_OMIT;
 use crate::types::sys::time::TimeSpec;
+use crate::user::UserCStr;
+use crate::user::UserPtr;
 
 /// Converts a timestamp. Returns `Ok(None)` on `UTIME_OMIT`.
 fn to_wall_time(time: TimeSpec) -> Result<Option<WallTime>, Errno> {
@@ -49,8 +49,8 @@ fn set_times(
 pub fn sys_utimensat(
     current: &Thread,
     dirfd: c_int,
-    path: *const u8,
-    times: *const TimeSpec,
+    path: UserCStr,
+    times: UserPtr<[TimeSpec; 2]>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
     if flags & !(AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW) != 0 {
@@ -62,8 +62,7 @@ pub fn sys_utimensat(
         let now = WallTime::now();
         (Some(now), Some(now))
     } else {
-        let atime = unsafe { times.read() }; // times[0]
-        let mtime = unsafe { times.add(1).read() }; // times[1]
+        let [atime, mtime] = times.read()?;
         (to_wall_time(atime)?, to_wall_time(mtime)?)
     };
 
@@ -76,7 +75,7 @@ pub fn sys_utimensat(
         return set_times(current, dirfd, atime, mtime);
     }
 
-    let path = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
+    let path = path.read_path()?;
     if path.is_empty() {
         if flags & AT_EMPTY_PATH == 0 {
             return Err(Errno::ENOENT);
@@ -89,7 +88,7 @@ pub fn sys_utimensat(
 
     let dirfd = if dirfd == AT_FDCWD { None } else { Some(dirfd) };
     let follow = flags & AT_SYMLINK_NOFOLLOW == 0;
-    let pnode = current.process().lookup_path_with(path, dirfd, follow)?;
+    let pnode = current.process().lookup_path_with(&path, dirfd, follow)?;
     pnode.inode().set_times(atime, mtime)?;
     Ok(SyscallResult::Done(0))
 }

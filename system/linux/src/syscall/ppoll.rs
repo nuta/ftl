@@ -2,14 +2,13 @@ use super::SyscallResult;
 use super::poll::sys_poll;
 use crate::thread::Thread;
 use crate::types::errno::Errno;
-use crate::types::sys::poll::PollFd;
 use crate::types::sys::poll::nfds_t;
 use crate::types::sys::time::TimeSpec;
 use crate::user::UserPtr;
 
 pub fn sys_ppoll(
     current: &Thread,
-    fds: *mut PollFd,
+    fds: usize,
     nfds: nfds_t,
     timeout: UserPtr<TimeSpec>,
 ) -> Result<SyscallResult, Errno> {

@@ -3,6 +3,7 @@ use crate::thread::Thread;
 use crate::types::errno::Errno;
 use crate::types::sys::utsname::UTSNAME_LEN;
 use crate::types::sys::utsname::UtsName;
+use crate::user::UserPtr;
 
 #[cfg(target_arch = "x86_64")]
 const MACHINE: &[u8] = b"x86_64";
@@ -19,11 +20,7 @@ const fn field(value: &[u8]) -> [u8; UTSNAME_LEN] {
     buf
 }
 
-pub fn sys_uname(_current: &Thread, buf: *mut UtsName) -> Result<SyscallResult, Errno> {
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
+pub fn sys_uname(_current: &Thread, buf: UserPtr<UtsName>) -> Result<SyscallResult, Errno> {
     let uts = UtsName {
         sysname: field(b"Linux"),
         nodename: field(b"localhost"),
@@ -35,6 +32,6 @@ pub fn sys_uname(_current: &Thread, buf: *mut UtsName) -> Result<SyscallResult, 
         domainname: field(b"(none)"),
     };
 
-    unsafe { buf.write(uts) };
+    buf.write(&uts)?;
     Ok(SyscallResult::Done(0))
 }

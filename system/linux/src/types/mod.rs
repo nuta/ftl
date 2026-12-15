@@ -3,6 +3,7 @@
 pub mod asm;
 pub mod dirent;
 pub mod errno;
+pub mod limits;
 pub mod signal;
 pub mod sys;
 pub mod unistd;

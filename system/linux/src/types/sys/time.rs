@@ -64,6 +64,8 @@ pub struct TimeVal {
     pub tv_usec: c_long,
 }
 
+unsafe impl Pod for TimeVal {}
+
 impl TimeVal {
     pub fn to_nanos(&self) -> Option<u64> {
         if self.tv_sec < 0 || self.tv_usec < 0 || self.tv_usec >= 1_000_000 {

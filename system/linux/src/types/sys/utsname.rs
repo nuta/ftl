@@ -1,3 +1,5 @@
+use crate::user::Pod;
+
 /// Linux hard-codes this length to 65 bytes.
 pub const UTSNAME_LEN: usize = 65;
 
@@ -10,3 +12,5 @@ pub struct UtsName {
     pub machine: [u8; UTSNAME_LEN],
     pub domainname: [u8; UTSNAME_LEN],
 }
+
+unsafe impl Pod for UtsName {}

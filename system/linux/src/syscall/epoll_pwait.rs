@@ -4,12 +4,11 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_void;
 use crate::types::errno::Errno;
-use crate::types::sys::epoll::EpollEvent;
 
 pub fn sys_epoll_pwait(
     current: &Thread,
     epfd: c_int,
-    events: *mut EpollEvent,
+    events: usize,
     max_events: c_int,
     timeout: c_int,
     _sigmask: *const c_void,

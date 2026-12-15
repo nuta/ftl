@@ -1,3 +1,5 @@
+use crate::user::Pod;
+
 #[derive(Default)]
 #[repr(C)]
 pub struct SysInfo {
@@ -15,3 +17,5 @@ pub struct SysInfo {
     pub freehigh: u64,
     pub mem_unit: u32,
 }
+
+unsafe impl Pod for SysInfo {}

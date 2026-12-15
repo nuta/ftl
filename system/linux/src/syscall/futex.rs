@@ -20,17 +20,18 @@ use crate::types::sys::futex::FUTEX_WAIT_BITSET;
 use crate::types::sys::futex::FUTEX_WAKE;
 use crate::types::sys::futex::FUTEX_WAKE_BITSET;
 use crate::types::sys::time::TimeSpec;
+use crate::user::UserPtr;
 use crate::wait_queue::Sleep;
 
 const FUTEX_OP_FLAGS: c_int = FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME;
 
 pub fn sys_futex(
     current: &Thread,
-    uaddr: *mut u32,
+    uaddr: UserPtr<u32>,
     op: c_int,
     val: u32,
-    timeout: *const TimeSpec,
-    uaddr2: *mut u32,
+    timeout: UserPtr<TimeSpec>,
+    uaddr2: UserPtr<u32>,
     val3: u32,
 ) -> Result<SyscallResult, Errno> {
     if uaddr.is_null() {
@@ -61,7 +62,7 @@ pub fn sys_futex(
             let deadline = if timeout.is_null() {
                 None
             } else {
-                let ts = unsafe { timeout.read() };
+                let ts = timeout.read()?;
                 let ns = ts.to_nanos().ok_or(Errno::EINVAL)?;
 
                 let realtime = op & FUTEX_CLOCK_REALTIME != 0;

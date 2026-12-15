@@ -8,7 +8,9 @@ use crate::types::sys::fcntl::O_NONBLOCK;
 use crate::types::sys::fcntl::O_RDWR;
 use crate::types::sys::socket::SOCK_CLOEXEC;
 use crate::types::sys::socket::SOCK_NONBLOCK;
+use crate::types::sys::socket::SockAddrIn;
 use crate::types::sys::socket::write_sockaddr;
+use crate::user::UserPtr;
 use crate::wait_queue::Sleep;
 
 const SUPPORTED_FLAGS: c_int = SOCK_CLOEXEC | SOCK_NONBLOCK;
@@ -16,8 +18,8 @@ const SUPPORTED_FLAGS: c_int = SOCK_CLOEXEC | SOCK_NONBLOCK;
 pub fn sys_accept4(
     current: &Thread,
     fd: c_int,
-    addr: *mut u8,
-    addr_len: *mut u32,
+    addr: UserPtr<SockAddrIn>,
+    addr_len: UserPtr<u32>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
     if flags & !SUPPORTED_FLAGS != 0 {

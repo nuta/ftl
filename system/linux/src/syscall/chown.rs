@@ -3,10 +3,11 @@ use super::fchownat::sys_fchownat;
 use crate::thread::Thread;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::AT_FDCWD;
+use crate::user::UserCStr;
 
 pub fn sys_chown(
     current: &Thread,
-    path: *const u8,
+    path: UserCStr,
     uid: u32,
     gid: u32,
 ) -> Result<SyscallResult, Errno> {

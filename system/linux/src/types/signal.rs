@@ -1,4 +1,5 @@
 use crate::types::c_int;
+use crate::user::Pod;
 
 pub const NSIG: c_int = 65;
 
@@ -47,6 +48,8 @@ pub struct SigAction {
     pub mask: u64,
 }
 
+unsafe impl Pod for SigAction {}
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct StackT {
@@ -54,6 +57,8 @@ pub struct StackT {
     pub flags: c_int,
     pub size: usize,
 }
+
+unsafe impl Pod for StackT {}
 
 #[derive(Clone, Copy)]
 #[repr(C)]

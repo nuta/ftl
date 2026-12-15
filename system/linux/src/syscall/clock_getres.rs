@@ -9,11 +9,12 @@ use crate::types::sys::time::CLOCK_MONOTONIC_RAW;
 use crate::types::sys::time::CLOCK_REALTIME;
 use crate::types::sys::time::CLOCK_REALTIME_COARSE;
 use crate::types::sys::time::TimeSpec;
+use crate::user::UserPtr;
 
 pub fn sys_clock_getres(
     _current: &Thread,
     clockid: c_int,
-    res: *mut TimeSpec,
+    res: UserPtr<TimeSpec>,
 ) -> Result<SyscallResult, Errno> {
     match clockid {
         CLOCK_REALTIME
@@ -28,7 +29,7 @@ pub fn sys_clock_getres(
     if !res.is_null() {
         // 1ns resolution.
         // TODO: Should we return an accurate resolution of timer?
-        unsafe { res.write(TimeSpec::from_nanos(1)) };
+        res.write(&TimeSpec::from_nanos(1))?;
     }
 
     Ok(SyscallResult::Done(0))

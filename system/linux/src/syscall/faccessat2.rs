@@ -1,5 +1,3 @@
-use core::ffi::CStr;
-
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
@@ -9,6 +7,7 @@ use crate::types::sys::fcntl::AT_EMPTY_PATH;
 use crate::types::sys::fcntl::AT_FDCWD;
 use crate::types::sys::fcntl::AT_SYMLINK_NOFOLLOW;
 use crate::types::sys::stat::Stat;
+use crate::user::UserCStr;
 
 const F_OK: c_int = 0;
 const R_OK: c_int = 4;
@@ -31,7 +30,7 @@ fn check_access(stat: Stat, mode: c_int) -> Result<SyscallResult, Errno> {
 pub fn sys_faccessat2(
     current: &Thread,
     dirfd: c_int,
-    path: *const u8,
+    path: UserCStr,
     mode: c_int,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
@@ -43,11 +42,7 @@ pub fn sys_faccessat2(
         return Err(Errno::EINVAL);
     }
 
-    if path.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let path = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
+    let path = path.read_path()?;
     if path.is_empty() {
         if flags & AT_EMPTY_PATH == 0 {
             return Err(Errno::ENOENT);
@@ -67,7 +62,7 @@ pub fn sys_faccessat2(
 
     let dirfd = if dirfd == AT_FDCWD { None } else { Some(dirfd) };
     let follow = flags & AT_SYMLINK_NOFOLLOW == 0;
-    let pnode = current.process().lookup_path_with(path, dirfd, follow)?;
+    let pnode = current.process().lookup_path_with(&path, dirfd, follow)?;
     let stat = pnode.inode().stat()?;
     check_access(stat, mode)
 }

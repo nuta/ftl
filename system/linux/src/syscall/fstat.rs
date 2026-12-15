@@ -3,19 +3,20 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
+use crate::user::UserPtr;
 
-pub fn sys_fstat(current: &Thread, fd: c_int, buf: *mut Stat) -> Result<SyscallResult, Errno> {
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
+pub fn stat_fd(current: &Thread, fd: c_int) -> Result<Stat, Errno> {
     let file = {
         let process = current.process();
         let fd_table = process.fd_table().lock();
         fd_table.get(fd)?.clone()
     };
 
-    let stat = file.stat()?;
-    unsafe { buf.write(stat) };
+    file.stat()
+}
+
+pub fn sys_fstat(current: &Thread, fd: c_int, buf: UserPtr<Stat>) -> Result<SyscallResult, Errno> {
+    let stat = stat_fd(current, fd)?;
+    buf.write(&stat)?;
     Ok(SyscallResult::Done(0))
 }

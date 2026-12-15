@@ -21,14 +21,15 @@ use crate::types::sys::sched::CLONE_SIGHAND;
 use crate::types::sys::sched::CLONE_SYSVSEM;
 use crate::types::sys::sched::CLONE_THREAD;
 use crate::types::sys::sched::CLONE_VM;
+use crate::user::UserPtr;
 
 fn clone_thread(
     current: &Thread,
     frame: &SyscallFrame,
     flags: c_ulong,
     stack: usize,
-    parent_tid: *mut c_int,
-    child_tid: *mut c_int,
+    parent_tid: UserPtr<c_int>,
+    child_tid: UserPtr<c_int>,
     tls: c_ulong,
 ) -> Result<PId, Errno> {
     // Threads in the system must share these resources (simply because unimplemented).
@@ -85,7 +86,7 @@ fn clone_process(
     current: &Thread,
     frame: &SyscallFrame,
     flags: c_ulong,
-    child_tid: *mut c_int,
+    child_tid: UserPtr<c_int>,
 ) -> Result<PId, Errno> {
     const SUPPORTED_FLAGS: c_ulong = CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID;
 
@@ -123,8 +124,8 @@ pub fn sys_clone(
     frame: &SyscallFrame,
     flags: c_ulong,
     stack: usize,
-    parent_tid: *mut c_int,
-    child_tid: *mut c_int,
+    parent_tid: UserPtr<c_int>,
+    child_tid: UserPtr<c_int>,
     tls: c_ulong,
 ) -> Result<SyscallResult, Errno> {
     let pid = if flags & CLONE_THREAD != 0 {

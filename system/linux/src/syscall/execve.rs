@@ -1,54 +1,76 @@
 use alloc::vec::Vec;
-use core::ffi::CStr;
 
 use ftl_types::thread::ExitReason;
 
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::errno::Errno;
+use crate::user::UserCStr;
+use crate::user::UserPtr;
 use crate::vfs::INode;
 use crate::wait_queue::Sleep;
 
-fn read_strings<'a>(array: *const *const u8) -> Vec<&'a [u8]> {
-    let mut strings = Vec::new();
-    if !array.is_null() {
-        for i in 0.. {
-            let ptr = unsafe { *array.add(i) };
-            if ptr.is_null() {
-                break;
-            }
+/// The maximum length of each argv/envp string (including NUL).
+const MAX_ARG_STRLEN: usize = 16 * 1024;
 
-            let s = unsafe { CStr::from_ptr(ptr.cast()) };
-            strings.push(s.to_bytes());
-        }
+/// Reads a NULL-terminated array of strings.
+fn read_strings(array: UserPtr<usize>) -> Result<Vec<Vec<u8>>, Errno> {
+    let mut strings = Vec::new();
+    if array.is_null() {
+        return Ok(strings);
     }
 
-    strings
+    for i in 0.. {
+        let addr = array.add(i)?.read()?;
+        if addr == 0 {
+            break;
+        }
+
+        let s = UserCStr::new(addr).read(MAX_ARG_STRLEN - 1)?;
+        if strings.try_reserve(1).is_err() {
+            return Err(Errno::ENOMEM);
+        }
+
+        strings.push(s);
+    }
+
+    Ok(strings)
+}
+
+/// Converts `Vec<Vec<u8>>` into `Vec<&[u8]>`.
+fn as_slices(strings: &[Vec<u8>]) -> Result<Vec<&[u8]>, Errno> {
+    let mut slices = Vec::new();
+    if slices.try_reserve_exact(strings.len()).is_err() {
+        return Err(Errno::ENOMEM);
+    }
+
+    for string in strings {
+        slices.push(string.as_slice());
+    }
+
+    Ok(slices)
 }
 
 pub fn sys_execve(
     current: &Thread,
-    path: *const u8,
-    argv: *const *const u8,
-    envp: *const *const u8,
+    path: UserCStr,
+    argv: UserPtr<usize>,
+    envp: UserPtr<usize>,
 ) -> Result<SyscallResult, Errno> {
-    let argv_vec = read_strings(argv);
-    let envp_vec = read_strings(envp);
-
-    if argv_vec.is_empty() {
+    let argv = read_strings(argv)?;
+    let envp = read_strings(envp)?;
+    if argv.is_empty() {
         return Err(Errno::EINVAL);
     }
 
-    if path.is_null() {
-        return Err(Errno::EFAULT);
-    }
-    let path = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
-
+    let path = path.read_path()?;
     if path.is_empty() {
         return Err(Errno::ENOENT);
     }
 
-    exec_path(current, path, &argv_vec, &envp_vec, 0)?;
+    let argv = as_slices(&argv)?;
+    let envp = as_slices(&envp)?;
+    exec_path(current, &path, &argv, &envp, 0)?;
     Ok(SyscallResult::Exit(ExitReason::Success))
 }
 

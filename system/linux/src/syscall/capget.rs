@@ -4,20 +4,19 @@ use crate::types::errno::Errno;
 use crate::types::sys::capability::CapUserData;
 use crate::types::sys::capability::CapUserHeader;
 use crate::types::sys::capability::LINUX_CAPABILITY_VERSION_3;
+use crate::user::UserPtr;
 
 pub fn sys_capget(
     _current: &Thread,
-    header: *mut CapUserHeader,
-    data: *mut CapUserData,
+    header: UserPtr<CapUserHeader>,
+    data: UserPtr<[CapUserData; 2]>,
 ) -> Result<SyscallResult, Errno> {
-    if header.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let version = unsafe { (*header).version };
+    let mut header_value = header.read()?;
+    let version = header_value.version;
 
     // Write the version we support.
-    unsafe { (*header).version = LINUX_CAPABILITY_VERSION_3 };
+    header_value.version = LINUX_CAPABILITY_VERSION_3;
+    header.write(&header_value)?;
 
     if data.is_null() {
         return Ok(SyscallResult::Done(0));
@@ -35,6 +34,6 @@ pub fn sys_capget(
     };
 
     // Write 2 structs for lower and upper 32-bit capability bits (64 bits total).
-    unsafe { data.cast::<[CapUserData; 2]>().write([all; 2]) };
+    data.write(&[all; 2])?;
     Ok(SyscallResult::Done(0))
 }

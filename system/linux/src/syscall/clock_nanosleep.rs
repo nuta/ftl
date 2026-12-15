@@ -14,6 +14,7 @@ use crate::types::sys::time::CLOCK_MONOTONIC;
 use crate::types::sys::time::CLOCK_REALTIME;
 use crate::types::sys::time::TIMER_ABSTIME;
 use crate::types::sys::time::TimeSpec;
+use crate::user::UserPtr;
 
 const SUPPORTED_FLAGS: c_int = TIMER_ABSTIME;
 
@@ -21,18 +22,14 @@ pub fn sys_clock_nanosleep(
     current: &Thread,
     clockid: c_int,
     flags: c_int,
-    t: *const TimeSpec,
-    remain: *mut TimeSpec,
+    t: UserPtr<TimeSpec>,
+    remain: UserPtr<TimeSpec>,
 ) -> Result<SyscallResult, Errno> {
     if flags & !SUPPORTED_FLAGS != 0 {
         return Err(Errno::EINVAL);
     }
 
-    if t.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let ts = unsafe { t.read() };
+    let ts = t.read()?;
     let ts_ns = ts.to_nanos().ok_or(Errno::EINVAL)?;
     let absolute_time = flags & TIMER_ABSTIME != 0;
     let now_mono = MonoTime::now();
@@ -79,9 +76,7 @@ pub fn sys_clock_nanosleep(
                     }
                 };
 
-                unsafe {
-                    remain.write(TimeSpec::from_duration(duration));
-                }
+                remain.write(&TimeSpec::from_duration(duration))?;
             }
 
             return Err(Errno::EINTR);

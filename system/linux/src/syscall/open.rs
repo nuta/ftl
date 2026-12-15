@@ -4,10 +4,11 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::AT_FDCWD;
+use crate::user::UserCStr;
 
 pub fn sys_open(
     current: &Thread,
-    path: *const u8,
+    path: UserCStr,
     flags: c_int,
     mode: u32,
 ) -> Result<SyscallResult, Errno> {

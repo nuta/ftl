@@ -7,8 +7,10 @@ use crate::types::errno::Errno;
 use crate::types::size_t;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
+use crate::types::sys::socket::SockAddrIn;
 use crate::types::sys::socket::write_sockaddr;
 use crate::types::sys::uio::IoVec;
+use crate::user::UserPtr;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
@@ -20,8 +22,8 @@ pub fn sys_recvfrom(
     buf: *mut c_void,
     len: size_t,
     flags: c_int,
-    src_addr: *mut u8,
-    addr_len: *mut u32,
+    src_addr: UserPtr<SockAddrIn>,
+    addr_len: UserPtr<u32>,
 ) -> Result<SyscallResult, Errno> {
     if flags & !SUPPORTED_FLAGS != 0 {
         return Err(Errno::EINVAL);

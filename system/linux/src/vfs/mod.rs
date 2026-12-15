@@ -17,6 +17,7 @@ use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::Stat;
+use crate::user::UserSlice;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
@@ -195,14 +196,8 @@ pub trait FileLike: Send + Sync {
         Err(Errno::ENOTSOCK)
     }
 
-    fn setsockopt(
-        &self,
-        level: c_int,
-        optname: c_int,
-        optval: *const u8,
-        optlen: usize,
-    ) -> Result<(), Errno> {
-        let _ = (level, optname, optval, optlen);
+    fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
+        let _ = (level, optname, optval);
         Err(Errno::ENOTSUP)
     }
 

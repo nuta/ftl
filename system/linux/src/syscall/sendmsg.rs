@@ -7,6 +7,8 @@ use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
 use crate::types::sys::socket::SockAddr;
+use crate::user::UserPtr;
+use crate::user::UserSlice;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
@@ -15,18 +17,14 @@ const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 pub fn sys_sendmsg(
     current: &Thread,
     fd: c_int,
-    msg: *const MsgHdr,
+    msg: UserPtr<MsgHdr>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
     if flags & !SUPPORTED_FLAGS != 0 {
         return Err(Errno::EINVAL);
     }
 
-    if msg.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let hdr = unsafe { msg.read_unaligned() };
+    let hdr = msg.read()?;
     if hdr.msg_iov.is_null() {
         return Err(Errno::EFAULT);
     }
@@ -34,7 +32,8 @@ pub fn sys_sendmsg(
     let dest = if hdr.msg_name.is_null() {
         None
     } else {
-        Some(SockAddr::parse(hdr.msg_name, hdr.msg_namelen as usize)?)
+        let name = UserSlice::new(hdr.msg_name.addr(), hdr.msg_namelen as usize)?;
+        Some(SockAddr::parse(name)?)
     };
 
     let process = current.process();

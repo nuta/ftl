@@ -15,16 +15,13 @@ use crate::types::sys::time::CLOCK_MONOTONIC_RAW;
 use crate::types::sys::time::CLOCK_REALTIME;
 use crate::types::sys::time::CLOCK_REALTIME_COARSE;
 use crate::types::sys::time::TimeSpec;
+use crate::user::UserPtr;
 
 pub fn sys_clock_gettime(
     _current: &Thread,
     clockid: c_int,
-    tp: *mut TimeSpec,
+    tp: UserPtr<TimeSpec>,
 ) -> Result<SyscallResult, Errno> {
-    if tp.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
     let nanos = match clockid {
         CLOCK_MONOTONIC | CLOCK_MONOTONIC_RAW | CLOCK_MONOTONIC_COARSE | CLOCK_BOOTTIME => {
             MonoTime::now().as_nanos()
@@ -36,8 +33,6 @@ pub fn sys_clock_gettime(
         }
     };
 
-    unsafe {
-        tp.write(TimeSpec::from_nanos(nanos));
-    }
+    tp.write(&TimeSpec::from_nanos(nanos))?;
     Ok(SyscallResult::Done(0))
 }

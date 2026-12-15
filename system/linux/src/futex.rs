@@ -6,6 +6,7 @@ use ftl_types::time::MonoTime;
 
 use crate::types::errno::Errno;
 use crate::types::sys::futex::FUTEX_BITSET_MATCH_ANY;
+use crate::user::UserPtr;
 use crate::wait_queue::Sleep;
 use crate::wait_queue::SleepGuard;
 use crate::wait_queue::WaitQueue;
@@ -35,7 +36,7 @@ impl FutexTable {
 
     pub fn wait(
         &self,
-        uaddr: *const u32,
+        uaddr: UserPtr<u32>,
         val: u32,
         deadline: Option<MonoTime>,
         bitset: u32,
@@ -45,7 +46,7 @@ impl FutexTable {
         //
         // FIXME: Page fault if the address is not mapped, and keeps the
         //        lock held.
-        let current = unsafe { uaddr.read_volatile() };
+        let current = uaddr.read()?;
         if current != val {
             return Err(Errno::EAGAIN);
         }
@@ -59,7 +60,7 @@ impl FutexTable {
         //
         // FIXME: Page fault if the address is not mapped, and keeps the
         //        lock held.
-        let current = unsafe { uaddr.read_volatile() };
+        let current = uaddr.read()?;
         if current != val {
             return Err(Errno::EAGAIN);
         }
@@ -117,7 +118,7 @@ impl FutexTable {
 
     pub fn requeue(
         &self,
-        uaddr: *const u32,
+        uaddr: UserPtr<u32>,
         uaddr2: usize,
         wake_count: usize,
         requeue_count: usize,
@@ -127,7 +128,7 @@ impl FutexTable {
 
         // Check the current value while holding the lock.
         if let Some(expected) = expected {
-            let current = unsafe { uaddr.read_volatile() };
+            let current = uaddr.read()?;
             if current != expected {
                 return Err(Errno::EAGAIN);
             }

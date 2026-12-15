@@ -1,6 +1,7 @@
 use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::c_unsigned;
+use crate::user::Pod;
 
 pub type nfds_t = c_unsigned;
 
@@ -11,6 +12,8 @@ pub struct PollFd {
     pub events: c_short,
     pub revents: c_short,
 }
+
+unsafe impl Pod for PollFd {}
 
 pub const POLLIN: c_short = 0x0001;
 pub const POLLOUT: c_short = 0x0004;

@@ -16,23 +16,32 @@ use crate::types::sys::poll::POLLHUP;
 use crate::types::sys::poll::POLLNVAL;
 use crate::types::sys::poll::PollFd;
 use crate::types::sys::poll::nfds_t;
+use crate::user::UserSlice;
 use crate::wait_queue::WaitSet;
 
 pub fn sys_poll(
     current: &Thread,
-    fds: *mut PollFd,
+    fds: usize,
     nfds: nfds_t,
     timeout: c_int,
 ) -> Result<SyscallResult, Errno> {
-    if nfds == 0 {
-        return Ok(SyscallResult::Done(0));
+    let nfds = nfds as usize;
+    if nfds > current.process().fd_table().lock().capacity() {
+        return Err(Errno::EINVAL);
     }
 
-    if fds.is_null() {
-        return Err(Errno::EFAULT);
+    let user_fds = UserSlice::<PollFd>::new(fds, nfds)?;
+    let mut fds = user_fds.read_to_vec()?;
+    let n = poll(current, &mut fds, timeout)?;
+    user_fds.write(&fds)?;
+    Ok(SyscallResult::Done(n))
+}
+
+pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_long, Errno> {
+    if fds.is_empty() {
+        return Ok(0);
     }
 
-    let fds = unsafe { core::slice::from_raw_parts_mut(fds, nfds as usize) };
     let process = current.process();
 
     // Open files to be polled.
@@ -51,12 +60,11 @@ pub fn sys_poll(
     drop(fd_table);
 
     if bad_fds > 0 {
-        return Ok(SyscallResult::Done(bad_fds));
+        return Ok(bad_fds);
     }
 
     if timeout == 0 {
-        let n = scan_pollfds(fds, &files)?;
-        return Ok(SyscallResult::Done(n));
+        return scan_pollfds(fds, &files);
     }
 
     let deadline = if let Ok(timeout) = timeout.try_into() {
@@ -82,13 +90,13 @@ pub fn sys_poll(
 
         let n = scan_pollfds(fds, &files)?;
         if n > 0 {
-            return Ok(SyscallResult::Done(n));
+            return Ok(n);
         }
 
         // No ready entries. Wait for events.
         if let Some(deadline) = deadline {
             if wait_set.wait_until(deadline)? {
-                return Ok(SyscallResult::Done(0));
+                return Ok(0);
             }
         } else {
             wait_set.wait()?;

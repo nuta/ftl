@@ -1,34 +1,37 @@
-use core::ptr;
-
 use super::SyscallResult;
-use super::pselect6::sys_pselect6;
+use super::pselect6::do_select;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::time::TimeSpec;
 use crate::types::sys::time::TimeVal;
+use crate::user::UserPtr;
 
 pub fn sys_select(
     current: &Thread,
     nfds: c_int,
-    readfds: *mut u8,
-    writefds: *mut u8,
-    exceptfds: *mut u8,
-    timeout: *const TimeVal,
+    readfds: usize,
+    writefds: usize,
+    exceptfds: usize,
+    timeout: UserPtr<TimeVal>,
 ) -> Result<SyscallResult, Errno> {
-    if timeout.is_null() {
-        return sys_pselect6(current, nfds, readfds, writefds, exceptfds, ptr::null());
-    }
-
-    // Read the timeout.
-    let timespec = {
-        let timeval = unsafe { *timeout };
+    let timeout_ms = if timeout.is_null() {
+        // Wait indefinitely.
+        -1
+    } else {
+        let timeval = timeout.read()?;
         let Some(nanos) = timeval.to_nanos() else {
             return Err(Errno::EINVAL);
         };
 
-        TimeSpec::from_nanos(nanos)
+        // Round up to milliseconds.
+        let timespec = TimeSpec::from_nanos(nanos);
+        let Some(millis) = timespec.to_millis_ceil() else {
+            return Err(Errno::EINVAL);
+        };
+
+        millis
     };
 
-    sys_pselect6(current, nfds, readfds, writefds, exceptfds, &timespec)
+    do_select(current, nfds, readfds, writefds, exceptfds, timeout_ms)
 }

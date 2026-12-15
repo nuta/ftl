@@ -1,5 +1,4 @@
 use alloc::sync::Arc;
-use core::ffi::CStr;
 
 use super::SyscallResult;
 use crate::thread::Thread;
@@ -14,6 +13,7 @@ use crate::types::sys::fcntl::O_NOFOLLOW;
 use crate::types::sys::fcntl::O_RDWR;
 use crate::types::sys::fcntl::O_TRUNC;
 use crate::types::sys::fcntl::O_WRONLY;
+use crate::user::UserCStr;
 use crate::vfs::INode;
 use crate::vfs::MAX_FOLLOWS;
 use crate::vfs::OpenedDir;
@@ -69,15 +69,11 @@ fn lookup_or_create(
 pub fn sys_openat(
     current: &Thread,
     dirfd: c_int,
-    path: *const u8,
+    path: UserCStr,
     flags: c_int,
     mode: u32,
 ) -> Result<SyscallResult, Errno> {
-    if path.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let path = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
+    let path = path.read_path()?;
     if path.is_empty() {
         return Err(Errno::ENOENT);
     }
@@ -88,11 +84,11 @@ pub fn sys_openat(
     let pnode = if flags & O_CREAT != 0 {
         let exclusive = flags & O_EXCL != 0;
         let mode = mode & 0o7777 & !process.umask();
-        let base_dir = process.resolve_start_dir(path, dirfd)?;
+        let base_dir = process.resolve_start_dir(&path, dirfd)?;
         let mut num_follows = 0;
-        lookup_or_create(&base_dir, path, exclusive, follow, mode, &mut num_follows)?
+        lookup_or_create(&base_dir, &path, exclusive, follow, mode, &mut num_follows)?
     } else {
-        process.lookup_path_with(path, dirfd, follow)?
+        process.lookup_path_with(&path, dirfd, follow)?
     };
 
     let file = match pnode.inode() {

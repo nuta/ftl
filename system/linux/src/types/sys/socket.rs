@@ -1,6 +1,4 @@
-use core::cmp::min;
 use core::mem::size_of;
-use core::slice;
 
 use crate::types::c_int;
 use crate::types::c_void;
@@ -8,6 +6,9 @@ use crate::types::errno::Errno;
 use crate::types::sys::fcntl::O_CLOEXEC;
 use crate::types::sys::fcntl::O_NONBLOCK;
 use crate::types::sys::uio::IoVec;
+use crate::user::Pod;
+use crate::user::UserPtr;
+use crate::user::UserSlice;
 
 pub const SOCK_NONBLOCK: c_int = O_NONBLOCK;
 pub const SOCK_CLOEXEC: c_int = O_CLOEXEC;
@@ -45,6 +46,8 @@ pub struct SockAddrIn {
     sin_zero: [u8; 8],
 }
 
+unsafe impl Pod for SockAddrIn {}
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct MsgHdr {
@@ -57,6 +60,8 @@ pub struct MsgHdr {
     pub msg_flags: c_int,
 }
 
+unsafe impl Pod for MsgHdr {}
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Linger {
@@ -64,27 +69,15 @@ pub struct Linger {
     pub l_linger: c_int,
 }
 
-impl Linger {
-    pub fn parse(optval: *const u8, optlen: usize) -> Result<Self, Errno> {
-        if optval.is_null() || optlen < size_of::<Linger>() {
-            return Err(Errno::EINVAL);
-        }
-
-        Ok(unsafe { optval.cast::<Linger>().read_unaligned() })
-    }
-}
+unsafe impl Pod for Linger {}
 
 pub enum SockAddr {
     Inet { ip: u32, port: u16 },
 }
 
 impl SockAddr {
-    pub fn parse(addr: *const u8, addr_len: usize) -> Result<Self, Errno> {
-        if addr.is_null() || addr_len < size_of::<SockAddrIn>() {
-            return Err(Errno::EINVAL);
-        }
-
-        let addr = unsafe { addr.cast::<SockAddrIn>().read_unaligned() };
+    pub fn parse(addr: UserSlice<u8>) -> Result<Self, Errno> {
+        let addr = addr.read_as::<SockAddrIn>()?;
         if addr.sin_family != AF_INET {
             return Err(Errno::EINVAL);
         }
@@ -107,26 +100,14 @@ impl SockAddr {
 }
 
 pub fn write_sockaddr(
-    addr: *mut u8,
-    addr_len: *mut u32,
+    addr: UserPtr<SockAddrIn>,
+    addr_len: UserPtr<u32>,
     sockaddr_in: &SockAddrIn,
 ) -> Result<(), Errno> {
-    if addr_len.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
     // Truncate the copy length to the user-provided buffer size.
-    let sockaddr_len = size_of::<SockAddrIn>();
-    let buf_len = unsafe { addr_len.read_unaligned() } as usize;
-    let copy_len = min(buf_len, sockaddr_len);
+    let buf_len = addr_len.read()?;
+    addr.write_partially(sockaddr_in, buf_len as usize)?;
 
-    // Copy the socket address to the buffer.
-    unsafe {
-        let src =
-            slice::from_raw_parts(sockaddr_in as *const SockAddrIn as *const u8, sockaddr_len);
-        addr.copy_from_nonoverlapping(src.as_ptr(), copy_len);
-        addr_len.write_unaligned(sockaddr_len as u32);
-    }
-
-    Ok(())
+    let sockaddr_len = size_of::<SockAddrIn>() as u32;
+    addr_len.write(&sockaddr_len)
 }

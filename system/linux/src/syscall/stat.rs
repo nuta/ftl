@@ -4,7 +4,13 @@ use crate::thread::Thread;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::AT_FDCWD;
 use crate::types::sys::stat::Stat;
+use crate::user::UserCStr;
+use crate::user::UserPtr;
 
-pub fn sys_stat(current: &Thread, path: *const u8, buf: *mut Stat) -> Result<SyscallResult, Errno> {
+pub fn sys_stat(
+    current: &Thread,
+    path: UserCStr,
+    buf: UserPtr<Stat>,
+) -> Result<SyscallResult, Errno> {
     sys_newfstatat(current, AT_FDCWD, path, buf, 0)
 }

@@ -1,13 +1,14 @@
 use super::SyscallResult;
-use super::newfstatat::sys_newfstatat;
+use super::newfstatat::stat_path;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::AT_STATX_SYNC_TYPE;
 use crate::types::sys::stat::STATX_BASIC_STATS;
-use crate::types::sys::stat::Stat;
 use crate::types::sys::stat::Statx;
 use crate::types::sys::stat::StatxTimestamp;
+use crate::user::UserCStr;
+use crate::user::UserPtr;
 
 fn dev_major(dev: u64) -> u32 {
     (((dev >> 32) & 0xffff_f000) | ((dev >> 8) & 0xfff)) as u32
@@ -20,16 +21,11 @@ fn dev_minor(dev: u64) -> u32 {
 pub fn sys_statx(
     current: &Thread,
     dirfd: c_int,
-    path: *const u8,
+    path: UserCStr,
     flags: c_int,
-    buf: *mut Statx,
+    buf: UserPtr<Statx>,
 ) -> Result<SyscallResult, Errno> {
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let mut stat = Stat::default();
-    sys_newfstatat(current, dirfd, path, &mut stat, flags & !AT_STATX_SYNC_TYPE)?;
+    let stat = stat_path(current, dirfd, path, flags & !AT_STATX_SYNC_TYPE)?;
 
     let statx = Statx {
         stx_mask: STATX_BASIC_STATS,
@@ -51,6 +47,6 @@ pub fn sys_statx(
         ..Default::default()
     };
 
-    unsafe { buf.write(statx) };
+    buf.write(&statx)?;
     Ok(SyscallResult::Done(0))
 }

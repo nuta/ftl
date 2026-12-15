@@ -242,7 +242,6 @@ use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
 use crate::thread::Interrupt;
 use crate::thread::Thread;
-use crate::types;
 use crate::types::c_int;
 use crate::types::c_long;
 use crate::types::c_ulong;
@@ -250,16 +249,7 @@ use crate::types::c_unsigned;
 use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::off_t;
-use crate::types::sys::capability::CapUserData;
-use crate::types::sys::capability::CapUserHeader;
-use crate::types::sys::epoll::EpollEvent;
-use crate::types::sys::poll::PollFd;
 use crate::types::sys::poll::nfds_t;
-use crate::types::sys::resource::RLimit;
-use crate::types::sys::resource::RUsage;
-use crate::types::sys::socket::MsgHdr;
-use crate::types::sys::stat::Stat;
-use crate::types::sys::stat::Statx;
 use crate::types::sys::syscall::SYS_ACCEPT;
 use crate::types::sys::syscall::SYS_ACCEPT4;
 use crate::types::sys::syscall::SYS_ACCESS;
@@ -383,11 +373,8 @@ use crate::types::sys::syscall::SYS_VFORK;
 use crate::types::sys::syscall::SYS_WAIT4;
 use crate::types::sys::syscall::SYS_WRITE;
 use crate::types::sys::syscall::SYS_WRITEV;
-use crate::types::sys::sysinfo::SysInfo;
-use crate::types::sys::time::TimeSpec;
-use crate::types::sys::time::TimeVal;
 use crate::types::sys::uio::IoVec;
-use crate::types::sys::utsname::UtsName;
+use crate::user::UserCStr;
 use crate::user::UserPtr;
 
 pub enum SyscallResult {
@@ -422,7 +409,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_WRITE => sys_write(current, arg0 as c_int, arg1 as *const c_void, arg2),
         SYS_READ => sys_read(current, arg0 as c_int, arg1 as *mut c_void, arg2),
         SYS_LSEEK => sys_lseek(current, arg0 as c_int, arg1 as off_t, arg2 as c_int),
-        SYS_TRUNCATE => sys_truncate(current, arg0 as *const u8, arg1 as off_t),
+        SYS_TRUNCATE => sys_truncate(current, UserCStr::new(arg0), arg1 as off_t),
         SYS_FTRUNCATE => sys_ftruncate(current, arg0 as c_int, arg1 as off_t),
         SYS_FSYNC => sys_fsync(current, arg0 as c_int),
         SYS_FDATASYNC => sys_fsync(current, arg0 as c_int),
@@ -452,8 +439,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg1 as *mut c_void,
                 arg2,
                 frame.arg3() as c_int,
-                frame.arg4() as *mut u8,
-                frame.arg5() as *mut u32,
+                UserPtr::new(frame.arg4()),
+                UserPtr::new(frame.arg5()),
             )
         }
         SYS_SENDTO => {
@@ -463,21 +450,21 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg1 as *const c_void,
                 arg2,
                 frame.arg3() as c_int,
-                frame.arg4() as *const u8,
+                frame.arg4(),
                 frame.arg5(),
             )
         }
-        SYS_RECVMSG => sys_recvmsg(current, arg0 as c_int, arg1 as *mut MsgHdr, arg2 as c_int),
-        SYS_SENDMSG => sys_sendmsg(current, arg0 as c_int, arg1 as *const MsgHdr, arg2 as c_int),
-        SYS_OPEN => sys_open(current, arg0 as *const u8, arg1 as c_int, arg2 as u32),
-        SYS_CREAT => sys_creat(current, arg0 as *const u8, arg1 as u32),
-        SYS_ACCESS => sys_access(current, arg0 as *const u8, arg1 as c_int),
-        SYS_FACCESSAT => sys_faccessat(current, arg0 as c_int, arg1 as *const u8, arg2 as c_int),
+        SYS_RECVMSG => sys_recvmsg(current, arg0 as c_int, UserPtr::new(arg1), arg2 as c_int),
+        SYS_SENDMSG => sys_sendmsg(current, arg0 as c_int, UserPtr::new(arg1), arg2 as c_int),
+        SYS_OPEN => sys_open(current, UserCStr::new(arg0), arg1 as c_int, arg2 as u32),
+        SYS_CREAT => sys_creat(current, UserCStr::new(arg0), arg1 as u32),
+        SYS_ACCESS => sys_access(current, UserCStr::new(arg0), arg1 as c_int),
+        SYS_FACCESSAT => sys_faccessat(current, arg0 as c_int, UserCStr::new(arg1), arg2 as c_int),
         SYS_FACCESSAT2 => {
             sys_faccessat2(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as c_int,
                 frame.arg3() as c_int,
             )
@@ -487,34 +474,34 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_openat(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as c_int,
                 frame.arg3() as u32,
             )
         }
-        SYS_MKDIR => sys_mkdir(current, arg0 as *const u8, arg1 as u32),
-        SYS_MKDIRAT => sys_mkdirat(current, arg0 as c_int, arg1 as *const u8, arg2 as u32),
-        SYS_RMDIR => sys_rmdir(current, arg0 as *const u8),
-        SYS_UNLINK => sys_unlink(current, arg0 as *const u8),
-        SYS_UNLINKAT => sys_unlinkat(current, arg0 as c_int, arg1 as *const u8, arg2 as c_int),
-        SYS_LINK => sys_link(current, arg0 as *const u8, arg1 as *const u8),
-        SYS_RENAME => sys_rename(current, arg0 as *const u8, arg1 as *const u8),
+        SYS_MKDIR => sys_mkdir(current, UserCStr::new(arg0), arg1 as u32),
+        SYS_MKDIRAT => sys_mkdirat(current, arg0 as c_int, UserCStr::new(arg1), arg2 as u32),
+        SYS_RMDIR => sys_rmdir(current, UserCStr::new(arg0)),
+        SYS_UNLINK => sys_unlink(current, UserCStr::new(arg0)),
+        SYS_UNLINKAT => sys_unlinkat(current, arg0 as c_int, UserCStr::new(arg1), arg2 as c_int),
+        SYS_LINK => sys_link(current, UserCStr::new(arg0), UserCStr::new(arg1)),
+        SYS_RENAME => sys_rename(current, UserCStr::new(arg0), UserCStr::new(arg1)),
         SYS_RENAMEAT => {
             sys_renameat(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as c_int,
-                frame.arg3() as *const u8,
+                UserCStr::new(frame.arg3()),
             )
         }
         SYS_RENAMEAT2 => {
             sys_renameat2(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as c_int,
-                frame.arg3() as *const u8,
+                UserCStr::new(frame.arg3()),
                 frame.arg4() as c_unsigned,
             )
         }
@@ -522,23 +509,23 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_linkat(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as c_int,
-                frame.arg3() as *const u8,
+                UserCStr::new(frame.arg3()),
                 frame.arg4() as c_int,
             )
         }
-        SYS_CHMOD => sys_chmod(current, arg0 as *const u8, arg1 as u32),
+        SYS_CHMOD => sys_chmod(current, UserCStr::new(arg0), arg1 as u32),
         SYS_FCHMOD => sys_fchmod(current, arg0 as c_int, arg1 as u32),
-        SYS_FCHMODAT => sys_fchmodat(current, arg0 as c_int, arg1 as *const u8, arg2 as u32),
-        SYS_CHOWN => sys_chown(current, arg0 as *const u8, arg1 as u32, arg2 as u32),
+        SYS_FCHMODAT => sys_fchmodat(current, arg0 as c_int, UserCStr::new(arg1), arg2 as u32),
+        SYS_CHOWN => sys_chown(current, UserCStr::new(arg0), arg1 as u32, arg2 as u32),
         SYS_FCHOWN => sys_fchown(current, arg0 as c_int, arg1 as u32, arg2 as u32),
-        SYS_LCHOWN => sys_lchown(current, arg0 as *const u8, arg1 as u32, arg2 as u32),
+        SYS_LCHOWN => sys_lchown(current, UserCStr::new(arg0), arg1 as u32, arg2 as u32),
         SYS_FCHOWNAT => {
             sys_fchownat(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as u32,
                 frame.arg3() as u32,
                 frame.arg4() as c_int,
@@ -548,20 +535,20 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_utimensat(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
-                arg2 as *const TimeSpec,
+                UserCStr::new(arg1),
+                UserPtr::new(arg2),
                 frame.arg3() as c_int,
             )
         }
-        SYS_STAT => sys_stat(current, arg0 as *const u8, arg1 as *mut Stat),
-        SYS_FSTAT => sys_fstat(current, arg0 as c_int, arg1 as *mut Stat),
-        SYS_LSTAT => sys_lstat(current, arg0 as *const u8, arg1 as *mut Stat),
+        SYS_STAT => sys_stat(current, UserCStr::new(arg0), UserPtr::new(arg1)),
+        SYS_FSTAT => sys_fstat(current, arg0 as c_int, UserPtr::new(arg1)),
+        SYS_LSTAT => sys_lstat(current, UserCStr::new(arg0), UserPtr::new(arg1)),
         SYS_NEWFSTATAT => {
             sys_newfstatat(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
-                arg2 as *mut Stat,
+                UserCStr::new(arg1),
+                UserPtr::new(arg2),
                 frame.arg3() as c_int,
             )
         }
@@ -569,16 +556,16 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_statx(
                 current,
                 arg0 as c_int,
-                arg1 as *const u8,
+                UserCStr::new(arg1),
                 arg2 as c_int,
-                frame.arg4() as *mut Statx,
+                UserPtr::new(frame.arg4()),
             )
         }
-        SYS_READLINK => sys_readlink(current, arg0 as *const u8, arg1 as *mut u8, arg2),
+        SYS_READLINK => sys_readlink(current, UserCStr::new(arg0), arg1, arg2),
         SYS_CLOSE => sys_close(current, arg0 as c_int),
-        SYS_CHDIR => sys_chdir(current, arg0 as *const u8),
+        SYS_CHDIR => sys_chdir(current, UserCStr::new(arg0)),
         SYS_FCHDIR => sys_fchdir(current, arg0 as c_int),
-        SYS_GETCWD => sys_getcwd(current, arg0 as *mut u8, arg1),
+        SYS_GETCWD => sys_getcwd(current, arg0, arg1),
         SYS_GETDENTS64 => sys_getdents64(current, arg0 as c_int, arg1 as *mut c_void, arg2),
         SYS_DUP2 => sys_dup2(current, arg0 as c_int, arg1 as c_int),
         SYS_DUP3 => sys_dup3(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
@@ -589,14 +576,14 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg0 as c_int,
                 arg1 as c_int,
                 arg2 as c_int,
-                frame.arg3() as *const EpollEvent,
+                UserPtr::new(frame.arg3()),
             )
         }
         SYS_EPOLL_WAIT => {
             sys_epoll_wait(
                 current,
                 arg0 as c_int,
-                arg1 as *mut EpollEvent,
+                arg1,
                 arg2 as c_int,
                 frame.arg3() as c_int,
             )
@@ -605,7 +592,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_epoll_pwait(
                 current,
                 arg0 as c_int,
-                arg1 as *mut EpollEvent,
+                arg1,
                 arg2 as c_int,
                 frame.arg3() as c_int,
                 frame.arg4() as *const c_void,
@@ -628,35 +615,28 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_MPROTECT => sys_mprotect(current, arg0, arg1, arg2 as c_int),
         SYS_MUNMAP => sys_munmap(current, arg0, arg1),
         SYS_MADVISE => sys_madvise(current, arg0, arg1, arg2 as c_int),
-        SYS_PIPE => sys_pipe(current, arg0 as *mut c_int),
-        SYS_PIPE2 => sys_pipe2(current, arg0 as *mut c_int, arg1 as c_int),
-        SYS_POLL => sys_poll(current, arg0 as *mut PollFd, arg1 as nfds_t, arg2 as c_int),
-        SYS_PPOLL => {
-            sys_ppoll(
-                current,
-                arg0 as *mut PollFd,
-                arg1 as nfds_t,
-                UserPtr::new(arg2),
-            )
-        }
+        SYS_PIPE => sys_pipe(current, UserPtr::new(arg0)),
+        SYS_PIPE2 => sys_pipe2(current, UserPtr::new(arg0), arg1 as c_int),
+        SYS_POLL => sys_poll(current, arg0, arg1 as nfds_t, arg2 as c_int),
+        SYS_PPOLL => sys_ppoll(current, arg0, arg1 as nfds_t, UserPtr::new(arg2)),
         SYS_PSELECT6 => {
             sys_pselect6(
                 current,
                 arg0 as c_int,
-                arg1 as *mut u8,
-                arg2 as *mut u8,
-                frame.arg3() as *mut u8,
-                frame.arg4() as *const TimeSpec,
+                arg1,
+                arg2,
+                frame.arg3(),
+                UserPtr::new(frame.arg4()),
             )
         }
         SYS_SELECT => {
             sys_select(
                 current,
                 arg0 as c_int,
-                arg1 as *mut u8,
-                arg2 as *mut u8,
-                frame.arg3() as *mut u8,
-                frame.arg4() as *const TimeVal,
+                arg1,
+                arg2,
+                frame.arg3(),
+                UserPtr::new(frame.arg4()),
             )
         }
         SYS_READV => sys_readv(current, arg0 as c_int, arg1 as *const IoVec, arg2 as c_int),
@@ -673,8 +653,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 frame,
                 arg0 as c_ulong,
                 arg1,
-                arg2 as *mut c_int,
-                child_tid as *mut c_int,
+                UserPtr::new(arg2),
+                UserPtr::new(child_tid),
                 tls as c_ulong,
             )
         }
@@ -685,52 +665,46 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_GETUID | SYS_GETEUID | SYS_GETGID | SYS_GETEGID => sys_getuid(current),
         SYS_GETGROUPS => sys_getgroups(current, arg0 as c_int),
         SYS_GETPRIORITY => sys_getpriority(current, arg0 as c_int, arg1 as c_int),
-        SYS_CAPGET => {
-            sys_capget(
-                current,
-                arg0 as *mut CapUserHeader,
-                arg1 as *mut CapUserData,
-            )
-        }
+        SYS_CAPGET => sys_capget(current, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_UMASK => sys_umask(current, arg0 as u32),
-        SYS_UNAME => sys_uname(current, arg0 as *mut UtsName),
+        SYS_UNAME => sys_uname(current, UserPtr::new(arg0)),
         SYS_SYNC => sys_sync(current),
-        SYS_SYSINFO => sys_sysinfo(current, arg0 as *mut SysInfo),
+        SYS_SYSINFO => sys_sysinfo(current, UserPtr::new(arg0)),
         SYS_FUTEX => {
             sys_futex(
                 current,
-                arg0 as *mut u32,
+                UserPtr::new(arg0),
                 arg1 as c_int,
                 arg2 as u32,
-                frame.arg3() as *const TimeSpec,
-                frame.arg4() as *mut u32,
+                UserPtr::new(frame.arg3()),
+                UserPtr::new(frame.arg4()),
                 frame.arg5() as u32,
             )
         }
         SYS_SCHED_YIELD => sys_sched_yield(current),
         SYS_SCHED_GETAFFINITY => {
-            sys_sched_getaffinity(current, arg0 as c_int, arg1, arg2 as *mut c_ulong)
+            sys_sched_getaffinity(current, arg0 as c_int, arg1, UserPtr::new(arg2))
         }
         SYS_GETRANDOM => sys_getrandom(current, arg0 as *mut c_void, arg1, arg2 as c_unsigned),
-        SYS_CLOCK_GETTIME => sys_clock_gettime(current, arg0 as c_int, arg1 as *mut TimeSpec),
-        SYS_CLOCK_GETRES => sys_clock_getres(current, arg0 as c_int, arg1 as *mut TimeSpec),
+        SYS_CLOCK_GETTIME => sys_clock_gettime(current, arg0 as c_int, UserPtr::new(arg1)),
+        SYS_CLOCK_GETRES => sys_clock_getres(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_CLOCK_NANOSLEEP => {
             sys_clock_nanosleep(
                 current,
                 arg0 as c_int,
                 arg1 as c_int,
-                arg2 as *const TimeSpec,
-                frame.arg3() as *mut TimeSpec,
+                UserPtr::new(arg2),
+                UserPtr::new(frame.arg3()),
             )
         }
-        SYS_NANOSLEEP => sys_nanosleep(current, arg0 as *const TimeSpec, arg1 as *mut TimeSpec),
+        SYS_NANOSLEEP => sys_nanosleep(current, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_KILL => sys_kill(current, arg0 as c_int, arg1 as c_int),
         SYS_RT_SIGACTION => {
             sys_rt_sigaction(
                 current,
                 arg0 as c_int,
-                arg1 as *const types::signal::SigAction,
-                arg2 as *mut types::signal::SigAction,
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
                 frame.arg3(),
             )
         }
@@ -739,40 +713,43 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_rt_sigprocmask(
                 current,
                 arg0 as c_int,
-                arg1 as *const u64,
-                arg2 as *mut u64,
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
                 frame.arg3(),
             )
         }
-        SYS_SIGALTSTACK => {
-            sys_sigaltstack(
-                current,
-                frame,
-                arg0 as *const types::signal::StackT,
-                arg1 as *mut types::signal::StackT,
-            )
-        }
+        SYS_SIGALTSTACK => sys_sigaltstack(current, frame, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_TGKILL => sys_tgkill(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_SOCKET => sys_socket(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_SHUTDOWN => sys_shutdown(current, arg0 as c_int, arg1 as c_int),
-        SYS_BIND => sys_bind(current, arg0 as c_int, arg1 as *const u8, arg2),
+        SYS_BIND => sys_bind(current, arg0 as c_int, arg1, arg2),
         SYS_LISTEN => sys_listen(current, arg0 as c_int, arg1 as c_int),
-        SYS_CONNECT => sys_connect(current, arg0 as c_int, arg1 as *const u8, arg2),
+        SYS_CONNECT => sys_connect(current, arg0 as c_int, arg1, arg2),
         SYS_GETSOCKOPT => {
             sys_getsockopt(
                 current,
                 arg0 as c_int,
                 arg1 as c_int,
                 arg2 as c_int,
-                frame.arg3() as *mut u8,
-                frame.arg4() as *mut u32,
+                UserPtr::new(frame.arg3()),
+                UserPtr::new(frame.arg4()),
             )
         }
         SYS_GETSOCKNAME => {
-            sys_getsockname(current, arg0 as c_int, arg1 as *mut u8, arg2 as *mut u32)
+            sys_getsockname(
+                current,
+                arg0 as c_int,
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
+            )
         }
         SYS_GETPEERNAME => {
-            sys_getpeername(current, arg0 as c_int, arg1 as *mut u8, arg2 as *mut u32)
+            sys_getpeername(
+                current,
+                arg0 as c_int,
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
+            )
         }
         SYS_SETSOCKOPT => {
             sys_setsockopt(
@@ -780,35 +757,42 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg0 as c_int,
                 arg1 as c_int,
                 arg2 as c_int,
-                frame.arg3() as *const u8,
+                frame.arg3(),
                 frame.arg4(),
             )
         }
-        SYS_ACCEPT => sys_accept(current, arg0 as c_int, arg1 as *mut u8, arg2 as *mut u32),
+        SYS_ACCEPT => {
+            sys_accept(
+                current,
+                arg0 as c_int,
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
+            )
+        }
         SYS_ACCEPT4 => {
             sys_accept4(
                 current,
                 arg0 as c_int,
-                arg1 as *mut u8,
-                arg2 as *mut u32,
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
                 frame.arg3() as c_int,
             )
         }
         SYS_EXECVE => {
             sys_execve(
                 current,
-                arg0 as *const u8,
-                arg1 as *const *const u8,
-                arg2 as *const *const u8,
+                UserCStr::new(arg0),
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
             )
         }
         SYS_WAIT4 => {
             sys_wait4(
                 current,
                 arg0 as c_int,
-                arg1 as *mut c_int,
+                UserPtr::new(arg1),
                 arg2 as c_int,
-                frame.arg3() as *mut RUsage,
+                UserPtr::new(frame.arg3()),
             )
         }
         SYS_FCNTL => sys_fcntl(current, arg0 as c_int, arg1 as c_int, arg2 as c_long),
@@ -821,8 +805,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 current,
                 arg0 as c_int,
                 arg1 as u32,
-                arg2 as *const RLimit,
-                frame.arg3() as *mut RLimit,
+                UserPtr::new(arg2),
+                UserPtr::new(frame.arg3()),
             )
         }
         SYS_EXIT => sys_exit(current, arg0 as c_int),

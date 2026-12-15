@@ -3,12 +3,13 @@ use crate::signal::SignalSet;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
+use crate::user::UserPtr;
 
 pub fn sys_rt_sigprocmask(
     current: &Thread,
     how: c_int,
-    set: *const u64,
-    old_set: *mut u64,
+    set: UserPtr<u64>,
+    old_set: UserPtr<u64>,
     sigset_size: usize,
 ) -> Result<SyscallResult, Errno> {
     if sigset_size != size_of::<u64>() {
@@ -18,13 +19,13 @@ pub fn sys_rt_sigprocmask(
     let new = if set.is_null() {
         None
     } else {
-        let raw = unsafe { set.read() };
+        let raw = set.read()?;
         Some(SignalSet::from_raw(raw))
     };
 
     let old = current.sigprocmask(how, new)?;
     if !old_set.is_null() {
-        unsafe { old_set.write(old.to_raw()) };
+        old_set.write(&old.to_raw())?;
     }
 
     Ok(SyscallResult::Done(0))

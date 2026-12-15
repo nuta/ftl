@@ -5,12 +5,13 @@ use crate::thread::Thread;
 use crate::types;
 use crate::types::c_int;
 use crate::types::errno::Errno;
+use crate::user::UserPtr;
 
 pub fn sys_rt_sigaction(
     current: &Thread,
     signal: c_int,
-    action: *const types::signal::SigAction,
-    old_action: *mut types::signal::SigAction,
+    action: UserPtr<types::signal::SigAction>,
+    old_action: UserPtr<types::signal::SigAction>,
     sigset_size: usize,
 ) -> Result<SyscallResult, Errno> {
     if sigset_size != size_of::<u64>() {
@@ -25,13 +26,13 @@ pub fn sys_rt_sigaction(
     let new_action = if action.is_null() {
         None
     } else {
-        let raw = unsafe { action.read() };
+        let raw = action.read()?;
         Some(SigAction::from_raw(raw))
     };
 
     let old = current.process().sigaction(signal, new_action);
     if !old_action.is_null() {
-        unsafe { old_action.write(old.to_raw()) };
+        old_action.write(&old.to_raw())?;
     }
 
     Ok(SyscallResult::Done(0))

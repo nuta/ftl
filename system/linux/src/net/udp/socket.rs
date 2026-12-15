@@ -1,6 +1,5 @@
 use alloc::sync::Arc;
 use core::cmp::min;
-use core::mem::size_of;
 
 use ftl::mutex::Mutex;
 use ftl::time::MonoTime;
@@ -24,6 +23,7 @@ use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::time::TimeVal;
 use crate::types::sys::uio::IoVec;
+use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
@@ -184,21 +184,11 @@ impl FileLike for UdpSocket {
         }
     }
 
-    fn setsockopt(
-        &self,
-        level: c_int,
-        optname: c_int,
-        optval: *const u8,
-        optlen: usize,
-    ) -> Result<(), Errno> {
+    fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => Ok(()),
             (SOL_SOCKET, SO_RCVTIMEO) => {
-                if optval.is_null() || optlen < size_of::<TimeVal>() {
-                    return Err(Errno::EINVAL);
-                }
-
-                let timeval = unsafe { optval.cast::<TimeVal>().read_unaligned() };
+                let timeval = optval.read_as::<TimeVal>()?;
                 let nanos = timeval.to_nanos().ok_or(Errno::EINVAL)?;
 
                 let mut mutable = self.mutable.lock();

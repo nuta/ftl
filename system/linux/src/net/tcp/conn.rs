@@ -32,6 +32,7 @@ use crate::types::sys::socket::SO_LINGER;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
@@ -993,12 +994,11 @@ impl FileLike for TcpConn {
         &self,
         level: c_int,
         optname: c_int,
-        optval: *const u8,
-        optlen: usize,
+        optval: UserSlice<u8>,
     ) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_LINGER) => {
-                let linger = Linger::parse(optval, optlen)?;
+                let linger = optval.read_as::<Linger>()?;
                 let mut mutable = self.mutable.lock();
 
                 if linger.l_onoff == 0 {

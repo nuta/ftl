@@ -8,19 +8,16 @@ use crate::types::sys::fcntl::O_CLOEXEC;
 use crate::types::sys::fcntl::O_NONBLOCK;
 use crate::types::sys::fcntl::O_RDONLY;
 use crate::types::sys::fcntl::O_WRONLY;
+use crate::user::UserPtr;
 use crate::vfs::Pipe;
 
 const SUPPORTED_FLAGS: c_int = O_CLOEXEC | O_NONBLOCK;
 
 pub fn sys_pipe2(
     current: &Thread,
-    pipefd: *mut c_int,
+    pipefd: UserPtr<[c_int; 2]>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
-    if pipefd.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
     if flags & !SUPPORTED_FLAGS != 0 {
         return Err(Errno::EINVAL);
     }
@@ -37,10 +34,7 @@ pub fn sys_pipe2(
         )?
     };
 
-    unsafe {
-        *pipefd = read_fd;
-        *pipefd.add(1) = write_fd;
-    }
+    pipefd.write(&[read_fd, write_fd])?;
 
     Ok(SyscallResult::Done(0))
 }

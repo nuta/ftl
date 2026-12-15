@@ -1,4 +1,4 @@
-use core::ffi::CStr;
+use alloc::vec::Vec;
 
 use super::SyscallResult;
 use crate::thread::Thread;
@@ -8,23 +8,20 @@ use crate::types::errno::Errno;
 use crate::types::sys::fcntl::AT_FDCWD;
 use crate::types::sys::fcntl::RENAME_EXCHANGE;
 use crate::types::sys::fcntl::RENAME_NOREPLACE;
+use crate::user::UserCStr;
 use crate::vfs::INode;
 use crate::vfs::RenameMode;
 use crate::vfs::is_same_fs;
 
-/// Reads a NULL-termianted string, without trailing slashes.
-fn read_path<'a>(path: *const u8) -> Result<&'a [u8], Errno> {
-    if path.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let mut path = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
+/// Reads a path, without trailing slashes.
+fn read_path(path: UserCStr) -> Result<Vec<u8>, Errno> {
+    let mut path = path.read_path()?;
     if path.is_empty() {
         return Err(Errno::ENOENT);
     }
 
     while path.len() > 1 && path.ends_with(b"/") {
-        path = &path[..path.len() - 1];
+        path.pop();
     }
 
     Ok(path)
@@ -37,9 +34,9 @@ fn is_special_name(name: &[u8]) -> bool {
 pub fn sys_renameat2(
     current: &Thread,
     old_dirfd: c_int,
-    old_path: *const u8,
+    old_path: UserCStr,
     new_dirfd: c_int,
-    new_path: *const u8,
+    new_path: UserCStr,
     flags: c_unsigned,
 ) -> Result<SyscallResult, Errno> {
     let mode = match flags {
@@ -64,8 +61,8 @@ pub fn sys_renameat2(
     };
 
     let process = current.process();
-    let (old_parent, old_name) = process.lookup_parent(old_path, old_dirfd)?;
-    let (new_parent, new_name) = process.lookup_parent(new_path, new_dirfd)?;
+    let (old_parent, old_name) = process.lookup_parent(&old_path, old_dirfd)?;
+    let (new_parent, new_name) = process.lookup_parent(&new_path, new_dirfd)?;
     if is_special_name(old_name) {
         return Err(Errno::EBUSY);
     }

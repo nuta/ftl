@@ -2,13 +2,15 @@ use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
+use crate::types::sys::socket::SockAddrIn;
 use crate::types::sys::socket::write_sockaddr;
+use crate::user::UserPtr;
 
 pub fn sys_getpeername(
     current: &Thread,
     fd: c_int,
-    addr: *mut u8,
-    addr_len: *mut u32,
+    addr: UserPtr<SockAddrIn>,
+    addr_len: UserPtr<u32>,
 ) -> Result<SyscallResult, Errno> {
     if addr.is_null() {
         return Err(Errno::EFAULT);

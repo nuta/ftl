@@ -12,6 +12,7 @@ use crate::arch::trigger_write_fault;
 use crate::arch::usercopy;
 use crate::arch::usercopy_cstr;
 use crate::types::errno::Errno;
+use crate::types::limits::PATH_MAX;
 use crate::types::sys::uio::IoVec;
 use crate::vm::PAGE_SIZE;
 use crate::vm::USER_END;
@@ -258,6 +259,12 @@ impl UserSlice<u8> {
     }
 }
 
+/// What [`UserCStr::do_read`] does when the string is too long.
+enum TooLong {
+    Error,
+    Truncate,
+}
+
 /// A NUL-terminated string in the user address space.
 #[derive(Clone, Copy)]
 pub struct UserCStr(UserPtr<u8>);
@@ -273,6 +280,16 @@ impl UserCStr {
 
     /// Reads the string into a vector up to `max_len` bytes (excluding `\0`).
     pub fn read(&self, max_len: usize) -> Result<Vec<u8>, Errno> {
+        self.do_read(max_len, TooLong::Error)
+    }
+
+    /// Same as [`UserCStr::read`], but silently truncates the string to
+    /// `max_len` bytes. The returned string is not NUL-terminated.
+    pub fn read_truncated(&self, max_len: usize) -> Result<Vec<u8>, Errno> {
+        self.do_read(max_len, TooLong::Truncate)
+    }
+
+    fn do_read(&self, max_len: usize, too_long: TooLong) -> Result<Vec<u8>, Errno> {
         let addr = self.0.addr();
         if addr < PAGE_SIZE || addr >= USER_END {
             return Err(Errno::EFAULT);
@@ -292,19 +309,26 @@ impl UserCStr {
             return Err(Errno::ENOMEM);
         }
 
-        let copied_len = unsafe { usercopy_cstr(string.as_mut_ptr(), addr as *const u8, len)? };
+        let mut copied_len = unsafe { usercopy_cstr(string.as_mut_ptr(), addr as *const u8, len)? };
         if copied_len == buf_len {
             // The string is longer than `max_len`.
-            return Err(Errno::ENAMETOOLONG);
-        }
-
-        if copied_len == len {
+            match too_long {
+                TooLong::Error => return Err(Errno::ENAMETOOLONG),
+                TooLong::Truncate => copied_len = max_len,
+            }
+        } else if copied_len == len {
             // Reached the end of the user address space.
             return Err(Errno::EFAULT);
         }
 
         unsafe { string.set_len(copied_len) };
         Ok(string)
+    }
+
+    /// Reads a path name.
+    pub fn read_path(&self) -> Result<Vec<u8>, Errno> {
+        // -1 for the NUL terminator.
+        self.read(PATH_MAX - 1)
     }
 }
 

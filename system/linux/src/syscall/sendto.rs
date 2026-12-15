@@ -8,6 +8,7 @@ use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::uio::IoVec;
+use crate::user::UserSlice;
 use crate::vfs::IoVecSlice;
 use crate::wait_queue::Sleep;
 
@@ -19,7 +20,7 @@ pub fn sys_sendto(
     buf: *const c_void,
     len: size_t,
     flags: c_int,
-    dest_addr: *const u8,
+    dest_addr: usize,
     addr_len: usize,
 ) -> Result<SyscallResult, Errno> {
     if flags & !SUPPORTED_FLAGS != 0 {
@@ -30,10 +31,11 @@ pub fn sys_sendto(
         return Err(Errno::EFAULT);
     }
 
-    let dest = if dest_addr.is_null() {
+    let dest = if dest_addr == 0 {
         None
     } else {
-        Some(SockAddr::parse(dest_addr, addr_len)?)
+        let dest_addr = UserSlice::new(dest_addr, addr_len)?;
+        Some(SockAddr::parse(dest_addr)?)
     };
 
     let iovec = IoVec {

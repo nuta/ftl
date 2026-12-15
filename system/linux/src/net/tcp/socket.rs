@@ -22,6 +22,7 @@ use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
@@ -197,8 +198,7 @@ impl FileLike for TcpSocket {
         &self,
         level: c_int,
         optname: c_int,
-        optval: *const u8,
-        optlen: usize,
+        optval: UserSlice<u8>,
     ) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => {
@@ -207,7 +207,7 @@ impl FileLike for TcpSocket {
             }
             (SOL_SOCKET, SO_LINGER) => {
                 let conn = self.as_conn()?;
-                conn.setsockopt(level, optname, optval, optlen)
+                conn.setsockopt(level, optname, optval)
             }
             (IPPROTO_TCP, TCP_NODELAY) => {
                 // We don't implement Nagle algorithm anyway.

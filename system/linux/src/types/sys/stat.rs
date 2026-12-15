@@ -1,4 +1,5 @@
 use crate::types::c_long;
+use crate::user::Pod;
 
 pub const S_IFMT: u32 = 0o170000;
 pub const S_IFIFO: u32 = 0o010000;
@@ -62,6 +63,8 @@ pub struct Stat {
     pub __unused: [i32; 2],
 }
 
+unsafe impl Pod for Stat {}
+
 impl Stat {
     pub fn new(ino: u64, mode: u32, size: usize) -> Self {
         Self {
@@ -83,6 +86,8 @@ pub struct StatxTimestamp {
     pub tv_nsec: u32,
     pub __reserved: i32,
 }
+
+unsafe impl Pod for StatxTimestamp {}
 
 impl StatxTimestamp {
     pub fn new(sec: i64, nsec: i64) -> Self {
@@ -122,3 +127,5 @@ pub struct Statx {
     pub stx_dio_offset_align: u32,
     pub __spare3: [u64; 12],
 }
+
+unsafe impl Pod for Statx {}
