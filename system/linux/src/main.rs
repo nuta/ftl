@@ -131,6 +131,7 @@ fn main(cmdline: &[u8]) {
 
     let net = parse_cmdline(cmdline, b"ftl.net").expect("failed to parse cmdline");
     let nic_id = parse_cmdline(cmdline, b"ftl.nic").expect("failed to parse cmdline");
+    let ports = parse_cmdline(cmdline, b"ftl.ports").expect("failed to parse cmdline");
 
     let blk_id = parse_cmdline(cmdline, b"ftl.blk").expect("failed to parse cmdline");
     let root_blk = match blk_id {
@@ -142,9 +143,9 @@ fn main(cmdline: &[u8]) {
         None => None,
     };
 
-    let network = match (net, nic_id) {
-        (Some(value), _) => panic!("unknown ftl.net: {:?}", value),
-        (None, Some(nic_id)) => {
+    let network = match (net, nic_id, ports) {
+        (Some(value), _, _) => panic!("unknown ftl.net: {:?}", value),
+        (None, Some(nic_id), Some(ports)) => {
             // This is a container system.
 
             // Parse "ftl.nic".
@@ -152,10 +153,7 @@ fn main(cmdline: &[u8]) {
             let nic_id = nic_id.parse().expect("invalid ftl.nic");
 
             // Parse "ftl.ports".
-            let ports_bytes = parse_cmdline(cmdline, b"ftl.ports")
-                .expect("failed to parse cmdline")
-                .expect("ftl.ports not found in cmdline");
-            let ports = str::from_utf8(ports_bytes).expect("invalid ftl.ports");
+            let ports = str::from_utf8(ports).expect("invalid ftl.ports");
             let (port_min, port_max) = ports.split_once('-').expect("invalid ftl.ports");
             let port_min = port_min.parse().expect("invalid ftl.ports");
             let port_max = port_max.parse().expect("invalid ftl.ports");
@@ -163,9 +161,11 @@ fn main(cmdline: &[u8]) {
             let nic = unsafe { Nic::from_handle(HandleId::new(nic_id)) };
             net::TcpIp::new(nic, None, port_min, port_max)
         }
-        (None, None) => {
+        (None, Some(nic_id), None) => {
             // Instantiate a NIC for the host system.
-            let pnic = unsafe { Nic::from_handle(HandleId::new(5)) };
+            let nic_id = str::from_utf8(nic_id).expect("invalid ftl.nic");
+            let nic_id = nic_id.parse().expect("invalid ftl.nic");
+            let pnic = unsafe { Nic::from_handle(HandleId::new(nic_id)) };
             let nic = net::create_init_nic(&pnic, net::INIT_PORT_MIN, net::INIT_PORT_MAX)
                 .expect("failed to create init NIC");
 
@@ -175,6 +175,10 @@ fn main(cmdline: &[u8]) {
                 net::INIT_PORT_MIN,
                 net::INIT_PORT_MAX,
             )
+        }
+        (None, None, _) => {
+            let nic = Nic::create_virtual().expect("failed to create NIC");
+            net::TcpIp::new(nic, None, net::INIT_PORT_MIN, net::INIT_PORT_MAX)
         }
     };
 

@@ -35,6 +35,7 @@ struct Aligned<const N: usize>([u8; N]);
 static SYSTEM_ELF: Aligned<{ include_bytes!("../../system.elf").len() }> =
     Aligned(*include_bytes!("../../system.elf"));
 
+const NIC_HANDLE_ID: HandleId = HandleId::new(5);
 const BLK_HANDLE_ID: HandleId = HandleId::new(6);
 const CMDLINE_MAX: usize = 1024;
 
@@ -172,6 +173,10 @@ pub fn load(bootinfo: &BootInfo, root_blk: Option<Blk>) {
     let bootinfo_cmdline = str::from_utf8(&bootinfo.cmdline).expect("non-UTF-8 cmdline");
     let mut cmdline: ArrayString<CMDLINE_MAX> =
         ArrayString::try_from(bootinfo_cmdline).expect("too long cmdline");
+    let pnic = GLOBAL_NIC.lock().clone();
+    if pnic.is_some() {
+        write!(cmdline, " ftl.nic={}", NIC_HANDLE_ID.as_usize()).expect("too long cmdline");
+    }
     if root_blk.is_some() {
         write!(cmdline, " ftl.blk={}", BLK_HANDLE_ID.as_usize()).expect("too long cmdline");
     }
@@ -189,11 +194,10 @@ pub fn load(bootinfo: &BootInfo, root_blk: Option<Blk>) {
     hspace.insert_at(HandleId::new(3), image_handle).unwrap();
     hspace.insert_at(HandleId::new(4), console_handle).unwrap();
 
-    let pnic = GLOBAL_NIC.lock().clone();
     if let Some(pnic) = pnic {
         let pnic = SharedRef::new(Nic::new(pnic)).unwrap();
         let pnic_handle = Handle::new(pnic, HandleRight::READ | HandleRight::WRITE);
-        hspace.insert_at(HandleId::new(5), pnic_handle).unwrap();
+        hspace.insert_at(NIC_HANDLE_ID, pnic_handle).unwrap();
     }
 
     if let Some(blk) = root_blk {
