@@ -662,14 +662,20 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_READV => sys_readv(current, arg0 as c_int, arg1 as *const IoVec, arg2 as c_int),
         SYS_WRITEV => sys_writev(current, arg0 as c_int, arg1 as *const IoVec, arg2 as c_int),
         SYS_CLONE => {
+            // The order is arch-dependent for historical reasons. Fun trivia!
+            #[cfg(target_arch = "x86_64")]
+            let (child_tid, tls) = (frame.arg3(), frame.arg4());
+            #[cfg(target_arch = "aarch64")]
+            let (tls, child_tid) = (frame.arg3(), frame.arg4());
+
             sys_clone(
                 current,
                 frame,
                 arg0 as c_ulong,
                 arg1,
                 arg2 as *mut c_int,
-                frame.arg3() as *mut c_int,
-                frame.arg4() as c_ulong,
+                child_tid as *mut c_int,
+                tls as c_ulong,
             )
         }
         SYS_FORK | SYS_VFORK => sys_fork(current, frame),

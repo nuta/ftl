@@ -104,7 +104,7 @@ impl ImageFs {
         let data_off = inode.data_off as usize;
 
         let mut stat = Stat::new(ino as u64, inode.mode, inode.size as usize);
-        stat.st_nlink = inode.nlink as u64;
+        stat.st_nlink = inode.nlink.into();
         stat.st_atime = inode.mtime;
         stat.st_mtime = inode.mtime;
         stat.st_ctime = inode.mtime;

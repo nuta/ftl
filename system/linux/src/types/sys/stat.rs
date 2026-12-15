@@ -13,6 +13,7 @@ pub const UTIME_OMIT: c_long = 0x3ffffffe;
 
 pub const STATX_BASIC_STATS: u32 = 0x7ff;
 
+#[cfg(target_arch = "x86_64")]
 #[derive(Debug, Clone, Copy, Default)]
 #[repr(C)]
 pub struct Stat {
@@ -34,6 +35,31 @@ pub struct Stat {
     pub st_ctime: i64,
     pub st_ctime_nsec: i64,
     pub __unused: [i64; 3],
+}
+
+#[cfg(target_arch = "aarch64")]
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(C)]
+pub struct Stat {
+    pub st_dev: u64,
+    pub st_ino: u64,
+    pub st_mode: u32,
+    pub st_nlink: u32,
+    pub st_uid: u32,
+    pub st_gid: u32,
+    pub st_rdev: u64,
+    pub __pad1: u64,
+    pub st_size: i64,
+    pub st_blksize: i32,
+    pub __pad2: i32,
+    pub st_blocks: i64,
+    pub st_atime: i64,
+    pub st_atime_nsec: i64,
+    pub st_mtime: i64,
+    pub st_mtime_nsec: i64,
+    pub st_ctime: i64,
+    pub st_ctime_nsec: i64,
+    pub __unused: [i32; 2],
 }
 
 impl Stat {
