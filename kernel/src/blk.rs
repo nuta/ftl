@@ -30,7 +30,9 @@ type Driver = Box<dyn blk::Driver<Token = ftl_blkmux::Slot>>;
 type Device = ftl_blkmux::Device<SharedRef<Poll>, Ctx>;
 
 static BLK_DEVICE_PROBERS: &[fn(&ftl_driver::device::Device) -> Option<Driver>] = &[
+    #[cfg(feature = "virtio_blk")]
     probe_blk_driver::<virtio_blk::VirtioBlk<ftl_blkmux::Slot>>,
+    #[cfg(feature = "virtio_scsi")]
     probe_blk_driver::<virtio_scsi::VirtioScsi<ftl_blkmux::Slot>>,
 ];
 static DEVICES: SpinLock<ArrayMap<u8, Arc<Device>, MAX_DEVICES>> = SpinLock::new(ArrayMap::new());

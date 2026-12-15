@@ -18,10 +18,14 @@ ftl_types = { workspace = true }
 ftl_driver = { workspace = true }
 ftl_netmux = { workspace = true }
 ftl_blkmux = { workspace = true }
-virtio_net = { workspace = true }
-virtio_blk = { workspace = true }
-virtio_scsi = { workspace = true }
+virtio_net = { workspace = true, optional = true }
+virtio_blk = { workspace = true, optional = true }
+virtio_scsi = { workspace = true, optional = true }
 hashbrown = { workspace = true }
 
 [features]
+default = ["virtio_net", "virtio_blk", "virtio_scsi"]
+virtio_net = ["dep:virtio_net"]
+virtio_blk = ["dep:virtio_blk"]
+virtio_scsi = ["dep:virtio_scsi"]
 embed_system_elf = []

@@ -35,8 +35,10 @@ pub const RX_BUFFER_SIZE: usize = 2048;
 type NetDriver = Box<dyn net::Driver<Notifier = PollNotifier>>;
 
 /// The list of network device drivers.
-static NET_DEVICE_PROBERS: &[fn(&Device) -> Option<NetDriver>] =
-    &[probe_net_driver::<virtio_net::VirtioNet<PollNotifier>>];
+static NET_DEVICE_PROBERS: &[fn(&Device) -> Option<NetDriver>] = &[
+    #[cfg(feature = "virtio_net")]
+    probe_net_driver::<virtio_net::VirtioNet<PollNotifier>>,
+];
 
 pub static DRIVER_ENV: DriverEnv = DriverEnv::new();
 
