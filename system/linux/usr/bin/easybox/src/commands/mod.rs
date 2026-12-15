@@ -8,3 +8,4 @@ pub mod ls;
 pub mod meow;
 pub mod nc;
 pub mod pwd;
+pub mod sh;

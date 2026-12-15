@@ -11,18 +11,22 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let name = &args[1];
-    match name.as_str() {
-        "bench" => commands::bench::main(&args[2..]),
-        "cat" => commands::cat::main(&args[2..]),
-        "container" => commands::container::main(&args[2..]),
-        "echo" => commands::echo::main(&args[2..]),
-        "exit" => commands::exit::main(&args[2..]),
-        "httpd" => commands::httpd::main(&args[2..]),
-        "ls" => commands::ls::main(&args[2..]),
-        "meow" => commands::meow::main(&args[2..]),
-        "nc" => commands::nc::main(&args[2..]),
-        "pwd" => commands::pwd::main(&args[2..]),
+    run(&args[1], &args[2..])
+}
+
+fn run(name: &str, args: &[String]) -> ExitCode {
+    match name {
+        "bench" => commands::bench::main(args),
+        "cat" => commands::cat::main(args),
+        "container" => commands::container::main(args),
+        "echo" => commands::echo::main(args),
+        "exit" => commands::exit::main(args),
+        "httpd" => commands::httpd::main(args),
+        "ls" => commands::ls::main(args),
+        "meow" => commands::meow::main(args),
+        "nc" => commands::nc::main(args),
+        "pwd" => commands::pwd::main(args),
+        "sh" => commands::sh::main(args),
         "" => {
             eprintln!("usage: easybox <command> [args...]");
             ExitCode::FAILURE
