@@ -138,6 +138,16 @@ pub struct FaultFrame {
     pub r15: usize,
 }
 
+impl FaultFrame {
+    pub fn pc(&self) -> usize {
+        self.rip
+    }
+
+    pub fn sp(&self) -> usize {
+        self.rsp
+    }
+}
+
 static_assert!(offset_of!(FaultFrame, rdi) == 0);
 static_assert!(offset_of!(FaultFrame, rax) == size_of::<ftl_types::thread::FaultFrame>());
 

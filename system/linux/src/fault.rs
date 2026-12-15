@@ -27,7 +27,7 @@ enum FaultResult {
 
 fn do_handle_fault(frame: &mut FaultFrame, current: &Thread, in_system: bool) -> FaultResult {
     let fault = frame.fault;
-    let rip = frame.rip;
+    let pc = frame.pc();
     let addr = frame.addr;
     let info = frame.info;
 
@@ -54,7 +54,7 @@ fn do_handle_fault(frame: &mut FaultFrame, current: &Thread, in_system: bool) ->
             "pid {}: {:?} in the system: pc={:#x}, addr={:#x}, info={:#x}",
             current.process().id().as_int(),
             fault,
-            rip,
+            pc,
             addr,
             info
         );
@@ -73,10 +73,10 @@ fn do_handle_fault(frame: &mut FaultFrame, current: &Thread, in_system: bool) ->
         }
         Fault::GeneralProtectionFault => (Signal::SEGV, SI_KERNEL, 0),
         Fault::StackSegmentFault => (Signal::BUS, SI_KERNEL, 0),
-        Fault::DivideError => (Signal::FPE, FPE_INTDIV, rip),
-        Fault::FloatingPointError | Fault::SimdFloatingPoint => (Signal::FPE, 0, rip),
-        Fault::InvalidOpcode => (Signal::ILL, ILL_ILLOPN, rip),
-        Fault::Debug => (Signal::TRAP, TRAP_BRKPT, rip),
+        Fault::DivideError => (Signal::FPE, FPE_INTDIV, pc),
+        Fault::FloatingPointError | Fault::SimdFloatingPoint => (Signal::FPE, 0, pc),
+        Fault::InvalidOpcode => (Signal::ILL, ILL_ILLOPN, pc),
+        Fault::Debug => (Signal::TRAP, TRAP_BRKPT, pc),
         Fault::Breakpoint => (Signal::TRAP, SI_KERNEL, 0),
         Fault::AlignmentCheck => (Signal::BUS, BUS_ADRALN, 0),
     };
@@ -97,11 +97,13 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
     if current.enter_fault_handler() {
         panic!(
             "nested fault: {:?}: pc={:#x}, addr={:#x}",
-            frame.fault, frame.rip, frame.addr
+            frame.fault,
+            frame.pc(),
+            frame.addr
         );
     }
 
-    let in_system = system_sp.wrapping_sub(frame.rsp) < SYSTEM_STACK_SIZE;
+    let in_system = system_sp.wrapping_sub(frame.sp()) < SYSTEM_STACK_SIZE;
     match do_handle_fault(frame, current, in_system) {
         FaultResult::Resolved => {
             current.leave_fault_handler();
@@ -128,7 +130,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
                 "pid {}: killed by {:?}: pc={:#x}, addr={:#x}",
                 current.process().id().as_int(),
                 signal,
-                frame.rip,
+                frame.pc(),
                 siginfo.addr,
             );
         }

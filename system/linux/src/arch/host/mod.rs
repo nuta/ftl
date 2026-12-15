@@ -53,6 +53,16 @@ pub struct FaultFrame {
     pub info: usize,
 }
 
+impl FaultFrame {
+    pub fn pc(&self) -> usize {
+        self.rip
+    }
+
+    pub fn sp(&self) -> usize {
+        self.rsp
+    }
+}
+
 pub const FAULT_REGS_SIZE: usize = 0;
 
 pub unsafe fn usercopy(dst: *mut u8, src: *const u8, len: usize) -> usize {
