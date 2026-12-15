@@ -41,10 +41,21 @@ pub struct SyscallRegs {
     pub a5: usize,
 }
 
+#[cfg(target_arch = "x86_64")]
 #[repr(C)]
 pub struct SyscallFrame {
     pub rsp: usize,
     pub rip: usize,
+}
+
+#[cfg(target_arch = "aarch64")]
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SyscallFrame {
+    pub regs: [usize; 31],
+    pub sp: usize,
+    pub pc: usize,
+    pub pstate: usize,
 }
 
 /// The user fault type.
@@ -68,6 +79,7 @@ pub const X64_USER_CS: usize = 0x2b;
 #[cfg(target_arch = "x86_64")]
 pub const X64_USER_SS: usize = 0x23;
 
+#[cfg(target_arch = "x86_64")]
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct FaultFrame {
@@ -81,6 +93,22 @@ pub struct FaultFrame {
     pub fault: Fault,
     pub addr: usize,
     pub info: usize,
+}
+
+#[cfg(target_arch = "aarch64")]
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FaultFrame {
+    // The same layout as SyscallFrame. The order is important!
+    pub regs: [usize; 31],
+    pub sp: usize,
+    pub pc: usize,
+    pub pstate: usize,
+    pub fault: Fault,
+    pub addr: usize,
+    pub info: usize,
+    /// A padding to keep the frame 16-byte aligned.
+    pub reserved: usize,
 }
 
 /// The details of a page fault, stored in [`FaultFrame::info`].

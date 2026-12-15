@@ -75,6 +75,7 @@ fn do_handle_syscall() -> Resched {
         Some(Syscall::BlkSubscribe) => crate::blk::sys_blk_subscribe(&thread, &regs),
         Some(Syscall::BlkShare) => crate::blk::sys_blk_share(&thread, &regs),
         Some(Syscall::BlkInfo) => crate::blk::sys_blk_info(&thread, &regs),
+        Some(Syscall::ThreadJump) => Err(ErrorCode::Unsupported),
         None => Err(ErrorCode::UnknownSyscall),
     };
 
