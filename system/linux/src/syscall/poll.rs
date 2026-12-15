@@ -46,6 +46,10 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
 
     // Open files to be polled.
     let mut files = Vec::new();
+    if files.try_reserve_exact(fds.len()).is_err() {
+        return Err(Errno::ENOMEM);
+    }
+
     let fd_table = process.fd_table().lock();
     let mut bad_fds: c_long = 0;
     for e in fds.iter_mut() {
@@ -63,8 +67,9 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
         return Ok(bad_fds);
     }
 
-    if timeout == 0 {
-        return scan_pollfds(fds, &files);
+    let n = scan_pollfds(fds, &files)?;
+    if n > 0 || timeout == 0 {
+        return Ok(n);
     }
 
     let deadline = if let Ok(timeout) = timeout.try_into() {
