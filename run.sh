@@ -54,4 +54,7 @@ else
 fi
 
 set +e
+echo
+echo "Starting $qemu"
+echo
 "$qemu" "${qemuflags[@]}"
