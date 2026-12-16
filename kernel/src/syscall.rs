@@ -2,7 +2,6 @@ use ftl_types::error::ErrorCode;
 use ftl_types::syscall::Syscall;
 
 use crate::arch::get_cpuvar;
-use crate::scheduler;
 use crate::scheduler::Resched;
 
 pub enum SyscallOutput {
@@ -11,7 +10,7 @@ pub enum SyscallOutput {
     Exited,
 }
 
-fn do_handle_syscall() -> Resched {
+pub fn handle_syscall() -> Resched {
     let cpuvar = get_cpuvar();
 
     // SAFETY: We're in a thread context, and context switch doesn't happen
@@ -92,11 +91,4 @@ fn do_handle_syscall() -> Resched {
 
     arch_thread.set_syscall_retval(retval);
     Resched::Runnable
-}
-
-pub extern "C" fn handle_syscall() -> ! {
-    // `return_to_user` won't return. To make sure all objects are dropped,
-    // do not add any more logic to this function.
-    let resched = do_handle_syscall();
-    scheduler::return_to_user(resched);
 }

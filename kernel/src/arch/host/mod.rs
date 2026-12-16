@@ -1,5 +1,4 @@
 use alloc::borrow::Cow;
-use core::convert::Infallible;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_types::error::ErrorCode;
@@ -21,10 +20,6 @@ pub const MIN_PAGE_SIZE: usize = 4096;
 pub const NUM_CPUS_MAX: usize = 1;
 pub const USER_ADDR_END: usize = 0x8000_0000;
 pub const DIRECT_MAP_END: PAddr = PAddr::new(usize::MAX);
-
-pub fn idle() {
-    todo!()
-}
 
 pub fn cpu_kick(_cpu_id: CpuId) {}
 
@@ -138,10 +133,6 @@ impl Thread {
     pub fn restore_fpu(&self) {
         todo!()
     }
-
-    pub fn enter(_thread: *const Thread) -> Result<Infallible, ErrorCode> {
-        todo!()
-    }
 }
 
 pub struct CpuVar {}
@@ -162,7 +153,8 @@ pub fn set_cpuvar(_cpu_id: CpuId, _cpuvar: crate::cpuvar::CpuVar) {
 
 #[unsafe(no_mangle)]
 pub fn host_handle_syscall() -> ! {
-    crate::syscall::handle_syscall()
+    crate::syscall::handle_syscall();
+    todo!()
 }
 
 #[unsafe(no_mangle)]
@@ -185,11 +177,13 @@ pub fn host_handle_page_fault(fault_addr: UAddr, info: PageFaultInfo) -> Result<
 }
 
 #[unsafe(no_mangle)]
-pub fn main() -> ! {
+pub fn main() {
     crate::boot::boot(BootInfo {
         cmdline: Cow::Borrowed(b""),
         free_rams: ArrayVec::new(),
         modules: ArrayVec::new(),
         reserved_regions: ArrayVec::new(),
     });
+
+    todo!()
 }

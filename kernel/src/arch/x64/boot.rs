@@ -12,6 +12,7 @@ use super::vmspace::BOOT_PML4;
 use super::vmspace::KERNEL_BASE;
 use crate::address::PAddr;
 use crate::cpuvar::CpuId;
+use crate::scheduler::Resched;
 
 extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
     super::console::init();
@@ -52,6 +53,7 @@ extern "C" fn rust_boot(multiboot_magic: u32, start_info: u32) -> ! {
         .expect("too many reserved regions");
 
     crate::boot::boot(bootinfo);
+    super::thread::return_to_user(Resched::Init);
 }
 
 pub(super) fn init_cpu(cpu_id: CpuId, stack_top: u64) {

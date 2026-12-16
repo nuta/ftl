@@ -21,6 +21,9 @@ use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::USER_ADDR_END;
 use crate::memory::PAGE_ALLOCATOR;
 use crate::memory::PageType;
+use crate::scheduler;
+use crate::scheduler::Dispatch;
+use crate::scheduler::Resched;
 
 pub(super) const XSTATE_MASK: u64 = (1 << 0) | (1 << 1); // x87 | SSE
 pub(super) const MXCSR_INIT: u32 = 0x1f80; // All exceptions masked.
@@ -283,5 +286,36 @@ impl Thread {
                 options(noreturn)
             );
         }
+    }
+}
+
+/// Switches to the next thread.
+///
+/// # Note
+///
+/// This function never returns. Drop lock guards before calling it.
+pub(super) fn return_to_user(resched: Resched) -> ! {
+    let mut resched = resched;
+    loop {
+        let thread = match scheduler::schedule(resched) {
+            Dispatch::Thread(thread) => thread,
+            Dispatch::Idle => {
+                super::idle();
+                resched = Resched::Init;
+                continue;
+            }
+        };
+
+        let current = &super::get_cpuvar().current_thread;
+        let arch_thread = current.prepare_enter(thread);
+        let Err(err) = Thread::enter(arch_thread);
+
+        // Failed to enter the thread due to its invalid state. Terminate it.
+        trace!("failed to enter a thread, terminating it: {:?}", err);
+        if let Err(err) = current.thread().exit() {
+            trace!("failed to exit the thread: {:?}", err);
+        }
+
+        resched = Resched::Block;
     }
 }

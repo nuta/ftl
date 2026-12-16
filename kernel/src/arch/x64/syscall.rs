@@ -12,8 +12,8 @@ use super::gdt::GDT_USER_DS;
 use super::msr::rdmsr;
 use super::msr::wrmsr;
 use super::thread::Thread;
+use super::thread::return_to_user;
 use crate::cpuvar::CpuVar;
-use crate::scheduler;
 use crate::scheduler::Resched;
 
 pub(super) const USER_RFLAGS: u64 = 0x202;
@@ -28,7 +28,14 @@ pub(super) fn try_exit_current() {
 
 extern "C" fn do_syscall_copy_recover() -> ! {
     try_exit_current();
-    scheduler::return_to_user(Resched::Runnable)
+    return_to_user(Resched::Runnable)
+}
+
+extern "C" fn handle_syscall() -> ! {
+    // `return_to_user` won't return. To make sure all objects are dropped,
+    // do not add any more logic to this function.
+    let resched = crate::syscall::handle_syscall();
+    return_to_user(resched)
 }
 
 #[unsafe(naked)]
@@ -136,7 +143,7 @@ extern "C" fn syscall_handler() -> ! {
         "mov r11, {user_rflags}", // user RFLAGS (for syscall handler)
         "swapgs",
         "sysretq",
-        handle_syscall = sym crate::syscall::handle_syscall,
+        handle_syscall = sym handle_syscall,
         ftl_syscall_base = const Syscall::BASE as isize,
         user_rflags = const USER_RFLAGS,
         current_thread_offset = const offset_of!(CpuVar, current_thread),

@@ -7,7 +7,6 @@ use ftl_arrayvec::ArrayVec;
 use crate::address::PAddr;
 use crate::arch;
 use crate::cpuvar::CpuId;
-use crate::scheduler::Resched;
 
 pub struct FreeRam {
     pub addr: PAddr,
@@ -51,7 +50,7 @@ fn override_bootinfo(bootinfo: &mut BootInfo) {
 }
 
 /// The entry point for the primary/first CPU.
-pub fn boot(mut bootinfo: BootInfo) -> ! {
+pub fn boot(mut bootinfo: BootInfo) {
     crate::memory::init(&mut bootinfo);
     override_bootinfo(&mut bootinfo);
     crate::cpuvar::init(CpuId::BSP);
@@ -68,14 +67,11 @@ pub fn boot(mut bootinfo: BootInfo) -> ! {
     crate::arch::start_secondary_cpus();
 
     trace!("kernel is ready");
-    crate::scheduler::return_to_user(Resched::Init);
 }
 
 /// The entry point for secondary CPUs.
-pub fn boot_secondary(cpu_id: CpuId) -> ! {
+pub fn boot_secondary(cpu_id: CpuId) {
     crate::cpuvar::init(cpu_id);
     crate::arch::set_cpu_online(cpu_id);
     trace!("CPU {} is online", cpu_id.as_usize());
-
-    crate::scheduler::return_to_user(Resched::Init);
 }

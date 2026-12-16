@@ -24,6 +24,7 @@ use crate::address::PAddr;
 use crate::cpuvar::CpuId;
 use crate::memory::PAGE_ALLOCATOR;
 use crate::memory::PageType;
+use crate::scheduler::Resched;
 
 const TRAMPOLINE_PADDR: usize = 0x8000;
 
@@ -157,6 +158,7 @@ extern "C" fn rust_ap_boot(stack_top: u64) -> ! {
 
     super::boot::init_cpu(cpu_id, stack_top);
     crate::boot::boot_secondary(cpu_id);
+    super::thread::return_to_user(Resched::Init);
 }
 
 fn halt_cpu() -> ! {

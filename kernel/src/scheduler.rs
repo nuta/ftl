@@ -127,17 +127,21 @@ pub enum Resched {
     Block,
 }
 
-/// Schedules a new thread to run, leave the kernel, and jumps to it.
-///
-/// The kernel will be resumed when an exception or interrupt occurs.
-///
-/// Unlike traditional operating systems, this function never returns because of
-/// the single kernel stack design.
-pub fn return_to_user(resched: Resched) -> ! {
+/// What the arch should run next.
+pub enum Dispatch {
+    /// Switch to this thread.
+    Thread(SharedRef<Thread>),
+    /// Enter the idle loop and wait for interrupts.
+    Idle,
+}
+
+/// Schedules the next thread to run.
+#[inline(always)]
+pub fn schedule(resched: Resched) -> Dispatch {
     let cpuvar = arch::get_cpuvar();
     let current = &cpuvar.current_thread;
 
-    let mut now = arch::monotime_read();
+    let now = arch::monotime_read();
     let mut continue_current = None;
     if !matches!(resched, Resched::Init) {
         let thread = current.thread();
@@ -170,44 +174,33 @@ pub fn return_to_user(resched: Resched) -> ! {
         }
     }
 
-    loop {
-        // Find the next thread to switch to.
-        let next = if let Some(thread) = continue_current.take() {
-            thread
-        } else {
-            loop {
-                let Some(thread) = SCHEDULER.pop(now) else {
-                    // No threads to run. Enter the idle loop.
-                    arch::idle();
-                    now = arch::monotime_read();
-                    continue;
-                };
+    // Find the next thread to switch to.
+    let next = if let Some(thread) = continue_current.take() {
+        thread
+    } else {
+        loop {
+            let Some(thread) = SCHEDULER.pop(now) else {
+                // No threads to run. Enter the idle loop.
+                return Dispatch::Idle;
+            };
 
-                // Try resuming the thread if it is blocked.
-                thread.try_wake();
+            // Try resuming the thread if it is blocked.
+            thread.try_wake();
 
-                // The thread can be blocked while in the runqueue. Make sure it
-                // is still runnable.
-                if thread.is_runnable() {
-                    thread.restore_fpu();
-                    cpuvar.slice_started_at.set(now);
-                    break thread;
-                }
+            // The thread can be blocked while in the runqueue. Make sure it
+            // is still runnable.
+            if thread.is_runnable() {
+                thread.restore_fpu();
+                cpuvar.slice_started_at.set(now);
+                break thread;
             }
-        };
-
-        // Set the timer to preempt the thread.
-        timer::arm(cpuvar.slice_started_at.get() + TIME_SLICE);
-
-        // Jump into the next thread. This function does not return on success.
-        cpuvar.switched_at.set(now);
-        cpuvar.need_reschedule.set(false);
-        let Err(err) = current.enter(next);
-
-        // Failed to enter the thread due to its invalid state. Terminate it.
-        trace!("failed to enter a thread, terminating it: {:?}", err);
-        if let Err(err) = current.thread().exit() {
-            trace!("failed to exit the thread: {:?}", err);
         }
-    }
+    };
+
+    // Set the timer to preempt the thread.
+    timer::arm(cpuvar.slice_started_at.get() + TIME_SLICE);
+
+    cpuvar.switched_at.set(now);
+    cpuvar.need_reschedule.set(false);
+    Dispatch::Thread(next)
 }
