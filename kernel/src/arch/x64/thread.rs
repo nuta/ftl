@@ -14,6 +14,7 @@ use ftl_utils::alignment::is_aligned;
 use super::gdt::GDT_USER_CS;
 use super::gdt::GDT_USER_DS;
 use super::vmspace::vaddr2paddr;
+use crate::address::UAddr;
 use crate::address::USlice;
 use crate::address::VAddr;
 use crate::arch;
@@ -221,6 +222,10 @@ impl Thread {
 
     pub fn restore_fpu(&self) {
         xrstor(self.xsave_ptr);
+    }
+
+    pub fn jump(&mut self, _frame: UAddr) -> Result<(), ErrorCode> {
+        Err(ErrorCode::Unsupported)
     }
 
     pub fn enter(thread: *const Thread) -> Result<Infallible, ErrorCode> {

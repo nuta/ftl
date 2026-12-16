@@ -419,6 +419,16 @@ pub fn sys_thread_copy_regs(
     Ok(SyscallOutput::Done(0))
 }
 
+pub fn sys_thread_jump(
+    _current: &SharedRef<Thread>,
+    current_arch: &mut arch::Thread,
+    ctx: &SyscallRegs,
+) -> Result<SyscallOutput, ErrorCode> {
+    let frame = UAddr::new(ctx.a0);
+    current_arch.jump(frame)?;
+    Ok(SyscallOutput::Jumped)
+}
+
 pub fn sys_thread_exit(
     current: &SharedRef<Thread>,
     ctx: &SyscallRegs,

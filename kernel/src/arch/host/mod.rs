@@ -126,6 +126,10 @@ impl Thread {
         todo!()
     }
 
+    pub fn jump(&mut self, _frame: UAddr) -> Result<(), ErrorCode> {
+        todo!()
+    }
+
     pub fn save_fpu(&self) {
         todo!()
     }

@@ -9,6 +9,7 @@ else
   cmdline="ftl.run=/usr/bin/easybox ftl.arg=sh"
 fi
 
+export ARCH=${ARCH:-x64}
 ./build.sh
 
 qemuflags=()
@@ -17,7 +18,6 @@ qemuflags+=(-cpu qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp)
 qemuflags+=(-kernel ftl.elf -initrd system.elf -append "$cmdline")
 qemuflags+=(--no-reboot -gdb tcp::7778)
 qemuflags+=(-d cpu_reset,unimp,guest_errors -D qemu.log)
-qemuflags+=(-device isa-debug-exit,iobase=0x501,iosize=0x04)
 qemuflags+=(-netdev user,id=net0,hostfwd=tcp:127.0.0.1:30080-:80)
 qemuflags+=(-device virtio-net-device,netdev=net0)
 qemuflags+=(-object filter-dump,id=filter0,netdev=net0,file=network.pcap)
@@ -36,4 +36,4 @@ else
 fi
 
 set +e
-qemu-system-x86_64 "${qemuflags[@]}"
+"$qemu" "${qemuflags[@]}"

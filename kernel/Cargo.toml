@@ -23,6 +23,9 @@ virtio_blk = { workspace = true, optional = true }
 virtio_scsi = { workspace = true, optional = true }
 hashbrown = { workspace = true }
 
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+ftl_dtb_parser = { workspace = true }
+
 [features]
 default = ["virtio_net", "virtio_blk", "virtio_scsi"]
 virtio_net = ["dep:virtio_net"]
