@@ -8,6 +8,7 @@ pub enum SyscallOutput {
     Done(usize),
     Blocked,
     Exited,
+    Jumped,
 }
 
 pub fn handle_syscall() -> Resched {
