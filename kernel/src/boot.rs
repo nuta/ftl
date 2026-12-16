@@ -30,6 +30,14 @@ impl Module {
 }
 
 pub const NUM_MODULES_MAX: usize = 8;
+pub const NUM_VIRTIO_MMIO_MAX: usize = 32;
+
+/// A virtio-mmio device described by the firmware (e.g. device tree).
+pub struct VirtioMmio {
+    pub base: PAddr,
+    pub size: usize,
+    pub irq: u8,
+}
 
 pub struct BootInfo {
     pub cmdline: Cow<'static, [u8]>,
@@ -37,6 +45,7 @@ pub struct BootInfo {
     pub modules: ArrayVec<Module, NUM_MODULES_MAX>,
     pub free_rams: ArrayVec<FreeRam, 8>,
     pub reserved_regions: ArrayVec<Range<PAddr>, { NUM_MODULES_MAX + 3 }>,
+    pub virtio_mmio: ArrayVec<VirtioMmio, NUM_VIRTIO_MMIO_MAX>,
 }
 
 fn override_bootinfo(bootinfo: &mut BootInfo) {
@@ -55,7 +64,7 @@ pub fn boot(mut bootinfo: BootInfo) {
     override_bootinfo(&mut bootinfo);
     crate::cpuvar::init(CpuId::BSP);
     crate::arch::set_cpu_online(CpuId::BSP);
-    let root_blk = crate::driver::init(&bootinfo.cmdline);
+    let root_blk = crate::driver::init(&bootinfo.cmdline, bootinfo.virtio_mmio.as_slice());
     crate::loader::load(&bootinfo, root_blk);
 
     // crate::loader copies the modules into VMOs. We can reuse the regions as

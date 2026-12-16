@@ -187,6 +187,7 @@ pub fn main() {
         free_rams: ArrayVec::new(),
         modules: ArrayVec::new(),
         reserved_regions: ArrayVec::new(),
+        virtio_mmio: ArrayVec::new(),
     });
 
     todo!()

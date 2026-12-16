@@ -135,5 +135,6 @@ pub fn parse_start_info(start_info: PAddr) -> BootInfo {
         free_rams,
         modules,
         reserved_regions,
+        virtio_mmio: ArrayVec::new(),
     }
 }

@@ -6,13 +6,13 @@ use ftl_dtb_parser::Node;
 use ftl_utils::formatter::ByteSize;
 
 use super::gic::IntId;
-use super::virtio_mmio::NUM_VIRTIO_MMIO_MAX;
-use super::virtio_mmio::VirtioMmio;
 use super::vmspace::paddr2vaddr;
 use crate::address::PAddr;
 use crate::boot::BootInfo;
 use crate::boot::FreeRam;
 use crate::boot::Module;
+use crate::boot::NUM_VIRTIO_MMIO_MAX;
+use crate::boot::VirtioMmio;
 
 fn is_compatible(compatible: &[u8], name: &[u8]) -> bool {
     for entry in compatible.split(|b| *b == 0) {
@@ -113,7 +113,7 @@ pub(super) fn find_gic(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
 }
 
 /// Finds all virtio-mmio devices.
-pub(super) fn find_virtio_mmio(dtb: Dtb<'static>) -> ArrayVec<VirtioMmio, NUM_VIRTIO_MMIO_MAX> {
+fn find_virtio_mmio(dtb: Dtb<'static>) -> ArrayVec<VirtioMmio, NUM_VIRTIO_MMIO_MAX> {
     let mut devices = ArrayVec::new();
     for node in dtb.nodes() {
         let node = node.expect("failed to parse device tree");
@@ -234,5 +234,6 @@ pub(super) fn bootinfo_from_dtb(dtb: Dtb<'static>, dtb_paddr: PAddr) -> BootInfo
         free_rams,
         modules,
         reserved_regions,
+        virtio_mmio: find_virtio_mmio(dtb),
     }
 }
