@@ -19,28 +19,54 @@ export async function getAvailablePort(): Promise<number> {
 
 interface QemuArgs {
     hostPort?: number;
+    guestPort?: number;
     init: string;
+    args?: string[];
     smp?: number;
+    memory?: number;
+    disk?: string;
     extra?: string[];
 }
 
-export function buildQemuArgs({ hostPort, init, smp = 1, extra = [] }: QemuArgs) {
+function buildCmdline(init: string, args: string[]): string {
+    let cmdline = `ftl.run="${init}"`;
+    for (const arg of args) {
+        if (arg.includes('"')) {
+            throw new Error(`ftl.arg must not contain '"': ${arg}`);
+        }
+
+        cmdline += ` ftl.arg="${arg}"`;
+    }
+
+    return cmdline;
+}
+
+export function buildQemuArgs({
+    hostPort,
+    guestPort = 80,
+    init,
+    args = [],
+    smp = 1,
+    memory = 32,
+    disk = "disk.img",
+    extra = [],
+}: QemuArgs) {
     return [
         "qemu-system-x86_64",
         "-machine", "microvm,acpi=off",
-        "-m", "32",
+        "-m", `${memory}`,
         "-smp", `${smp}`,
         "-cpu", "qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp",
         "-kernel", "ftl.elf",
         "-initrd", "system.elf",
-        "-append", `ftl.run="${init}"`,
+        "-append", buildCmdline(init, args),
         "-nographic",
         "-serial", "mon:stdio",
         "--no-reboot",
         "-device", "isa-debug-exit,iobase=0x501,iosize=0x04",
-        "-netdev", hostPort ? `user,id=net0,hostfwd=tcp:127.0.0.1:${hostPort}-:80` : "user,id=net0",
+        "-netdev", hostPort ? `user,id=net0,hostfwd=tcp:127.0.0.1:${hostPort}-:${guestPort}` : "user,id=net0",
         "-device", "virtio-net-device,netdev=net0",
-        "-drive", "id=blk0,file=disk.img,format=raw,if=none,readonly=on",
+        "-drive", `id=blk0,file=${disk},format=raw,if=none,readonly=on`,
         "-device", "virtio-blk-device,drive=blk0",
         ...extra,
     ]
@@ -48,12 +74,16 @@ export function buildQemuArgs({ hostPort, init, smp = 1, extra = [] }: QemuArgs)
 
 export interface BootParams {
     hostPort?: number;
+    guestPort?: number;
     init: string;
+    args?: string[];
     smp?: number;
+    memory?: number;
+    disk?: string;
 }
 
-export async function boot({ hostPort, init, smp }: BootParams) {
-    const qemu = Bun.spawn(buildQemuArgs({ hostPort, init, smp }), {
+export async function boot(params: BootParams) {
+    const qemu = Bun.spawn(buildQemuArgs(params), {
         cwd: path.join(__dirname, "..", ".."),
         stdin: "ignore",
         stdout: "pipe",

@@ -149,15 +149,7 @@ function writeImage(tree: FsTree, outPath: string) {
     fs.closeSync(fd);
 }
 
-// Usage: mkimagefs.ts out.disk dir1.tar.gz dir2.tar.zst overlay-dir1/ ...
-async function main() {
-    const { positionals } = parseArgs({ allowPositionals: true });
-    const [outPath, ...sources] = positionals;
-    if (!outPath || sources.length === 0) {
-        console.error("usage: mkimagefs.ts <output image> <directory or tarball>...");
-        process.exit(1);
-    }
-
+export async function mkimagefs(outPath: string, sources: string[]) {
     const tree = new FsTree();
     for (const source of sources) {
         if (fs.statSync(source).isDirectory()) {
@@ -171,4 +163,18 @@ async function main() {
     writeImage(tree, outPath);
 }
 
-await main();
+// Usage: mkimagefs.ts out.disk dir1.tar.gz dir2.tar.zst overlay-dir1/ ...
+async function main() {
+    const { positionals } = parseArgs({ allowPositionals: true });
+    const [outPath, ...sources] = positionals;
+    if (!outPath || sources.length === 0) {
+        console.error("usage: mkimagefs.ts <output image> <directory or tarball>...");
+        process.exit(1);
+    }
+
+    await mkimagefs(outPath, sources);
+}
+
+if (import.meta.main) {
+    await main();
+}

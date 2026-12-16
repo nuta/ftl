@@ -124,6 +124,12 @@ class DockerHub {
     }
 }
 
+async function writeCacheFile(cachePath: string, data: string | Uint8Array) {
+    const tmpPath = `${cachePath}.${process.pid}.tmp`;
+    await Bun.write(tmpPath, data);
+    fs.renameSync(tmpPath, cachePath);
+}
+
 async function fetchManifest(registry: DockerHub, tag: string): Promise<Manifest> {
     const cachePath = path.join(CACHE_DIR, "manifests", registry.repo, `${tag}.json`);
     if (fs.existsSync(cachePath)) {
@@ -153,7 +159,7 @@ async function fetchManifest(registry: DockerHub, tag: string): Promise<Manifest
         }
     }
 
-    await Bun.write(cachePath, JSON.stringify(manifest));
+    await writeCacheFile(cachePath, JSON.stringify(manifest));
     return manifest;
 }
 
@@ -178,7 +184,7 @@ async function fetchLayer(registry: DockerHub, layer: Descriptor, destPath: stri
     }
 
     // Save the blob to a file.
-    await Bun.write(cachePath, blob);
+    await writeCacheFile(cachePath, blob);
     await Bun.write(destPath, blob);
 }
 
@@ -190,14 +196,7 @@ function parseImageRef(image: string): { name: string; reference: string } {
     return { name, reference };
 }
 
-async function main() {
-    const { positionals } = parseArgs({ allowPositionals: true });
-    if (positionals.length !== 2) {
-        console.error("usage: download-container-image.ts <image>[:tag|@digest] <output dir>");
-        process.exit(1);
-    }
-
-    const [image, outDir] = positionals;
+export async function downloadContainerImage(image: string, outDir: string) {
     const { name, reference } = parseImageRef(image);
     const repo = name.includes("/") ? name : `library/${name}`;
     const registry = new DockerHub(repo);
@@ -218,4 +217,17 @@ async function main() {
     console.log(`${green("==>")} ${bold(`Downloaded to: ${outDir}`)}`);
 }
 
-await main();
+async function main() {
+    const { positionals } = parseArgs({ allowPositionals: true });
+    if (positionals.length !== 2) {
+        console.error("usage: download-container-image.ts <image>[:tag|@digest] <output dir>");
+        process.exit(1);
+    }
+
+    const [image, outDir] = positionals;
+    await downloadContainerImage(image, outDir);
+}
+
+if (import.meta.main) {
+    await main();
+}
