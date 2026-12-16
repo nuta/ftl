@@ -74,7 +74,7 @@ fn find_compatible(dtb: Dtb<'static>, name: &[u8]) -> Option<Node<'static>> {
 
 /// Reads the `reg` property of a node, as a physical address.
 fn reg_base_addr(node: &Node<'static>) -> Option<PAddr> {
-    let Ok(Some(reg)) = node.reg() else {
+    let Ok(Some(reg)) = node.reg(0) else {
         return None;
     };
 
@@ -100,10 +100,10 @@ pub(super) fn find_timer(dtb: Dtb<'static>) -> Option<IntId> {
 /// interface.
 pub(super) fn find_gic(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
     let node = find_compatible(dtb, b"arm,cortex-a15-gic")?;
-    let Ok(Some(gicd)) = node.reg_at(0) else {
+    let Ok(Some(gicd)) = node.reg(0) else {
         return None;
     };
-    let Ok(Some(gicc)) = node.reg_at(1) else {
+    let Ok(Some(gicc)) = node.reg(1) else {
         return None;
     };
 
@@ -125,7 +125,7 @@ fn find_virtio_mmio(dtb: Dtb<'static>) -> ArrayVec<VirtioMmio, NUM_VIRTIO_MMIO_M
             continue;
         }
 
-        let Ok(Some(reg)) = node.reg() else {
+        let Ok(Some(reg)) = node.reg(0) else {
             warn!("virtio-mmio: invalid reg");
             continue;
         };
@@ -186,7 +186,7 @@ pub(super) fn bootinfo_from_dtb(dtb: Dtb<'static>, dtb_paddr: PAddr) -> BootInfo
                 }
             }
         } else if name.starts_with(b"memory@") {
-            let Some(reg) = node.reg().expect("invalid memory reg") else {
+            let Some(reg) = node.reg(0).expect("invalid memory reg") else {
                 continue;
             };
 

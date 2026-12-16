@@ -115,11 +115,10 @@ impl<'a> Node<'a> {
         false
     }
 
-    /// Parses the `reg` property. Only the first `(address, size)` pair is
-    /// returned.
+    /// Parses the `index`-th `(address, size)` pair in the `reg` property.
     ///
     /// <https://devicetree-specification.readthedocs.io/en/stable/devicetree-basics.html#reg>
-    pub fn reg(&self) -> Result<Option<Reg>, Error> {
+    pub fn reg(&self, index: usize) -> Result<Option<Reg>, Error> {
         let Some(reg_prop) = self.find_prop(b"reg") else {
             return Ok(None);
         };
@@ -130,12 +129,17 @@ impl<'a> Node<'a> {
         let u32_array = reg_prop.as_u32_array()?;
 
         let entry_len = address_cells + size_cells;
-        if entry_len == 0 || u32_array.len() < entry_len {
+        if entry_len == 0 || !u32_array.len().is_multiple_of(entry_len) {
             return Err(Error::ValueSizeMismatch);
         }
 
-        let addr = read_cells(&u32_array[..address_cells]);
-        let size = read_cells(&u32_array[address_cells..entry_len]);
+        let start = index * entry_len;
+        let Some(entry) = u32_array.get(start..start + entry_len) else {
+            return Ok(None);
+        };
+
+        let addr = read_cells(&entry[..address_cells]);
+        let size = read_cells(&entry[address_cells..]);
         Ok(Some(Reg { addr, size }))
     }
 }
