@@ -2,20 +2,80 @@ use alloc::borrow::Cow;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_dtb_parser::Dtb;
+use ftl_dtb_parser::Node;
 use ftl_utils::formatter::ByteSize;
 
+use super::gic::IntId;
 use super::vmspace::paddr2vaddr;
 use crate::address::PAddr;
 use crate::boot::BootInfo;
 use crate::boot::FreeRam;
 use crate::boot::Module;
 
-pub(super) fn parse_dtb(dtb_paddr: PAddr) -> BootInfo {
-    let dtb_ptr: *const u8 = paddr2vaddr(dtb_paddr).as_ptr();
-    // SAFETY: The bootloader passes a valid device tree, and the dtb memory
-    //         region is marked as reserved below.
-    let dtb = unsafe { Dtb::parse_from_ptr(dtb_ptr) }.expect("invalid device tree");
+fn is_compatible(compatible: &[u8], name: &[u8]) -> bool {
+    for entry in compatible.split(|b| *b == 0) {
+        if entry == name {
+            return true;
+        }
+    }
 
+    false
+}
+
+/// Parses the first interrupt in a GIC `interrupts` property.
+fn parse_gic_interrupt(node: &Node<'_>) -> Option<IntId> {
+    let prop = node.find_prop(b"interrupts")?;
+    let Ok(cells) = prop.as_u32_array() else {
+        return None;
+    };
+
+    let [kind, number, _flags, ..] = cells else {
+        return None;
+    };
+
+    let number = number.get();
+    match kind.get() {
+        0 => Some(IntId::new(32 + number)), // SPI
+        1 => Some(IntId::new(16 + number)), // PPI
+        _ => None,
+    }
+}
+
+/// Parses the device tree.
+pub(super) fn parse(dtb_paddr: PAddr) -> Dtb<'static> {
+    let dtb_ptr: *const u8 = paddr2vaddr(dtb_paddr).as_ptr();
+
+    // SAFETY: The dtb region is marked as reserved in bootinfo_from_dtb.
+    unsafe { Dtb::parse_from_ptr(dtb_ptr) }.expect("invalid device tree")
+}
+
+pub(super) fn find_console(dtb: Dtb<'static>) -> Option<(PAddr, IntId)> {
+    for node in dtb.nodes() {
+        let Ok(node) = node else {
+            return None;
+        };
+
+        let Some(compatible) = node.find_prop(b"compatible") else {
+            continue;
+        };
+
+        if !is_compatible(compatible.as_bytes(), b"arm,pl011") {
+            continue;
+        }
+
+        let Ok(Some(reg)) = node.reg() else {
+            return None;
+        };
+
+        let intid = parse_gic_interrupt(&node)?;
+        let base = PAddr::new(reg.addr as usize);
+        return Some((base, intid));
+    }
+
+    None
+}
+
+pub(super) fn bootinfo_from_dtb(dtb: Dtb<'static>, dtb_paddr: PAddr) -> BootInfo {
     let mut cmdline: &'static [u8] = b"";
     let mut initrd_start = None;
     let mut initrd_end = None;
