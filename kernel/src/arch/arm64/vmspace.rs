@@ -255,7 +255,7 @@ fn unmap_page(l0: &mut Table, uaddr: usize) -> Result<usize, ErrorCode> {
     }
 
     *entry = Pte(0);
-    flush_tlb(uaddr);
+    flush_tlb_page(uaddr);
     Ok(MIN_PAGE_SIZE)
 }
 
