@@ -2,7 +2,19 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseArgs } from "node:util";
 
-const PLATFORM = "linux/amd64";
+function platform(): string {
+    const arch = process.env.ARCH ?? "x64";
+    switch (arch) {
+        case "x64":
+            return "linux/amd64";
+        case "arm64":
+            return "linux/arm64";
+        default:
+            throw new Error(`unsupported ARCH: ${arch}`);
+    }
+}
+
+const PLATFORM = platform();
 const CACHE_DIR = path.join(import.meta.dir, "..", "..", "..", "build", "cache", "oci");
 
 const IS_TTY = process.stdout.isTTY;
@@ -131,7 +143,7 @@ async function writeCacheFile(cachePath: string, data: string | Uint8Array) {
 }
 
 async function fetchManifest(registry: DockerHub, tag: string): Promise<Manifest> {
-    const cachePath = path.join(CACHE_DIR, "manifests", registry.repo, `${tag}.json`);
+    const cachePath = path.join(CACHE_DIR, "manifests", PLATFORM, registry.repo, `${tag}.json`);
     if (fs.existsSync(cachePath)) {
         subStep("Using cached manifest");
         return await Bun.file(cachePath).json();

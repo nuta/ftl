@@ -41,29 +41,49 @@ function buildCmdline(init: string, args: string[]): string {
     return cmdline;
 }
 
+function archQemuArgs(memory: number | undefined): string[] {
+    const arch = process.env.ARCH ?? "x64";
+    switch (arch) {
+        case "x64":
+            return [
+                "qemu-system-x86_64",
+                "-m", `${memory ?? 32}`,
+                "-machine", "microvm,acpi=off",
+                "-cpu", "qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp",
+                "-kernel", "ftl.elf",
+                "-device", "isa-debug-exit,iobase=0x501,iosize=0x04",
+            ];
+        case "arm64":
+            return [
+                "qemu-system-aarch64",
+                "-m", `${memory ?? 128}`,
+                "-machine", "virt,gic-version=2",
+                "-cpu", "neoverse-v1",
+                "-kernel", "ftl.bin",
+            ];
+        default:
+            throw new Error(`unsupported ARCH: ${arch}`);
+    }
+}
+
 export function buildQemuArgs({
     hostPort,
     guestPort = 80,
     init,
     args = [],
     smp = 1,
-    memory = 32,
+    memory,
     disk = "disk.img",
     extra = [],
 }: QemuArgs) {
     return [
-        "qemu-system-x86_64",
-        "-machine", "microvm,acpi=off",
-        "-m", `${memory}`,
+        ...archQemuArgs(memory),
         "-smp", `${smp}`,
-        "-cpu", "qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp",
-        "-kernel", "ftl.elf",
         "-initrd", "system.elf",
         "-append", buildCmdline(init, args),
         "-nographic",
         "-serial", "mon:stdio",
         "--no-reboot",
-        "-device", "isa-debug-exit,iobase=0x501,iosize=0x04",
         "-netdev", hostPort ? `user,id=net0,hostfwd=tcp:127.0.0.1:${hostPort}-:${guestPort}` : "user,id=net0",
         "-device", "virtio-net-device,netdev=net0",
         "-drive", `id=blk0,file=${disk},format=raw,if=none,readonly=on`,
