@@ -270,9 +270,26 @@ impl Thread {
         &self.vm
     }
 
-    pub fn set_fsbase(&self, fsbase: usize) -> Result<(), ErrorCode> {
+    #[cfg(target_arch = "x86_64")]
+    pub fn set_tls(&self, tls: usize) -> Result<(), ErrorCode> {
         self.inner
-            .write_regs(RegsKind::FsBase, Regs { fs_base: fsbase })
+            .write_regs(RegsKind::FsBase, Regs { fs_base: tls })
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    pub fn set_tls(&self, tls: usize) -> Result<(), ErrorCode> {
+        self.inner
+            .write_regs(RegsKind::TpidrEl0, Regs { tpidr_el0: tls })
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    pub fn copy_tls_to(&self, dest: &Thread) -> Result<(), ErrorCode> {
+        self.copy_regs_to(dest, RegsKind::FsBase)
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    pub fn copy_tls_to(&self, dest: &Thread) -> Result<(), ErrorCode> {
+        self.copy_regs_to(dest, RegsKind::TpidrEl0)
     }
 
     pub fn copy_regs_to(&self, dest: &Thread, kind: RegsKind) -> Result<(), ErrorCode> {

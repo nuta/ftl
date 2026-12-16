@@ -264,7 +264,7 @@ impl Process {
             entry,
             signal_actions,
             |thread| {
-                current.copy_regs_to(&thread, RegsKind::FsBase)?;
+                current.copy_tls_to(&thread)?;
                 current.copy_regs_to(&thread, RegsKind::FpAndVector)?;
                 thread.set_signal_mask(current.signal_mask());
                 thread.set_clear_child_tid(clear_child_tid);
@@ -308,9 +308,9 @@ impl Process {
 
         match tls {
             // Set the TLS base if it is provided.
-            Some(tls) => thread.set_fsbase(tls)?,
-            // Otherwise, inherit the parent's FS base.
-            None => current.copy_regs_to(&thread, RegsKind::FsBase)?,
+            Some(tls) => thread.set_tls(tls)?,
+            // Otherwise, inherit the parent's TLS base.
+            None => current.copy_tls_to(&thread)?,
         }
 
         // TODO: Do we really need to copy the FP registers?

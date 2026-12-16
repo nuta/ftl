@@ -12,7 +12,7 @@ pub fn sys_arch_prctl(
 ) -> Result<SyscallResult, Errno> {
     match code {
         ARCH_SET_FS => {
-            match current.set_fsbase(addr) {
+            match current.set_tls(addr) {
                 Ok(()) => Ok(SyscallResult::Done(0)),
                 Err(_) => Err(Errno::EPERM),
             }
