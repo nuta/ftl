@@ -6,6 +6,8 @@ use ftl_dtb_parser::Node;
 use ftl_utils::formatter::ByteSize;
 
 use super::gic::IntId;
+use super::virtio_mmio::NUM_VIRTIO_MMIO_MAX;
+use super::virtio_mmio::VirtioMmio;
 use super::vmspace::paddr2vaddr;
 use crate::address::PAddr;
 use crate::boot::BootInfo;
@@ -22,14 +24,16 @@ fn is_compatible(compatible: &[u8], name: &[u8]) -> bool {
     false
 }
 
-/// Parses the first interrupt in a GIC `interrupts` property.
-fn parse_gic_interrupt(node: &Node<'_>) -> Option<IntId> {
+/// Parses the `index`-th interrupt in a GIC `interrupts` property.
+fn parse_gic_interrupt(node: &Node<'_>, index: usize) -> Option<IntId> {
     let prop = node.find_prop(b"interrupts")?;
     let Ok(cells) = prop.as_u32_array() else {
         return None;
     };
 
-    let [kind, number, _flags, ..] = cells else {
+    // Each interrupt is 3 cells: <kind number flags>.
+    let start = index * 3;
+    let Some([kind, number, _flags]) = cells.get(start..start + 3) else {
         return None;
     };
 
@@ -80,8 +84,75 @@ fn reg_base_addr(node: &Node<'static>) -> Option<PAddr> {
 pub(super) fn find_console(dtb: Dtb<'static>) -> Option<(PAddr, IntId)> {
     let node = find_compatible(dtb, b"arm,pl011")?;
     let base = reg_base_addr(&node)?;
-    let intid = parse_gic_interrupt(&node)?;
+    let intid = parse_gic_interrupt(&node, 0)?;
     Some((base, intid))
+}
+
+/// Finds the virtual timer interrupt of the ARM Generic Timer.
+pub(super) fn find_timer(dtb: Dtb<'static>) -> Option<IntId> {
+    let node = find_compatible(dtb, b"arm,armv8-timer")?;
+
+    // The 3rd (0-based) slot is for virtual timer interrupt.
+    parse_gic_interrupt(&node, 2)
+}
+
+/// Finds the GICv2. Returns the base addresses of the distributor and the CPU
+/// interface.
+pub(super) fn find_gic(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
+    let node = find_compatible(dtb, b"arm,cortex-a15-gic")?;
+    let Ok(Some(gicd)) = node.reg_at(0) else {
+        return None;
+    };
+    let Ok(Some(gicc)) = node.reg_at(1) else {
+        return None;
+    };
+
+    let gicd_base = PAddr::new(gicd.addr as usize);
+    let gicc_base = PAddr::new(gicc.addr as usize);
+    Some((gicd_base, gicc_base))
+}
+
+/// Finds all virtio-mmio devices.
+pub(super) fn find_virtio_mmio(dtb: Dtb<'static>) -> ArrayVec<VirtioMmio, NUM_VIRTIO_MMIO_MAX> {
+    let mut devices = ArrayVec::new();
+    for node in dtb.nodes() {
+        let node = node.expect("failed to parse device tree");
+        let Some(compatible) = node.find_prop(b"compatible") else {
+            continue;
+        };
+
+        if !is_compatible(compatible.as_bytes(), b"virtio,mmio") {
+            continue;
+        }
+
+        let Ok(Some(reg)) = node.reg() else {
+            warn!("virtio-mmio: invalid reg");
+            continue;
+        };
+
+        let Some(intid) = parse_gic_interrupt(&node, 0) else {
+            warn!("virtio-mmio: invalid interrupts");
+            continue;
+        };
+
+        let Ok(irq) = u8::try_from(intid.as_u32()) else {
+            warn!("virtio-mmio: too large interrupt ID: {:?}", intid);
+            continue;
+        };
+
+        let device = VirtioMmio {
+            base: PAddr::new(reg.addr as usize),
+            size: reg.size as usize,
+            irq,
+        };
+
+        if devices.try_push(device).is_err() {
+            warn!("virtio-mmio: too many devices");
+            break;
+        }
+    }
+
+    devices
 }
 
 pub(super) fn find_rtc(dtb: Dtb<'static>) -> Option<PAddr> {
