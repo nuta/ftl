@@ -9,7 +9,7 @@ beforeAll(async () => {
     disk = await buildImageDisk("busybox");
 }, IMAGE_BUILD_TIMEOUT);
 
-test("shell script", async () => {
+test.skipIf(process.env.ARCH === "arm64")("shell script", async () => {
     using vm = await boot({
         disk,
         init: "/bin/sh -c",

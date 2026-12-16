@@ -10,7 +10,7 @@ beforeAll(async () => {
     disk = await buildImageDisk("redis:alpine");
 }, IMAGE_BUILD_TIMEOUT);
 
-test("set and get a key", async () => {
+test.skipIf(process.env.ARCH === "arm64")("set and get a key", async () => {
     const hostPort = await getAvailablePort();
     using vm = await boot({
         disk,

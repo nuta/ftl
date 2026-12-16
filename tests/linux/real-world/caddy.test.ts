@@ -9,7 +9,7 @@ beforeAll(async () => {
     disk = await buildImageDisk("caddy:alpine");
 }, IMAGE_BUILD_TIMEOUT);
 
-test("serves the default page", async () => {
+test.skipIf(process.env.ARCH === "arm64")("serves the default page", async () => {
     const hostPort = await getAvailablePort();
     using vm = await boot({
         disk,

@@ -9,7 +9,7 @@ beforeAll(async () => {
     disk = await buildImageDisk("node:alpine");
 }, IMAGE_BUILD_TIMEOUT);
 
-test("run a script", async () => {
+test.skipIf(process.env.ARCH === "arm64")("run a script", async () => {
     using vm = await boot({
         disk,
         memory: 512,

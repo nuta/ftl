@@ -126,12 +126,8 @@ impl Thread {
             return Err(ErrorCode::InvalidUserAddr);
         }
 
-        let Some(fault_frame) = system_sp.checked_sub(size_of::<FaultFrame>()) else {
-            return Err(ErrorCode::InvalidUserAddr);
-        };
-        let Some(syscall_frame) = fault_frame.checked_sub(size_of::<SyscallFrame>()) else {
-            return Err(ErrorCode::InvalidUserAddr);
-        };
+        let fault_frame = system_sp.saturating_sub(size_of::<FaultFrame>());
+        let syscall_frame = fault_frame.saturating_sub(size_of::<SyscallFrame>());
 
         let fp = FpState {
             regs: [0; 32],

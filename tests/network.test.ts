@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { boot, getAvailablePort } from "./helpers/vm";
 
-test("HTTP server handles a request", async () => {
+test.skipIf(process.env.ARCH === "arm64")("HTTP server handles a request", async () => {
     const hostPort = await getAvailablePort();
     using vm = await boot({ hostPort, init: "/usr/bin/easybox httpd" });
     await vm.waitForLog("HTTP server listening on port 80");

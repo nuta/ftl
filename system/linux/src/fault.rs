@@ -50,6 +50,8 @@ fn do_handle_fault(frame: &mut FaultFrame, current: &Thread, in_system: bool) ->
             return FaultResult::Resolved;
         }
 
+        #[cfg(target_arch = "aarch64")]
+        warn!("DEBUG regs={:x?} sp={:#x}", frame.regs, frame.sp);
         warn!(
             "pid {}: {:?} in the system: pc={:#x}, addr={:#x}, info={:#x}",
             current.process().id().as_int(),
