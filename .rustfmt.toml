@@ -3,3 +3,4 @@ force_multiline_blocks = true
 hex_literal_case = "Lower"
 imports_granularity = "Item"
 group_imports = "StdExternalCrate"
+skip_macro_invocations = ["asm", "naked_asm", "global_asm"]
