@@ -990,12 +990,7 @@ impl FileLike for TcpConn {
         Ok(TcpConn::local_addr(self))
     }
 
-    fn setsockopt(
-        &self,
-        level: c_int,
-        optname: c_int,
-        optval: UserSlice<u8>,
-    ) -> Result<(), Errno> {
+    fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_LINGER) => {
                 let linger = optval.read_as::<Linger>()?;

@@ -194,12 +194,7 @@ impl FileLike for TcpSocket {
         }
     }
 
-    fn setsockopt(
-        &self,
-        level: c_int,
-        optname: c_int,
-        optval: UserSlice<u8>,
-    ) -> Result<(), Errno> {
+    fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => {
                 // TODO: Implement SO_REUSEADDR
