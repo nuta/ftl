@@ -49,7 +49,8 @@ pub(super) fn parse(dtb_paddr: PAddr) -> Dtb<'static> {
     unsafe { Dtb::parse_from_ptr(dtb_ptr) }.expect("invalid device tree")
 }
 
-pub(super) fn find_console(dtb: Dtb<'static>) -> Option<(PAddr, IntId)> {
+/// Finds the first node whose `compatible` property contains `name`.
+fn find_compatible(dtb: Dtb<'static>, name: &[u8]) -> Option<Node<'static>> {
     for node in dtb.nodes() {
         let Ok(node) = node else {
             return None;
@@ -59,20 +60,33 @@ pub(super) fn find_console(dtb: Dtb<'static>) -> Option<(PAddr, IntId)> {
             continue;
         };
 
-        if !is_compatible(compatible.as_bytes(), b"arm,pl011") {
-            continue;
+        if is_compatible(compatible.as_bytes(), name) {
+            return Some(node);
         }
-
-        let Ok(Some(reg)) = node.reg() else {
-            return None;
-        };
-
-        let intid = parse_gic_interrupt(&node)?;
-        let base = PAddr::new(reg.addr as usize);
-        return Some((base, intid));
     }
 
     None
+}
+
+/// Reads the `reg` property of a node, as a physical address.
+fn reg_base_addr(node: &Node<'static>) -> Option<PAddr> {
+    let Ok(Some(reg)) = node.reg() else {
+        return None;
+    };
+
+    Some(PAddr::new(reg.addr as usize))
+}
+
+pub(super) fn find_console(dtb: Dtb<'static>) -> Option<(PAddr, IntId)> {
+    let node = find_compatible(dtb, b"arm,pl011")?;
+    let base = reg_base_addr(&node)?;
+    let intid = parse_gic_interrupt(&node)?;
+    Some((base, intid))
+}
+
+pub(super) fn find_rtc(dtb: Dtb<'static>) -> Option<PAddr> {
+    let node = find_compatible(dtb, b"arm,pl031")?;
+    reg_base_addr(&node)
 }
 
 pub(super) fn bootinfo_from_dtb(dtb: Dtb<'static>, dtb_paddr: PAddr) -> BootInfo {
