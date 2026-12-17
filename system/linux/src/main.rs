@@ -233,7 +233,7 @@ fn main(cmdline: &[u8]) {
 
     // The init process has exited. Report the exit status over the stdio conn.
     let Some(conn) = stdio_conn else {
-        panic!("host's init process in exited with status {}", status);
+        panic!("host's init process exited with status {}", status);
     };
 
     ftl::trace!("init process exited with status {}", status);
