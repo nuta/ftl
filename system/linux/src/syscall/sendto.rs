@@ -1,23 +1,21 @@
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
-use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::size_t;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::SockAddr;
-use crate::types::sys::uio::IoVec;
+use crate::user::UserBuf;
 use crate::user::UserSlice;
 use crate::vfs::Context;
-use crate::vfs::IoVecSlice;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
 pub fn sys_sendto(
     current: &Thread,
     fd: c_int,
-    buf: *const c_void,
+    buf: usize,
     len: size_t,
     flags: c_int,
     dest_addr: usize,
@@ -27,10 +25,6 @@ pub fn sys_sendto(
         return Err(Errno::EINVAL);
     }
 
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
     let dest = if dest_addr == 0 {
         None
     } else {
@@ -38,11 +32,7 @@ pub fn sys_sendto(
         Some(SockAddr::parse(dest_addr)?)
     };
 
-    let iovec = IoVec {
-        iov_base: buf as usize,
-        iov_len: len,
-    };
-
+    let mut buf = UserBuf::new_user(buf, len)?;
     let process = current.process();
     let file = {
         let fd_table = process.fd_table().lock();
@@ -51,7 +41,7 @@ pub fn sys_sendto(
 
     let n = file.sendmsg(
         Context::from_thread(current, &process),
-        &IoVecSlice::new(&iovec, 1),
+        &mut buf,
         dest,
         flags,
     )?;

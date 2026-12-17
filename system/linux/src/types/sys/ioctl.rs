@@ -1,4 +1,5 @@
 use crate::types::c_ulong;
+use crate::user::Pod;
 
 pub const TCGETS: c_ulong = 0x5401;
 pub const TCSETS: c_ulong = 0x5402;
@@ -56,6 +57,8 @@ pub struct Termios {
     pub c_cc: [u8; NCCS],
 }
 
+unsafe impl Pod for Termios {}
+
 impl Termios {
     pub const fn new() -> Self {
         let mut c_cc = [0; NCCS];
@@ -92,3 +95,5 @@ pub struct WinSize {
     pub ws_xpixel: u16,
     pub ws_ypixel: u16,
 }
+
+unsafe impl Pod for WinSize {}

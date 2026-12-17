@@ -12,6 +12,7 @@ use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFMT;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBufMut;
 use crate::vfs::Directory;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
@@ -54,7 +55,8 @@ impl ImageFs {
 
     fn mount_disk(disk: Box<dyn Disk>) -> Result<Arc<dyn Directory>, Errno> {
         let mut raw = [0u8; size_of::<FsHeader>()];
-        disk.read(0, &mut raw)?;
+        let mut buf = UserBufMut::from_slice(&mut raw);
+        disk.read(0, buf.remaining(), &mut buf)?;
         let Some(header) = from_bytes::<FsHeader>(&raw) else {
             return Err(Errno::EIO);
         };
@@ -96,7 +98,8 @@ impl ImageFs {
 
         let mut raw = [0u8; size_of::<Inode>()];
         let offset = self.inode_table_off + (ino as usize) * size_of::<Inode>();
-        self.disk().read(offset, &mut raw)?;
+        let mut buf = UserBufMut::from_slice(&mut raw);
+        self.disk().read(offset, buf.remaining(), &mut buf)?;
         let Some(inode) = from_bytes::<Inode>(&raw) else {
             return Err(Errno::EIO);
         };

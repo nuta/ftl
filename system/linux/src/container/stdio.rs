@@ -6,12 +6,11 @@ use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
-use crate::types::sys::uio::IoVec;
+use crate::user::UserBuf;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
-use crate::vfs::IoVecSlice;
 
 const FRAME_PAYLOAD_MAX: usize = 2048;
 
@@ -33,10 +32,9 @@ impl StdioConn {
     pub fn send_exit(&self, status: c_int) -> Result<(), Errno> {
         let [status0, status1] = (status as u16).to_le_bytes();
         let header = [FrameKind::Exit as u8, status0, status1];
-        let empty: [IoVec; 0] = [];
-        let iovecs = IoVecSlice::new(empty.as_ptr(), 0);
+        let mut empty = UserBuf::from_slice(&[]);
         self.0
-            .write_atomic(Context::System, &header, &iovecs, 0, true)
+            .write_atomic(Context::System, &header, &mut empty, 0, true)
     }
 
     pub fn close(&self) {
@@ -69,28 +67,12 @@ impl FileLike for StdioStream {
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
-        pos: &mut usize,
-        append: bool,
-        nonblocking: bool,
-    ) -> Result<usize, Errno> {
-        let iovec = IoVec {
-            iov_base: buf.as_ptr() as usize,
-            iov_len: buf.len(),
-        };
-
-        self.writev(ctx, &IoVecSlice::new(&iovec, 1), pos, append, nonblocking)
-    }
-
-    fn writev(
-        &self,
-        ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        let len = min(iovecs.total_len(), FRAME_PAYLOAD_MAX);
+        let len = min(buf.remaining(), FRAME_PAYLOAD_MAX);
         if len == 0 {
             return Ok(0);
         }
@@ -99,7 +81,7 @@ impl FileLike for StdioStream {
         let header = [self.kind as u8, len0, len1];
         self.conn
             .0
-            .write_atomic(ctx, &header, iovecs, len, nonblocking)?;
+            .write_atomic(ctx, &header, buf, len, nonblocking)?;
 
         Ok(len)
     }

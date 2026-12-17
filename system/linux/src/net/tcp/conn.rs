@@ -32,12 +32,13 @@ use crate::types::sys::socket::SO_LINGER;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
-use crate::vfs::IoVecSlice;
 use crate::wait_queue::WaitQueue;
 
 // TODO: Should we make this configurable?
@@ -750,7 +751,12 @@ impl TcpConn {
         Ok(())
     }
 
-    fn recv(&self, ctx: Context<'_>, buf: &mut [u8], nonblocking: bool) -> Result<usize, Errno> {
+    fn recv(
+        &self,
+        ctx: Context<'_>,
+        buf: &mut UserBufMut<'_>,
+        nonblocking: bool,
+    ) -> Result<usize, Errno> {
         if buf.is_empty() {
             return Ok(0);
         }
@@ -768,7 +774,7 @@ impl TcpConn {
 
             if !mutable.rx_buffer.is_empty() {
                 let was_window_small = mutable.rx_buffer.writable_len() < TCP_BUFFER_SIZE / 2;
-                let len = mutable.rx_buffer.read(buf);
+                let len = mutable.rx_buffer.read_into(buf)?;
 
                 // We've consumed some data. Tell the peer the new window size
                 // if it was small (avoid sending ACKs for every single read).
@@ -805,22 +811,22 @@ impl TcpConn {
 
     pub const ATOMIC_WRITE_MAX: usize = TCP_BUFFER_SIZE;
 
-    /// Writes `header || iovecs[..iovecs_len]` bytes atomically.
+    /// Writes `header || buf[..len]` bytes atomically.
     ///
     /// This method blocks while the TX buffer is full.
     pub fn write_atomic(
         &self,
         ctx: Context<'_>,
         header: &[u8],
-        iovecs: &IoVecSlice,
-        iovecs_len: usize,
+        buf: &mut UserBuf<'_>,
+        len: usize,
         nonblocking: bool,
     ) -> Result<(), Errno> {
-        if iovecs_len > iovecs.total_len() {
+        if len > buf.remaining() {
             return Err(Errno::EINVAL);
         }
 
-        let total_len = header.len() + iovecs_len;
+        let total_len = header.len() + len;
         if total_len > Self::ATOMIC_WRITE_MAX {
             return Err(Errno::EMSGSIZE);
         }
@@ -844,17 +850,11 @@ impl TcpConn {
                 if mutable.tx_buffer.writable_len() >= total_len {
                     // The connection is still writable and has enough space
                     // to write the entire frame. Write into the TX buffer.
+                    let old_len = mutable.tx_buffer.readable_len();
                     mutable.tx_buffer.write(header);
-
-                    let mut remaining = iovecs_len;
-                    for buf in iovecs.buffers() {
-                        if remaining == 0 {
-                            break;
-                        }
-
-                        let len = min(remaining, buf.len());
-                        mutable.tx_buffer.write(&buf[..len]);
-                        remaining -= len;
+                    if let Err(error) = mutable.tx_buffer.write_from(buf, len) {
+                        mutable.tx_buffer.truncate(old_len);
+                        return Err(error);
                     }
 
                     self.flush(&mut mutable);
@@ -890,13 +890,12 @@ impl FileLike for TcpConn {
     fn recvmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBufMut<'_>,
         _flags: c_int,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
         // TODO: Implement flags
-        let mut pos = 0;
-        let n = self.readv(ctx, iovecs, &mut pos, nonblocking)?;
+        let n = self.recv(ctx, buf, nonblocking)?;
         let addr = self.peer_addr()?;
         Ok((n, addr))
     }
@@ -904,7 +903,7 @@ impl FileLike for TcpConn {
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -914,20 +913,20 @@ impl FileLike for TcpConn {
     fn sendmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBuf<'_>,
         _dest: Option<SockAddr>,
         _flags: c_int,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
         // TODO: Handle dest and flags
         let mut pos = 0;
-        self.writev(ctx, iovecs, &mut pos, false, nonblocking)
+        self.write(ctx, buf, &mut pos, false, nonblocking)
     }
 
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
@@ -953,7 +952,8 @@ impl FileLike for TcpConn {
                     return Err(Errno::EPIPE);
                 }
 
-                let written_len = mutable.tx_buffer.write(buf);
+                let len = buf.remaining();
+                let written_len = mutable.tx_buffer.write_from(buf, len)?;
                 if written_len > 0 {
                     self.flush(&mut mutable);
                     return Ok(written_len);

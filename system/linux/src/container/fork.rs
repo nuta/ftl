@@ -14,6 +14,7 @@ use crate::net::TcpIp;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
+use crate::user::UserBuf;
 use crate::vfs::Context;
 use crate::vfs::Directory;
 use crate::vfs::FTL_FS;
@@ -156,18 +157,19 @@ impl FileLike for ForkBuilder {
     fn write(
         &self,
         _ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
+        let buf = buf.read_to_vec()?;
         let mut state = self.state.lock();
         let State::Parse(parser) = &mut *state else {
             // You can't write to a finished spec.
             return Err(Errno::EINVAL);
         };
 
-        match parser.feed(buf) {
+        match parser.feed(&buf) {
             Ok(None) => Ok(buf.len()),
             Ok(Some(spec)) => {
                 *state = State::Done;

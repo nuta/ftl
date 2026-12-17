@@ -1,7 +1,7 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::any::Any;
-use core::cmp::min;
+use core::cmp::max;
 use core::ptr;
 
 use ftl::mutex::Mutex;
@@ -15,6 +15,9 @@ use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
 use crate::types::sys::time::TimeSpec;
+use crate::user::Copied;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DirEntry;
 use crate::vfs::DirOffset;
@@ -25,7 +28,6 @@ use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
-use crate::vfs::IoVecSlice;
 use crate::vfs::RenameMode;
 use crate::vfs::Symlink;
 use crate::vfs::addr_as_ino;
@@ -92,26 +94,10 @@ struct FileInner {
     times: Times,
 }
 
-impl FileInner {
-    fn write_at(&mut self, offset: usize, buf: &[u8]) -> Result<(), Errno> {
-        let end = offset.checked_add(buf.len()).ok_or(Errno::EINVAL)?;
-
-        // Extend the buffer if it is not large enough.
-        let len = self.data.len();
-        if len < end {
-            self.data
-                .try_reserve(end - len)
-                .map_err(|_| Errno::ENOMEM)?;
-            self.data.resize(end, 0);
-        }
-
-        self.data[offset..end].copy_from_slice(buf);
-        Ok(())
-    }
-}
-
 pub struct TmpFile {
     fs: Arc<TmpFs>,
+    /// A lock to make writes atomic.
+    write_lock: Mutex<()>,
     inner: Mutex<FileInner>,
     lock: FileLock,
 }
@@ -120,6 +106,7 @@ impl TmpFile {
     fn new(fs: Arc<TmpFs>, mode: u32) -> Self {
         Self {
             fs,
+            write_lock: Mutex::new(()),
             inner: Mutex::new(FileInner {
                 data: Vec::new(),
                 mode,
@@ -154,73 +141,98 @@ impl FileLike for TmpFile {
     fn read(
         &self,
         _ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
-        let inner = self.inner.lock();
-        let offset = *pos;
-        if offset >= inner.data.len() {
-            return Ok(0);
+        let mut total = 0;
+        loop {
+            let inner = self.inner.lock();
+            let offset = *pos + total;
+            if offset >= inner.data.len() {
+                break;
+            }
+
+            let copied = buf.try_write(&inner.data[offset..])?;
+            drop(inner);
+
+            match copied {
+                Copied::All(n) => {
+                    total += n;
+                    break;
+                }
+                Copied::UntilFault(n) => {
+                    total += n;
+                    buf.trigger_page_faults()?;
+                }
+            }
         }
 
-        let copy_len = min(buf.len(), inner.data.len() - offset);
-        buf[..copy_len].copy_from_slice(&inner.data[offset..offset + copy_len]);
-        *pos += copy_len;
-        Ok(copy_len)
+        *pos += total;
+        Ok(total)
     }
 
     fn write(
         &self,
         _ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         pos: &mut usize,
         append: bool,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
-        let mut inner = self.inner.lock();
-        if append {
-            *pos = inner.data.len();
-        }
-
-        inner.write_at(*pos, buf)?;
-        *pos += buf.len();
-        inner.times.update_mtime();
-        Ok(buf.len())
-    }
-
-    fn writev(
-        &self,
-        _ctx: Context<'_>,
-        iovecs: &IoVecSlice,
-        pos: &mut usize,
-        append: bool,
-        _nonblocking: bool,
-    ) -> Result<usize, Errno> {
-        let mut inner = self.inner.lock();
-        if append {
-            *pos = inner.data.len();
-        }
-
+        let _write_guard = self.write_lock.lock();
         let mut total = 0;
-        for buf in iovecs.buffers() {
-            if let Err(error) = inner.write_at(*pos, buf) {
-                if total > 0 {
-                    break;
-                }
-
-                return Err(error);
+        loop {
+            let mut inner = self.inner.lock();
+            if append && total == 0 {
+                *pos = inner.data.len();
             }
 
-            *pos += buf.len();
-            total += buf.len();
+            let offset = *pos + total;
+            let Some(end) = offset.checked_add(buf.remaining()) else {
+                return Err(Errno::EINVAL);
+            };
+
+            // Extend the buffer if it is not large enough.
+            let old_len = inner.data.len();
+            if old_len < end {
+                if inner.data.try_reserve(end - old_len).is_err() {
+                    return Err(Errno::ENOMEM);
+                }
+
+                inner.data.resize(end, 0);
+            }
+
+            let copied = match buf.try_read(&mut inner.data[offset..end]) {
+                Ok(copied) => copied,
+                Err(error) => {
+                    inner.data.truncate(old_len);
+                    return Err(error);
+                }
+            };
+
+            inner.times.update_mtime();
+            match copied {
+                Copied::All(n) => {
+                    total += n;
+                    break;
+                }
+                Copied::UntilFault(n) => {
+                    inner.data.truncate(max(old_len, offset + n));
+                    total += n;
+                }
+            }
+
+            drop(inner);
+            buf.trigger_page_faults()?;
         }
 
-        inner.times.update_mtime();
+        *pos += total;
         Ok(total)
     }
 
     fn truncate(&self, len: usize) -> Result<(), Errno> {
+        let _write_guard = self.write_lock.lock();
         let mut inner = self.inner.lock();
 
         // Reserve memory first to `resize` without panicking.

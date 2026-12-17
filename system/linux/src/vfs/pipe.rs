@@ -1,6 +1,5 @@
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
-use core::cmp::min;
 
 use ftl::mutex::Mutex;
 
@@ -12,12 +11,12 @@ use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::stat::S_IFIFO;
 use crate::types::sys::stat::Stat;
-use crate::types::sys::uio::IoVec;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
-use crate::vfs::IoVecSlice;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::WaitQueue;
 
@@ -85,7 +84,7 @@ impl FileLike for Pipe {
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -98,11 +97,8 @@ impl FileLike for Pipe {
             let mut mutable = self.inner.mutable.lock();
             if !mutable.buffer.is_empty() {
                 // Read the data from the pipe.
-                let n = min(buf.len(), mutable.buffer.len());
-                let (front, back) = mutable.buffer.as_slices();
-                let front_len = min(n, front.len());
-                buf[..front_len].copy_from_slice(&front[..front_len]);
-                buf[front_len..n].copy_from_slice(&back[..n - front_len]);
+                let len = mutable.buffer.len();
+                let n = buf.write_from_deque(&mutable.buffer, len)?;
 
                 // Remove the read data from the pipe.
                 mutable.buffer.drain(..n);
@@ -140,27 +136,10 @@ impl FileLike for Pipe {
         }
     }
 
-    // TODO: Use writev only.
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
-        pos: &mut usize,
-        append: bool,
-        nonblocking: bool,
-    ) -> Result<usize, Errno> {
-        let iovec = IoVec {
-            iov_base: buf.as_ptr() as usize, // FIXME:
-            iov_len: buf.len(),
-        };
-
-        self.writev(ctx, &IoVecSlice::new(&iovec, 1), pos, append, nonblocking)
-    }
-
-    fn writev(
-        &self,
-        ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
@@ -169,7 +148,7 @@ impl FileLike for Pipe {
             return Err(Errno::EBADF);
         }
 
-        let total_len = iovecs.total_len();
+        let total_len = buf.remaining();
         if total_len == 0 {
             return Ok(0);
         }
@@ -211,18 +190,7 @@ impl FileLike for Pipe {
         };
 
         // Write the data to the pipe.
-        let n = min(writeable_len, total_len);
-        mutable.buffer.try_reserve(n).map_err(|_| Errno::ENOMEM)?;
-
-        let mut remaining = n;
-        for buf in iovecs.buffers() {
-            let chunk_len = min(remaining, buf.len());
-            mutable.buffer.extend(&buf[..chunk_len]);
-            remaining -= chunk_len;
-            if remaining == 0 {
-                break;
-            }
-        }
+        let n = buf.read_to_deque(&mut mutable.buffer, writeable_len)?;
 
         drop(mutable);
         drop(sleep_guard);

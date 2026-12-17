@@ -3,6 +3,10 @@ use core::cmp::min;
 
 use ftl_types::error::ErrorCode;
 
+use crate::types::errno::Errno;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
+
 pub(super) const TCP_BUFFER_SIZE: usize = 32 * 1024;
 
 pub struct TcpBuffer {
@@ -37,15 +41,20 @@ impl TcpBuffer {
         len
     }
 
-    /// Reads up to `len` bytes, and removes them from the buffer.
-    pub fn read(&mut self, output: &mut [u8]) -> usize {
-        let len = min(output.len(), self.readable_len());
-        let (front, back) = self.bytes.as_slices();
-        let front_len = min(len, front.len());
-        output[..front_len].copy_from_slice(&front[..front_len]);
-        output[front_len..len].copy_from_slice(&back[..len - front_len]);
-        self.consume(len);
-        len
+    pub fn write_from(&mut self, buf: &mut UserBuf<'_>, max_len: usize) -> Result<usize, Errno> {
+        let len = min(max_len, self.writable_len());
+        buf.read_to_deque(&mut self.bytes, len)
+    }
+
+    pub fn truncate(&mut self, len: usize) {
+        self.bytes.truncate(len);
+    }
+
+    pub fn read_into(&mut self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+        let len = self.readable_len();
+        let n = buf.write_from_deque(&self.bytes, len)?;
+        self.consume(n);
+        Ok(n)
     }
 
     /// Peeks up to `max_len` contiguous bytes from the buffer, starting at

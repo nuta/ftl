@@ -7,10 +7,10 @@ use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
 use crate::types::sys::socket::SockAddr;
+use crate::user::UserBuf;
 use crate::user::UserPtr;
 use crate::user::UserSlice;
 use crate::vfs::Context;
-use crate::vfs::IoVecSlice;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
@@ -25,9 +25,6 @@ pub fn sys_sendmsg(
     }
 
     let hdr = msg.read()?;
-    if hdr.msg_iov.is_null() {
-        return Err(Errno::EFAULT);
-    }
 
     let dest = if hdr.msg_name.is_null() {
         None
@@ -42,7 +39,12 @@ pub fn sys_sendmsg(
         fd_table.get(fd)?.clone()
     };
 
-    let iovec = IoVecSlice::new(hdr.msg_iov, hdr.msg_iovlen);
-    let n = file.sendmsg(Context::from_thread(current, &process), &iovec, dest, flags)?;
+    let mut buf = UserBuf::new_iovecs(hdr.msg_iov.addr(), hdr.msg_iovlen)?;
+    let n = file.sendmsg(
+        Context::from_thread(current, &process),
+        &mut buf,
+        dest,
+        flags,
+    )?;
     Ok(SyscallResult::Done(n as c_long))
 }

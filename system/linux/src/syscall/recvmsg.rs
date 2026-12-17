@@ -7,9 +7,9 @@ use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
 use crate::types::sys::socket::SockAddrIn;
+use crate::user::UserBufMut;
 use crate::user::UserPtr;
 use crate::vfs::Context;
-use crate::vfs::IoVecSlice;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
@@ -24,9 +24,6 @@ pub fn sys_recvmsg(
     }
 
     let mut hdr = msg.read()?;
-    if hdr.msg_iov.is_null() {
-        return Err(Errno::EFAULT);
-    }
 
     let process = current.process();
     let file = {
@@ -34,8 +31,8 @@ pub fn sys_recvmsg(
         fd_table.get(fd)?.clone()
     };
 
-    let iovec = IoVecSlice::new(hdr.msg_iov, hdr.msg_iovlen);
-    let (n, addr) = file.recvmsg(Context::from_thread(current, &process), &iovec, flags)?;
+    let mut buf = UserBufMut::new_iovecs(hdr.msg_iov.addr(), hdr.msg_iovlen)?;
+    let (n, addr) = file.recvmsg(Context::from_thread(current, &process), &mut buf, flags)?;
 
     if !hdr.msg_name.is_null() {
         let name = UserPtr::<SockAddrIn>::new(hdr.msg_name.addr());

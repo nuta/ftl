@@ -1,9 +1,9 @@
 use alloc::sync::Arc;
-use core::cmp::min;
 
 use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DirEntry;
 use crate::vfs::EmbeddedFile;
@@ -97,7 +97,7 @@ impl FileLike for AuxvFile {
     fn read(
         &self,
         _ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -107,10 +107,9 @@ impl FileLike for AuxvFile {
             return Ok(0);
         }
 
-        let copy_len = min(buf.len(), len - offset);
-        buf[..copy_len].copy_from_slice(&self.auxv[offset..offset + copy_len]);
-        *pos += copy_len;
-        Ok(copy_len)
+        let n = buf.write(&self.auxv[offset..])?;
+        *pos += n;
+        Ok(n)
     }
 
     fn is_seekable(&self) -> bool {

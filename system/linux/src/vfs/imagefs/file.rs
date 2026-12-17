@@ -3,6 +3,9 @@ use core::cmp::min;
 
 use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
+use crate::user::Copied;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
@@ -28,7 +31,7 @@ impl FileLike for ImageFile {
     fn read(
         &self,
         _ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -38,10 +41,22 @@ impl FileLike for ImageFile {
             return Ok(0);
         }
 
-        let len = min(buf.len(), size - offset);
-        self.fs
-            .disk()
-            .read(self.data_off + offset, &mut buf[..len])?;
+        let len = min(buf.remaining(), size - offset);
+        let mut read_len = 0;
+        loop {
+            let disk_offset = self.data_off + offset + read_len;
+            let copied = self.fs.disk().read(disk_offset, len - read_len, buf)?;
+            match copied {
+                Copied::All(_) => {
+                    break;
+                }
+                Copied::UntilFault(n) => {
+                    read_len += n;
+                    buf.trigger_page_faults()?;
+                }
+            }
+        }
+
         *pos += len;
         Ok(len)
     }
@@ -49,7 +64,7 @@ impl FileLike for ImageFile {
     fn write(
         &self,
         _ctx: Context<'_>,
-        _buf: &[u8],
+        _buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,

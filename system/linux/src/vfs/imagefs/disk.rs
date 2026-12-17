@@ -9,6 +9,8 @@ use ftl_utils::alignment::align_down;
 use ftl_utils::alignment::align_up;
 
 use crate::types::errno::Errno;
+use crate::user::Copied;
+use crate::user::UserBufMut;
 use crate::vm::PAGE_SIZE;
 
 /// The size of our bounce buffer.
@@ -16,7 +18,7 @@ const IO_BUFFER_SIZE: usize = 32 * 1024;
 
 pub trait Disk: Send {
     fn capacity(&self) -> u64;
-    fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno>;
+    fn read(&self, offset: usize, len: usize, buf: &mut UserBufMut<'_>) -> Result<Copied, Errno>;
 }
 
 pub struct EmbeddedDisk(&'static [u8]);
@@ -32,8 +34,8 @@ impl Disk for EmbeddedDisk {
         self.0.len() as u64
     }
 
-    fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
-        let Some(end) = offset.checked_add(buf.len()) else {
+    fn read(&self, offset: usize, len: usize, buf: &mut UserBufMut<'_>) -> Result<Copied, Errno> {
+        let Some(end) = offset.checked_add(len) else {
             return Err(Errno::EIO);
         };
 
@@ -41,8 +43,7 @@ impl Disk for EmbeddedDisk {
             return Err(Errno::EIO);
         };
 
-        buf.copy_from_slice(src);
-        Ok(())
+        buf.try_write(src)
     }
 }
 
@@ -99,32 +100,38 @@ impl Disk for BlkDisk {
         self.capacity
     }
 
-    fn read(&self, offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
-        let mut done = 0;
-        while done < buf.len() {
-            let pos = offset + done;
+    fn read(&self, offset: usize, len: usize, buf: &mut UserBufMut<'_>) -> Result<Copied, Errno> {
+        let mut total_len = 0;
+        while total_len < len {
+            let pos = offset + total_len;
             let start = align_down(pos, self.block_size);
             let skip = pos - start;
-            let remaining = buf.len() - done;
-            let len = min(align_up(skip + remaining, PAGE_SIZE), IO_BUFFER_SIZE);
+            let remaining = len - total_len;
+            let read_len = min(align_up(skip + remaining, PAGE_SIZE), IO_BUFFER_SIZE);
 
-            let Some(end) = start.checked_add(len) else {
+            let Some(end) = start.checked_add(read_len) else {
                 return Err(Errno::EIO);
             };
+
             if end as u64 > self.capacity {
                 return Err(Errno::EIO);
             }
 
             let block = (start / self.block_size) as u64;
-            self.blk.read(block, &self.buffer, 0, len, 0)?;
+            self.blk.read(block, &self.buffer, 0, read_len, 0)?;
             self.wait()?;
 
-            let copy_len = min(len - skip, remaining);
-            self.buffer
-                .read_exact(skip, &mut buf[done..done + copy_len])?;
-            done += copy_len;
+            let copy_len = min(read_len - skip, remaining);
+            match buf.write_from_vmo(&self.buffer, skip, copy_len)? {
+                Copied::All(n) => {
+                    total_len += n;
+                }
+                Copied::UntilFault(n) => {
+                    return Ok(Copied::UntilFault(total_len + n));
+                }
+            }
         }
 
-        Ok(())
+        Ok(Copied::All(total_len))
     }
 }

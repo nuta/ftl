@@ -1,19 +1,17 @@
-use core::slice;
-
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
-use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::off_t;
 use crate::types::size_t;
+use crate::user::UserBuf;
 use crate::vfs::Context;
 
 pub fn sys_pwrite64(
     current: &Thread,
     fd: c_int,
-    buf: *const c_void,
+    buf: usize,
     count: size_t,
     offset: off_t,
 ) -> Result<SyscallResult, Errno> {
@@ -31,11 +29,8 @@ pub fn sys_pwrite64(
         return Ok(SyscallResult::Done(0));
     }
 
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let bytes = unsafe { slice::from_raw_parts(buf.cast::<u8>(), count) };
-    let written_len = file.pwrite(Context::from_thread(current, &process), bytes, offset)?;
-    Ok(SyscallResult::Done(written_len as c_long))
+    let mut buf = UserBuf::new_user(buf, count)?;
+    let ctx = Context::from_thread(current, &process);
+    let n = file.pwrite(ctx, &mut buf, offset)?;
+    Ok(SyscallResult::Done(n as c_long))
 }

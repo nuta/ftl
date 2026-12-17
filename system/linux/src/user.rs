@@ -12,6 +12,7 @@ use crate::arch::trigger_write_fault;
 use crate::arch::usercopy;
 use crate::arch::usercopy_cstr;
 use crate::types::errno::Errno;
+use crate::types::limits::IOV_MAX;
 use crate::types::limits::PATH_MAX;
 use crate::types::sys::uio::IoVec;
 use crate::vm::PAGE_SIZE;
@@ -208,15 +209,6 @@ impl<T> UserSlice<T> {
 }
 
 impl<T: Pod> UserSlice<T> {
-    pub fn read(&self, dst: &mut [T]) -> Result<(), Errno> {
-        if dst.len() > self.len {
-            return Err(Errno::EFAULT);
-        }
-
-        let dst_ptr = dst.as_mut_ptr().cast::<u8>();
-        unsafe { copy_from_user(dst_ptr, self.addr, size_of_val(dst)) }
-    }
-
     pub fn write(&self, src: &[T]) -> Result<(), Errno> {
         if src.len() > self.len {
             return Err(Errno::EFAULT);
@@ -350,6 +342,10 @@ impl IoVecIter {
     }
 
     fn from_iovecs(iovecs: UserSlice<IoVec>) -> Result<Self, Errno> {
+        if iovecs.len() > IOV_MAX {
+            return Err(Errno::EINVAL);
+        }
+
         let iovecs = iovecs.read_to_vec()?;
         let mut total: usize = 0;
         for iovec in &iovecs {

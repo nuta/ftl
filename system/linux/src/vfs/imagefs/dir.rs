@@ -3,6 +3,7 @@ use core::cmp::Ordering;
 
 use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBufMut;
 use crate::vfs::DirEntry;
 use crate::vfs::DirOffset;
 use crate::vfs::Directory;
@@ -30,7 +31,8 @@ impl ImageDir {
     fn read_entry(&self, index: usize) -> Result<Dirent, Errno> {
         let mut raw = [0u8; size_of::<Dirent>()];
         let offset = self.data_off + index * size_of::<Dirent>();
-        self.fs.disk().read(offset, &mut raw)?;
+        let mut buf = UserBufMut::from_slice(&mut raw);
+        self.fs.disk().read(offset, buf.remaining(), &mut buf)?;
         let Some(dirent) = from_bytes::<Dirent>(&raw) else {
             return Err(Errno::EIO);
         };

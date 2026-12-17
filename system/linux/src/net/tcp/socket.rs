@@ -22,12 +22,13 @@ use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
-use crate::vfs::IoVecSlice;
 use crate::wait_queue::WaitQueue;
 
 enum State {
@@ -294,29 +295,28 @@ impl FileLike for TcpSocket {
     fn recvmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBufMut<'_>,
         flags: c_int,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
-        self.as_conn()?.recvmsg(ctx, iovecs, flags, nonblocking)
+        self.as_conn()?.recvmsg(ctx, buf, flags, nonblocking)
     }
 
     fn sendmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBuf<'_>,
         dest: Option<SockAddr>,
         flags: c_int,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        self.as_conn()?
-            .sendmsg(ctx, iovecs, dest, flags, nonblocking)
+        self.as_conn()?.sendmsg(ctx, buf, dest, flags, nonblocking)
     }
 
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -326,7 +326,7 @@ impl FileLike for TcpSocket {
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         pos: &mut usize,
         append: bool,
         nonblocking: bool,

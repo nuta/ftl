@@ -37,6 +37,7 @@ use crate::types::sys::auxv::AT_RANDOM_LEN;
 use crate::types::sys::mman::PROT_EXEC;
 use crate::types::sys::mman::PROT_READ;
 use crate::types::sys::mman::PROT_WRITE;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::INode;
@@ -737,7 +738,8 @@ fn attrs_from_prot(prot: c_int) -> PageAttrs {
 fn read_exact(file: &dyn FileLike, mut offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
     let mut total = 0;
     while total < buf.len() {
-        let n = file.read(Context::System, &mut buf[total..], &mut offset, false)?;
+        let mut rest = UserBufMut::from_slice(&mut buf[total..]);
+        let n = file.read(Context::System, &mut rest, &mut offset, false)?;
         if n == 0 {
             return Err(Errno::ENOEXEC);
         }
@@ -967,25 +969,4 @@ fn prepare_stack(
     let bytes = unsafe { slice::from_raw_parts(words.as_ptr().cast(), len) };
     stack.write_all(sp_offset, bytes)?;
     Ok((sp_bottom + sp_offset, auxv.into()))
-}
-
-/// Reads a byte in each page of the buffer to trigger page faults, to handle
-/// page faults proactively.
-///
-/// Call this when a system call fails with `ErrorCode::PageAbsent`. Kernel
-/// returns it when memory access fails due to absent pages, not bad access like
-/// writes to read-only pages.
-pub fn trigger_proactive_page_faults(buf: &[u8]) {
-    let range = buf.as_ptr_range();
-    let end = range.end as usize;
-    let mut addr = range.start as usize;
-
-    // Read a byte in each page.
-    while addr < end {
-        // SAFETY: addr is in the buffer.
-        unsafe { (addr as *const u8).read_volatile() };
-
-        // Move to the beginning of the next page.
-        addr = align_down(addr, PAGE_SIZE) + PAGE_SIZE;
-    }
 }

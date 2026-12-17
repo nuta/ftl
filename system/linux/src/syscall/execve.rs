@@ -5,6 +5,7 @@ use ftl_types::thread::ExitReason;
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::errno::Errno;
+use crate::user::UserBufMut;
 use crate::user::UserCStr;
 use crate::user::UserPtr;
 use crate::vfs::Context;
@@ -101,12 +102,9 @@ fn exec_path(
     // Read first MAX_SHEBANG_LEN bytes to detemrine the executable format.
     let mut buf = [0u8; MAX_SHEBANG_LEN];
     let mut offset = 0;
-    let len = file.read(
-        Context::from_thread(current, &process),
-        &mut buf,
-        &mut offset,
-        false,
-    )?;
+    let mut user_buf = UserBufMut::from_slice(&mut buf);
+    let ctx = Context::from_thread(current, &process);
+    let len = file.read(ctx, &mut user_buf, &mut offset, false)?;
 
     // Try parsing as a shebang.
     let Some(shebang) = Shebang::parse(&buf[..len])? else {

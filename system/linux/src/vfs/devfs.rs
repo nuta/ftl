@@ -10,6 +10,8 @@ use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::stat::S_IFBLK;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DirEntry;
 use crate::vfs::FileLike;
@@ -17,6 +19,8 @@ use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
 use crate::vfs::addr_as_ino;
+
+const DEV_CHUNK_SIZE: usize = 256;
 
 /// `/dev/null`.
 pub struct Null {
@@ -37,7 +41,7 @@ impl FileLike for Null {
     fn read(
         &self,
         _ctx: Context<'_>,
-        _buf: &mut [u8],
+        _buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -48,13 +52,13 @@ impl FileLike for Null {
     fn write(
         &self,
         _ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
         // Discard the data.
-        Ok(buf.len())
+        Ok(buf.remaining())
     }
 
     fn is_seekable(&self) -> bool {
@@ -85,24 +89,29 @@ impl FileLike for Zero {
     fn read(
         &self,
         _ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
-        buf.fill(0);
-        Ok(buf.len())
+        let zeroes = [0u8; DEV_CHUNK_SIZE];
+        let mut total = 0;
+        while !buf.is_empty() {
+            total += buf.write(&zeroes)?;
+        }
+
+        Ok(total)
     }
 
     fn write(
         &self,
         _ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
         // Discard the data.
-        Ok(buf.len())
+        Ok(buf.remaining())
     }
 
     fn is_seekable(&self) -> bool {
@@ -133,24 +142,23 @@ impl FileLike for URandom {
     fn read(
         &self,
         _ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
-        crate::random::read(buf)?;
-        Ok(buf.len())
+        crate::random::read_into(buf)
     }
 
     fn write(
         &self,
         _ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
         // Discard the data.
-        Ok(buf.len())
+        Ok(buf.remaining())
     }
 
     fn is_seekable(&self) -> bool {

@@ -7,6 +7,8 @@ use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
@@ -48,11 +50,11 @@ impl FileLike for EventFd {
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        if buf.len() < COUNTER_SIZE {
+        if buf.remaining() < COUNTER_SIZE {
             return Err(Errno::EINVAL);
         }
 
@@ -98,25 +100,25 @@ impl FileLike for EventFd {
         self.notify(POLLOUT);
 
         // Write the result.
-        buf[..size_of::<u64>()].copy_from_slice(&value.to_ne_bytes());
-        return Ok(size_of::<u64>());
+        buf.write(&value.to_ne_bytes())?;
+        return Ok(COUNTER_SIZE);
     }
 
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        if buf.len() < COUNTER_SIZE {
+        if buf.remaining() < COUNTER_SIZE {
             return Err(Errno::EINVAL);
         }
 
         // Read the value.
         let mut tmp = [0u8; COUNTER_SIZE];
-        tmp.copy_from_slice(&buf[..COUNTER_SIZE]);
+        buf.read(&mut tmp)?;
         let value = u64::from_ne_bytes(tmp);
         if value == u64::MAX {
             return Err(Errno::EINVAL);

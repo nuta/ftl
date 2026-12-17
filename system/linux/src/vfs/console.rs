@@ -1,5 +1,4 @@
 use alloc::vec::Vec;
-use core::cmp::min;
 
 use ftl::mutex::Mutex;
 use ftl::poll::Poll;
@@ -9,11 +8,15 @@ use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DEV_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::wait_queue::WaitQueue;
+
+const WRITE_CHUNK_SIZE: usize = 256;
 
 pub struct Console {
     device: ftl::console::Console,
@@ -58,7 +61,7 @@ impl FileLike for Console {
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -91,8 +94,7 @@ impl FileLike for Console {
             sleep_guard.wait()?;
         };
 
-        let n = min(buf.len(), pending.len());
-        buf[..n].copy_from_slice(&pending[..n]);
+        let n = buf.write(&pending)?;
         pending.drain(..n);
         return Ok(n);
     }
@@ -100,31 +102,35 @@ impl FileLike for Console {
     fn write(
         &self,
         _ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
+        let mut chunk = [0; WRITE_CHUNK_SIZE];
         let mut n = 0;
-        while n < buf.len() {
-            match ftl::console::write(&buf[n..]) {
-                Ok(0) => {
-                    // The device is full.
-                    break;
-                }
-                Ok(written) => {
-                    n += written;
-                }
-                Err(ErrorCode::PageAbsent) => {
-                    crate::vm::trigger_proactive_page_faults(&buf[n..]);
-                }
-                Err(error) if n == 0 => return Err(error.into()),
-                Err(_) => {
-                    // The write failed, but some bytes were written
-                    // successfully in previous writes. Report it.
-                    break;
+        while !buf.is_empty() {
+            let chunk_len = buf.read(&mut chunk)?;
+            let mut written = 0;
+            while written < chunk_len {
+                match ftl::console::write(&chunk[written..chunk_len]) {
+                    Ok(0) => {
+                        // The device is full.
+                        return Ok(n + written);
+                    }
+                    Ok(len) => {
+                        written += len;
+                    }
+                    Err(error) if n + written == 0 => return Err(error.into()),
+                    Err(_) => {
+                        // The write failed, but some bytes were written
+                        // successfully in previous writes. Report it.
+                        return Ok(n + written);
+                    }
                 }
             }
+
+            n += chunk_len;
         }
 
         Ok(n)

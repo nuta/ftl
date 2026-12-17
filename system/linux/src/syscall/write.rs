@@ -1,15 +1,16 @@
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
-use crate::types::c_void;
+use crate::types::c_long;
 use crate::types::errno::Errno;
 use crate::types::size_t;
+use crate::user::UserBuf;
 use crate::vfs::Context;
 
 pub fn sys_write(
     current: &Thread,
     fd: c_int,
-    buf: *const c_void,
+    buf: usize,
     count: size_t,
 ) -> Result<SyscallResult, Errno> {
     let process = current.process();
@@ -22,11 +23,8 @@ pub fn sys_write(
         return Ok(SyscallResult::Done(0));
     }
 
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let bytes = unsafe { core::slice::from_raw_parts(buf.cast::<u8>(), count) };
-    let n = file.write(Context::from_thread(current, &process), bytes)?;
-    Ok(SyscallResult::Done(n.try_into().unwrap())) // FIXME: Handle overflow
+    let mut buf = UserBuf::new_user(buf, count)?;
+    let ctx = Context::from_thread(current, &process);
+    let n = file.write(ctx, &mut buf)?;
+    Ok(SyscallResult::Done(n as c_long))
 }

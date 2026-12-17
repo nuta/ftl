@@ -1,18 +1,16 @@
-use core::slice;
-
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
-use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::size_t;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 
 pub fn sys_read(
     current: &Thread,
     fd: c_int,
-    buf: *mut c_void,
+    buf: usize,
     count: size_t,
 ) -> Result<SyscallResult, Errno> {
     let process = current.process();
@@ -25,12 +23,8 @@ pub fn sys_read(
         return Ok(SyscallResult::Done(0));
     }
 
-    if buf.is_null() {
-        return Err(Errno::EFAULT);
-    }
-
-    let bytes = unsafe { slice::from_raw_parts_mut(buf.cast::<u8>(), count) };
-    Ok(SyscallResult::Done(
-        file.read(Context::from_thread(current, &process), bytes)? as c_long,
-    ))
+    let mut buf = UserBufMut::new_user(buf, count)?;
+    let ctx = Context::from_thread(current, &process);
+    let n = file.read(ctx, &mut buf)?;
+    Ok(SyscallResult::Done(n as c_long))
 }

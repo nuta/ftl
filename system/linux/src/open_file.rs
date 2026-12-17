@@ -1,7 +1,6 @@
 use alloc::sync::Arc;
 use alloc::sync::Weak;
 use alloc::vec::Vec;
-use core::mem::offset_of;
 use core::ops::Deref;
 use core::ops::DerefMut;
 
@@ -11,6 +10,7 @@ use ftl_utils::alignment::align_up;
 
 use crate::signal::Signal;
 use crate::types::c_int;
+use crate::types::dirent::DIRENT64_ALIGN;
 use crate::types::dirent::DT_DIR;
 use crate::types::dirent::DT_LNK;
 use crate::types::dirent::DT_REG;
@@ -24,13 +24,14 @@ use crate::types::sys::socket::SockAddr;
 use crate::types::unistd::SEEK_CUR;
 use crate::types::unistd::SEEK_END;
 use crate::types::unistd::SEEK_SET;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DirOffset;
 use crate::vfs::FileLike;
 use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
 use crate::vfs::INode;
-use crate::vfs::IoVecSlice;
 
 enum PosLock<'a> {
     Seekable(MutexGuard<'a, usize>),
@@ -136,12 +137,17 @@ impl OpenFile {
         self.flags() & O_APPEND != 0
     }
 
-    pub fn read(&self, ctx: Context<'_>, buf: &mut [u8]) -> Result<usize, Errno> {
+    pub fn read(&self, ctx: Context<'_>, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
         let mut pos = self.lock_pos();
         self.file.read(ctx, buf, &mut pos, self.nonblocking())
     }
 
-    pub fn pread(&self, ctx: Context<'_>, buf: &mut [u8], offset: usize) -> Result<usize, Errno> {
+    pub fn pread(
+        &self,
+        ctx: Context<'_>,
+        buf: &mut UserBufMut<'_>,
+        offset: usize,
+    ) -> Result<usize, Errno> {
         if !self.file.is_seekable() {
             return Err(Errno::ESPIPE);
         }
@@ -150,7 +156,12 @@ impl OpenFile {
         self.file.read(ctx, buf, &mut pos, self.nonblocking())
     }
 
-    pub fn pwrite(&self, ctx: Context<'_>, buf: &[u8], offset: usize) -> Result<usize, Errno> {
+    pub fn pwrite(
+        &self,
+        ctx: Context<'_>,
+        buf: &mut UserBuf<'_>,
+        offset: usize,
+    ) -> Result<usize, Errno> {
         if !self.file.is_seekable() {
             return Err(Errno::ESPIPE);
         }
@@ -160,39 +171,14 @@ impl OpenFile {
             .write(ctx, buf, &mut pos, false, self.nonblocking())
     }
 
-    pub fn readv(&self, ctx: Context<'_>, iovecs: &IoVecSlice) -> Result<usize, Errno> {
-        let mut pos = self.lock_pos();
-        self.file.readv(ctx, iovecs, &mut pos, self.nonblocking())
-    }
-
-    pub fn do_write(&self, ctx: Context<'_>, buf: &[u8]) -> Result<usize, Errno> {
+    fn do_write(&self, ctx: Context<'_>, buf: &mut UserBuf<'_>) -> Result<usize, Errno> {
         let mut pos = self.lock_pos();
         self.file
             .write(ctx, buf, &mut pos, self.append(), self.nonblocking())
     }
 
-    pub fn do_writev(&self, ctx: Context<'_>, iovecs: &IoVecSlice) -> Result<usize, Errno> {
-        let mut pos = self.lock_pos();
-        self.file
-            .writev(ctx, iovecs, &mut pos, self.append(), self.nonblocking())
-    }
-
-    pub fn write(&self, ctx: Context<'_>, buf: &[u8]) -> Result<usize, Errno> {
+    pub fn write(&self, ctx: Context<'_>, buf: &mut UserBuf<'_>) -> Result<usize, Errno> {
         match self.do_write(ctx, buf) {
-            Ok(n) => Ok(n),
-            Err(Errno::EPIPE) => {
-                // On EPIPE, trigger PIPE signal before returning the error.
-                if let Some(thread) = ctx.thread() {
-                    let _ = thread.queue_signal(Signal::PIPE);
-                }
-                Err(Errno::EPIPE)
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    pub fn writev(&self, ctx: Context<'_>, iovecs: &IoVecSlice) -> Result<usize, Errno> {
-        match self.do_writev(ctx, iovecs) {
             Ok(n) => Ok(n),
             Err(Errno::EPIPE) => {
                 // On EPIPE, trigger PIPE signal before returning the error.
@@ -228,7 +214,7 @@ impl OpenFile {
     }
 
     /// Writes directory entries (`struct dirent64`) to `buf`.
-    pub fn getdents(&self, buf: &mut [u8]) -> Result<usize, Errno> {
+    pub fn getdents(&self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
         let mut pos = self.pos.lock();
         let mut written = 0;
         loop {
@@ -237,15 +223,12 @@ impl OpenFile {
                 break;
             };
 
-            let name_offset = offset_of!(Dirent64, d_name);
-
             // Calculate the length of this entry.
-            let reclen = align_up(name_offset + entry.name.len() + 1, align_of::<Dirent64>());
-
-            // Do a range check, and get the slice for this entry.
-            let Some(dirent) = buf.get_mut(written..written + reclen) else {
+            let unpadded_len = size_of::<Dirent64>() + entry.name.len();
+            let reclen = align_up(unpadded_len + 1, DIRENT64_ALIGN);
+            if reclen > buf.remaining() {
                 break;
-            };
+            }
 
             let header = Dirent64 {
                 d_ino: *pos as u64 + 1,
@@ -256,21 +239,12 @@ impl OpenFile {
                     INode::File(_) => DT_REG,
                     INode::Symlink(_) => DT_LNK,
                 },
-                d_name: [],
             };
 
-            // Write the header.
-            unsafe {
-                dirent
-                    .as_mut_ptr()
-                    .cast::<Dirent64>()
-                    .write_unaligned(header)
-            };
-
-            // Write the name string, which is next to the header.
-            dirent[name_offset..][..entry.name.len()].copy_from_slice(&entry.name);
-            // Write the null terminator.
-            dirent[name_offset + entry.name.len()] = 0;
+            buf.write_pod(&header)?;
+            buf.write(&entry.name)?;
+            buf.write(&[0])?;
+            buf.advance(reclen - unpadded_len - 1)?;
 
             written += reclen;
             *pos = next_offset.as_usize();
@@ -282,22 +256,22 @@ impl OpenFile {
     pub fn recvmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBufMut<'_>,
         flags: c_int,
     ) -> Result<(usize, SockAddr), Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.recvmsg(ctx, iovecs, flags, nonblocking)
+        self.file.recvmsg(ctx, buf, flags, nonblocking)
     }
 
     pub fn sendmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBuf<'_>,
         dest: Option<SockAddr>,
         flags: c_int,
     ) -> Result<usize, Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.sendmsg(ctx, iovecs, dest, flags, nonblocking)
+        self.file.sendmsg(ctx, buf, dest, flags, nonblocking)
     }
 
     pub fn connect(&self, ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {

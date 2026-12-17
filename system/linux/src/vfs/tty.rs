@@ -25,6 +25,9 @@ use crate::types::sys::ioctl::VKILL;
 use crate::types::sys::ioctl::WinSize;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
+use crate::user::UserPtr;
 use crate::vfs::Context;
 use crate::vfs::DEV_FS;
 use crate::vfs::FileLike;
@@ -33,6 +36,7 @@ use crate::vfs::addr_as_ino;
 use crate::wait_queue::WaitQueue;
 
 const LINE_MAX: usize = 4095;
+const READ_CHUNK_SIZE: usize = 256;
 
 struct LineBuffer {
     editing: Vec<u8>,
@@ -58,20 +62,19 @@ impl LineBuffer {
         Ok(())
     }
 
-    fn read_line(&mut self, buf: &mut [u8]) -> Option<usize> {
+    fn read_line(&mut self, buf: &mut UserBufMut<'_>) -> Result<Option<usize>, Errno> {
         let Some(line) = self.ready_lines.front_mut() else {
-            return None;
+            return Ok(None);
         };
 
         // Copy the line to the buffer, and remove the read characters.
-        let n = min(line.len(), buf.len());
-        buf[..n].copy_from_slice(&line[..n]);
+        let n = buf.write(line)?;
         line.drain(..n);
         if line.is_empty() {
             self.ready_lines.pop_front();
         }
 
-        Some(n)
+        Ok(Some(n))
     }
 
     fn write(&mut self, termios: &Termios, byte: u8) -> Result<Echo, Errno> {
@@ -153,35 +156,39 @@ impl Tty {
     fn read_raw(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        let n = self.inner.read(ctx, buf, pos, nonblocking)?;
+        let mut chunk = [0u8; READ_CHUNK_SIZE];
+        let chunk_len = min(buf.remaining(), chunk.len());
+        let mut chunk_buf = UserBufMut::from_slice(&mut chunk[..chunk_len]);
+        let n = self.inner.read(ctx, &mut chunk_buf, pos, nonblocking)?;
         let termios = *self.termios.lock();
-        for byte in &mut buf[..n] {
+        for byte in &mut chunk[..n] {
             *byte = apply_icrnl(&termios, *byte);
             self.echo(ctx, &termios, Echo::Byte(*byte), pos, nonblocking);
         }
 
-        Ok(n)
+        buf.write(&chunk[..n])
     }
 
     /// Reads in canonical mode (line editing enabled).
     fn read_canonical(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
         loop {
-            if let Some(n) = self.line_buffer.lock().read_line(buf) {
+            if let Some(n) = self.line_buffer.lock().read_line(buf)? {
                 return Ok(n);
             }
 
             let mut raw = [0; 128];
-            let n = self.inner.read(ctx, &mut raw, pos, nonblocking)?;
+            let mut raw_buf = UserBufMut::from_slice(&mut raw);
+            let n = self.inner.read(ctx, &mut raw_buf, pos, nonblocking)?;
             if n == 0 {
                 return Ok(0);
             }
@@ -212,7 +219,9 @@ impl Tty {
             Echo::Byte(byte) => {
                 let printable = !byte.is_ascii_control() || byte == b'\n' || byte == b'\t';
                 if printable {
-                    let _ = self.inner.write(ctx, &[byte], pos, false, nonblocking);
+                    let text = [byte];
+                    let mut buf = UserBuf::from_slice(&text);
+                    let _ = self.inner.write(ctx, &mut buf, pos, false, nonblocking);
                 }
             }
             Echo::Erase(count) => {
@@ -221,8 +230,8 @@ impl Tty {
                     // - \x08: Move the cursor back (backspace).
                     // - ' ': Replace the character with a space. Cursor moves forward.
                     // - \x08: Move the cursor back again (backspace).
-                    let text = b"\x08 \x08";
-                    let _ = self.inner.write(ctx, text, pos, false, nonblocking);
+                    let mut buf = UserBuf::from_slice(b"\x08 \x08");
+                    let _ = self.inner.write(ctx, &mut buf, pos, false, nonblocking);
                 }
             }
         }
@@ -237,7 +246,7 @@ impl FileLike for Tty {
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -252,7 +261,7 @@ impl FileLike for Tty {
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
@@ -276,10 +285,11 @@ impl FileLike for Tty {
         match cmd {
             TCGETS => {
                 let termios = *self.termios.lock();
-                unsafe { (arg as *mut Termios).write(termios) };
+                UserPtr::<Termios>::new(arg).write(&termios)?;
             }
             TCSETS | TCSETSW | TCSETSF => {
-                *self.termios.lock() = unsafe { (arg as *const Termios).read() };
+                let termios = UserPtr::<Termios>::new(arg).read()?;
+                *self.termios.lock() = termios;
             }
             TIOCGWINSZ => {
                 // A hard-coded value to make ioctl work.
@@ -290,7 +300,7 @@ impl FileLike for Tty {
                     ws_ypixel: 0,
                 };
 
-                unsafe { (arg as *mut WinSize).write(winsize) };
+                UserPtr::<WinSize>::new(arg).write(&winsize)?;
             }
             _ => return Err(Errno::ENOTTY),
         }

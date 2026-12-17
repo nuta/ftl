@@ -1,16 +1,12 @@
 use alloc::sync::Arc;
-use alloc::vec::Vec;
 use core::cell::OnceCell;
-use core::cmp::min;
 use core::ptr;
-use core::slice;
 
 use ftl::blk::Blk;
 use ftl::time::WallTime;
 
 use crate::process::Process;
 use crate::thread::Thread;
-use crate::types;
 use crate::types::c_int;
 use crate::types::c_long;
 use crate::types::c_short;
@@ -20,6 +16,8 @@ use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBuf;
+use crate::user::UserBufMut;
 use crate::user::UserSlice;
 use crate::wait_queue::SleepGuard;
 use crate::wait_queue::WaitQueue;
@@ -80,65 +78,6 @@ pub fn addr_as_ino<T: ?Sized>(obj: &T) -> u64 {
     ptr::from_ref(obj).addr() as u64
 }
 
-pub struct IoVecSlice<'a> {
-    iovecs: &'a [types::sys::uio::IoVec],
-}
-
-impl<'a> IoVecSlice<'a> {
-    pub fn new(iov: *const types::sys::uio::IoVec, count: usize) -> Self {
-        let iovecs = unsafe { slice::from_raw_parts(iov, count) };
-        Self { iovecs }
-    }
-
-    pub fn total_len(&self) -> usize {
-        let mut total = 0;
-        for iovec in self.iovecs {
-            total += iovec.iov_len;
-        }
-        total
-    }
-
-    pub fn buffers(&self) -> impl Iterator<Item = &[u8]> {
-        self.iovecs
-            .iter()
-            .filter(|iovec| {
-                // Buffer pointer may be null if iov_len is 0, but it is invalid
-                // for Rust slices. Skip such iovecs.
-                iovec.iov_len != 0
-            })
-            .map(|iovec| unsafe {
-                slice::from_raw_parts(iovec.iov_base as *const u8, iovec.iov_len)
-            })
-    }
-
-    pub fn buffers_mut(&self) -> impl Iterator<Item = &mut [u8]> {
-        self.iovecs
-            .iter()
-            .filter(|iovec| iovec.iov_len != 0)
-            .map(|iovec| unsafe {
-                slice::from_raw_parts_mut(iovec.iov_base as *mut u8, iovec.iov_len)
-            })
-    }
-
-    pub fn scatter(&self, src: &[u8]) -> usize {
-        let mut copied = 0;
-        for dst in self.buffers_mut() {
-            let len = min(dst.len(), src.len() - copied);
-            dst[..len].copy_from_slice(&src[copied..copied + len]);
-            copied += len;
-        }
-        copied
-    }
-
-    pub fn gather(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(self.total_len());
-        for src in self.buffers() {
-            bytes.extend_from_slice(src);
-        }
-        bytes
-    }
-}
-
 /// The context of VFS operations.
 ///
 /// This object is used to get the current thread/process, or doing a blocking
@@ -150,13 +89,13 @@ impl<'a> IoVecSlice<'a> {
 ///
 /// ```no_run
 /// impl FileLike for MyFile {
-///     fn read(&self, ctx: Context<'_>, buf: &mut [u8]) -> Result<usize, Errno> {
+///     fn read(&self, ctx: Context<'_>, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
 ///         let guard = ctx.guard(&self.wait_queue);
 ///         loop {
 ///              // Read the data if available.
 ///             let mut data = self.data.lock();
 ///             if !data.is_empty() {
-///                 let n = data.read(buf)?;
+///                 let n = buf.write(&data)?;
 ///                 return Ok(n);
 ///             }
 ///
@@ -271,23 +210,23 @@ pub trait FileLike: Send + Sync {
     fn recvmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBufMut<'_>,
         flags: c_int,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
-        let _ = (ctx, iovecs, flags, nonblocking);
+        let _ = (ctx, buf, flags, nonblocking);
         Err(Errno::ENOTSOCK)
     }
 
     fn sendmsg(
         &self,
         ctx: Context<'_>,
-        iovecs: &IoVecSlice,
+        buf: &mut UserBuf<'_>,
         dest: Option<SockAddr>,
         flags: c_int,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        let _ = (ctx, iovecs, dest, flags, nonblocking);
+        let _ = (ctx, buf, dest, flags, nonblocking);
         Err(Errno::ENOTSOCK)
     }
 
@@ -314,7 +253,7 @@ pub trait FileLike: Send + Sync {
     fn read(
         &self,
         ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -328,7 +267,7 @@ pub trait FileLike: Send + Sync {
     fn write(
         &self,
         ctx: Context<'_>,
-        buf: &[u8],
+        buf: &mut UserBuf<'_>,
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
@@ -339,67 +278,6 @@ pub trait FileLike: Send + Sync {
         let _ = nonblocking;
         let _ = ctx;
         Err(Errno::ENOTSUP)
-    }
-
-    fn readv(
-        &self,
-        ctx: Context<'_>,
-        iovecs: &IoVecSlice,
-        pos: &mut usize,
-        nonblocking: bool,
-    ) -> Result<usize, Errno> {
-        let mut total = 0;
-        for buf in iovecs.buffers_mut() {
-            match self.read(ctx, buf, pos, nonblocking || total > 0) {
-                Ok(n) if n < buf.len() => {
-                    // Partial write.
-                    total += n;
-                    break;
-                }
-                Ok(n) => {
-                    total += n;
-                }
-                Err(_) if total > 0 => {
-                    // Read failed this time, but some data were successfully
-                    // read.
-                    break;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-
-        Ok(total)
-    }
-
-    fn writev(
-        &self,
-        ctx: Context<'_>,
-        iovecs: &IoVecSlice,
-        pos: &mut usize,
-        append: bool,
-        nonblocking: bool,
-    ) -> Result<usize, Errno> {
-        let mut total = 0;
-        for buf in iovecs.buffers() {
-            match self.write(ctx, buf, pos, append, nonblocking) {
-                Ok(n) if n < buf.len() => {
-                    // Partial write.
-                    total += n;
-                    break;
-                }
-                Ok(n) => {
-                    total += n;
-                }
-                Err(_) if total > 0 => {
-                    // Write failed this time, but some data were successfully
-                    // written.
-                    break;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-
-        Ok(total)
     }
 
     fn readdir(&self, offset: DirOffset) -> Result<Option<(DirEntry, DirOffset)>, Errno> {

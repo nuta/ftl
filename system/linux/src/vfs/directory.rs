@@ -7,6 +7,7 @@ use ftl::time::WallTime;
 use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFDIR;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileLockHolder;
@@ -197,7 +198,7 @@ impl FileLike for OpenedDir {
     fn read(
         &self,
         _ctx: Context<'_>,
-        _buf: &mut [u8],
+        _buf: &mut UserBufMut<'_>,
         _pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {

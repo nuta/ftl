@@ -1,8 +1,7 @@
-use core::cmp::min;
-
 use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::user::UserBufMut;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
@@ -28,7 +27,7 @@ impl FileLike for EmbeddedFile {
     fn read(
         &self,
         _ctx: Context<'_>,
-        buf: &mut [u8],
+        buf: &mut UserBufMut<'_>,
         pos: &mut usize,
         _nonblocking: bool,
     ) -> Result<usize, Errno> {
@@ -38,10 +37,9 @@ impl FileLike for EmbeddedFile {
             return Ok(0);
         }
 
-        let copy_len = min(buf.len(), len - offset);
-        buf[..copy_len].copy_from_slice(&self.data[offset..offset + copy_len]);
-        *pos += copy_len;
-        Ok(copy_len)
+        let n = buf.write(&self.data[offset..])?;
+        *pos += n;
+        Ok(n)
     }
 
     fn is_seekable(&self) -> bool {

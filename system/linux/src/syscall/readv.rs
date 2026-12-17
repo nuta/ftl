@@ -3,14 +3,13 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
 use crate::types::errno::Errno;
-use crate::types::sys::uio::IoVec;
+use crate::user::UserBufMut;
 use crate::vfs::Context;
-use crate::vfs::IoVecSlice;
 
 pub fn sys_readv(
     current: &Thread,
     fd: c_int,
-    iov: *const IoVec,
+    iov: usize,
     iovcnt: c_int,
 ) -> Result<SyscallResult, Errno> {
     let process = current.process();
@@ -27,11 +26,12 @@ pub fn sys_readv(
         return Err(Errno::EINVAL);
     }
 
-    if iov.is_null() {
-        return Err(Errno::EFAULT);
+    let mut buf = UserBufMut::new_iovecs(iov, iovcnt as usize)?;
+    if buf.is_empty() {
+        return Ok(SyscallResult::Done(0));
     }
 
-    let iovecs = IoVecSlice::new(iov, iovcnt as usize);
-    let n = file.readv(Context::from_thread(current, &process), &iovecs)?;
+    let ctx = Context::from_thread(current, &process);
+    let n = file.read(ctx, &mut buf)?;
     Ok(SyscallResult::Done(n as c_long))
 }

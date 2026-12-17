@@ -373,7 +373,6 @@ use crate::types::sys::syscall::SYS_VFORK;
 use crate::types::sys::syscall::SYS_WAIT4;
 use crate::types::sys::syscall::SYS_WRITE;
 use crate::types::sys::syscall::SYS_WRITEV;
-use crate::types::sys::uio::IoVec;
 use crate::user::UserCStr;
 use crate::user::UserPtr;
 
@@ -406,37 +405,21 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
     let current = unsafe { Thread::from_system_sp(system_sp) };
 
     let result = match nr {
-        SYS_WRITE => sys_write(current, arg0 as c_int, arg1 as *const c_void, arg2),
-        SYS_READ => sys_read(current, arg0 as c_int, arg1 as *mut c_void, arg2),
+        SYS_WRITE => sys_write(current, arg0 as c_int, arg1, arg2),
+        SYS_READ => sys_read(current, arg0 as c_int, arg1, arg2),
         SYS_LSEEK => sys_lseek(current, arg0 as c_int, arg1 as off_t, arg2 as c_int),
         SYS_TRUNCATE => sys_truncate(current, UserCStr::new(arg0), arg1 as off_t),
         SYS_FTRUNCATE => sys_ftruncate(current, arg0 as c_int, arg1 as off_t),
         SYS_FSYNC => sys_fsync(current, arg0 as c_int),
         SYS_FDATASYNC => sys_fsync(current, arg0 as c_int),
         SYS_FLOCK => sys_flock(current, arg0 as c_int, arg1 as c_int),
-        SYS_PREAD64 => {
-            sys_pread64(
-                current,
-                arg0 as c_int,
-                arg1 as *mut c_void,
-                arg2,
-                frame.arg3() as off_t,
-            )
-        }
-        SYS_PWRITE64 => {
-            sys_pwrite64(
-                current,
-                arg0 as c_int,
-                arg1 as *const c_void,
-                arg2,
-                frame.arg3() as off_t,
-            )
-        }
+        SYS_PREAD64 => sys_pread64(current, arg0 as c_int, arg1, arg2, frame.arg3() as off_t),
+        SYS_PWRITE64 => sys_pwrite64(current, arg0 as c_int, arg1, arg2, frame.arg3() as off_t),
         SYS_RECVFROM => {
             sys_recvfrom(
                 current,
                 arg0 as c_int,
-                arg1 as *mut c_void,
+                arg1,
                 arg2,
                 frame.arg3() as c_int,
                 UserPtr::new(frame.arg4()),
@@ -447,7 +430,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             sys_sendto(
                 current,
                 arg0 as c_int,
-                arg1 as *const c_void,
+                arg1,
                 arg2,
                 frame.arg3() as c_int,
                 frame.arg4(),
@@ -566,7 +549,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_CHDIR => sys_chdir(current, UserCStr::new(arg0)),
         SYS_FCHDIR => sys_fchdir(current, arg0 as c_int),
         SYS_GETCWD => sys_getcwd(current, arg0, arg1),
-        SYS_GETDENTS64 => sys_getdents64(current, arg0 as c_int, arg1 as *mut c_void, arg2),
+        SYS_GETDENTS64 => sys_getdents64(current, arg0 as c_int, arg1, arg2),
         SYS_DUP2 => sys_dup2(current, arg0 as c_int, arg1 as c_int),
         SYS_DUP3 => sys_dup3(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_EPOLL_CREATE1 => sys_epoll_create1(current, arg0 as c_int),
@@ -639,8 +622,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 UserPtr::new(frame.arg4()),
             )
         }
-        SYS_READV => sys_readv(current, arg0 as c_int, arg1 as *const IoVec, arg2 as c_int),
-        SYS_WRITEV => sys_writev(current, arg0 as c_int, arg1 as *const IoVec, arg2 as c_int),
+        SYS_READV => sys_readv(current, arg0 as c_int, arg1, arg2 as c_int),
+        SYS_WRITEV => sys_writev(current, arg0 as c_int, arg1, arg2 as c_int),
         SYS_CLONE => {
             // The order is arch-dependent for historical reasons. Fun trivia!
             #[cfg(target_arch = "x86_64")]
@@ -685,7 +668,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_SCHED_GETAFFINITY => {
             sys_sched_getaffinity(current, arg0 as c_int, arg1, UserPtr::new(arg2))
         }
-        SYS_GETRANDOM => sys_getrandom(current, arg0 as *mut c_void, arg1, arg2 as c_unsigned),
+        SYS_GETRANDOM => sys_getrandom(current, arg0, arg1, arg2 as c_unsigned),
         SYS_CLOCK_GETTIME => sys_clock_gettime(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_CLOCK_GETRES => sys_clock_getres(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_CLOCK_NANOSLEEP => {
