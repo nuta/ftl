@@ -8,9 +8,9 @@ use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
 const COUNTER_SIZE: usize = size_of::<u64>();
@@ -47,17 +47,17 @@ impl FileLike for EventFd {
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         _pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         if buf.len() < COUNTER_SIZE {
             return Err(Errno::EINVAL);
         }
 
         // Wait for the eventfd to be signalled.
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         let mut counter = loop {
             let counter = self.counter.lock();
             if *counter > 0 {
@@ -104,11 +104,11 @@ impl FileLike for EventFd {
 
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         if buf.len() < COUNTER_SIZE {
             return Err(Errno::EINVAL);
@@ -123,7 +123,7 @@ impl FileLike for EventFd {
         }
 
         // Wait for the eventfd to be writable.
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         let mut counter = loop {
             let counter = self.counter.lock();
 

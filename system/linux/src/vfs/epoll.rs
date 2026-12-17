@@ -20,9 +20,9 @@ use crate::types::sys::epoll::EpollEvent;
 use crate::types::sys::poll::POLLERR;
 use crate::types::sys::poll::POLLHUP;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitListener;
 use crate::wait_queue::WaitQueue;
 
@@ -242,9 +242,9 @@ impl Epoll {
 
     pub fn wait(
         &self,
+        ctx: Context<'_>,
         events: &mut [EpollEvent],
         timeout: c_int,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let deadline = if let Ok(timeout) = timeout.try_into() {
             let duration = Duration::from_millis(timeout);
@@ -253,7 +253,7 @@ impl Epoll {
             None
         };
 
-        let sleep_guard = sleep.guard(&self.inner.wait_queue);
+        let sleep_guard = ctx.guard(&self.inner.wait_queue);
         loop {
             let n = self.inner.drain(events)?;
             if n > 0 {

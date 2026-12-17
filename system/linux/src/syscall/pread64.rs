@@ -8,7 +8,7 @@ use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::off_t;
 use crate::types::size_t;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 pub fn sys_pread64(
     current: &Thread,
@@ -36,13 +36,6 @@ pub fn sys_pread64(
     }
 
     let bytes = unsafe { slice::from_raw_parts_mut(buf.cast::<u8>(), count) };
-    let read_len = file.pread(
-        bytes,
-        offset,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    let read_len = file.pread(Context::from_thread(current, &process), bytes, offset)?;
     Ok(SyscallResult::Done(read_len as c_long))
 }

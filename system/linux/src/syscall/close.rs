@@ -4,7 +4,7 @@ use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 pub fn sys_close(current: &Thread, fd: c_int) -> Result<SyscallResult, Errno> {
     let process = current.process();
@@ -16,10 +16,7 @@ pub fn sys_close(current: &Thread, fd: c_int) -> Result<SyscallResult, Errno> {
     // Is this the only reference to the file?
     if let Some(file) = Arc::into_inner(file) {
         // If the linger is set, wait for it to complete.
-        file.linger(Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        })?;
+        file.linger(Context::from_thread(current, &process))?;
     }
 
     Ok(SyscallResult::Done(0))

@@ -24,10 +24,10 @@ use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
 use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
 enum State {
@@ -142,9 +142,9 @@ impl TcpSocket {
     /// `connect(2)` implementation.
     pub fn do_connect(
         &self,
+        ctx: Context<'_>,
         remote: Endpoint,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
         let conn = {
             let mut state = self.state.lock();
@@ -167,7 +167,7 @@ impl TcpSocket {
             }
         };
 
-        conn.wait_for_handshake(nonblocking, sleep)
+        conn.wait_for_handshake(ctx, nonblocking)
     }
 }
 
@@ -186,11 +186,9 @@ impl FileLike for TcpSocket {
         self.do_listen(backlog)
     }
 
-    fn connect(&self, addr: SockAddr, nonblocking: bool, sleep: Sleep<'_>) -> Result<(), Errno> {
+    fn connect(&self, ctx: Context<'_>, addr: SockAddr, nonblocking: bool) -> Result<(), Errno> {
         match addr {
-            SockAddr::Inet { ip, port } => {
-                self.do_connect(Endpoint { ip, port }, nonblocking, sleep)
-            }
+            SockAddr::Inet { ip, port } => self.do_connect(ctx, Endpoint { ip, port }, nonblocking),
         }
     }
 
@@ -228,8 +226,8 @@ impl FileLike for TcpSocket {
         }
     }
 
-    fn accept(&self, nonblocking: bool, sleep: Sleep<'_>) -> Result<Arc<dyn FileLike>, Errno> {
-        let conn = self.as_listener()?.do_accept(nonblocking, sleep)?;
+    fn accept(&self, ctx: Context<'_>, nonblocking: bool) -> Result<Arc<dyn FileLike>, Errno> {
+        let conn = self.as_listener()?.do_accept(ctx, nonblocking)?;
         Ok(conn)
     }
 
@@ -272,13 +270,13 @@ impl FileLike for TcpSocket {
         }
     }
 
-    fn linger(&self, sleep: Sleep<'_>) -> Result<(), Errno> {
+    fn linger(&self, ctx: Context<'_>) -> Result<(), Errno> {
         let conn = match &*self.state.lock() {
             State::Conn(conn) => conn.clone(),
             _ => return Ok(()),
         };
 
-        conn.linger(sleep)
+        conn.linger(ctx)
     }
 
     fn close(&self) {
@@ -295,44 +293,44 @@ impl FileLike for TcpSocket {
 
     fn recvmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
-        self.as_conn()?.recvmsg(iovecs, flags, nonblocking, sleep)
+        self.as_conn()?.recvmsg(ctx, iovecs, flags, nonblocking)
     }
 
     fn sendmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         self.as_conn()?
-            .sendmsg(iovecs, dest, flags, nonblocking, sleep)
+            .sendmsg(ctx, iovecs, dest, flags, nonblocking)
     }
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.as_conn()?.read(buf, pos, nonblocking, sleep)
+        self.as_conn()?.read(ctx, buf, pos, nonblocking)
     }
 
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.as_conn()?.write(buf, pos, append, nonblocking, sleep)
+        self.as_conn()?.write(ctx, buf, pos, append, nonblocking)
     }
 }

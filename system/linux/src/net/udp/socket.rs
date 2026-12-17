@@ -25,10 +25,10 @@ use crate::types::sys::time::TimeVal;
 use crate::types::sys::uio::IoVec;
 use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
 const MAX_PAYLOAD_LEN: usize = 1500 - 20 - 8;
@@ -119,9 +119,9 @@ impl UdpSocket {
         Some(now + timeout)
     }
 
-    fn recv(&self, nonblocking: bool, sleep: Sleep<'_>) -> Result<Datagram, Errno> {
+    fn recv(&self, ctx: Context<'_>, nonblocking: bool) -> Result<Datagram, Errno> {
         let deadline = self.get_recv_deadline(MonoTime::now());
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             if let Some(datagram) = self.rx_queue.pop() {
                 return Ok(datagram);
@@ -168,7 +168,7 @@ impl FileLike for UdpSocket {
     }
 
     /// Sets the remote (peer) address for the socket.
-    fn connect(&self, addr: SockAddr, _nonblocking: bool, _sleep: Sleep<'_>) -> Result<(), Errno> {
+    fn connect(&self, _ctx: Context<'_>, addr: SockAddr, _nonblocking: bool) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => {
                 if ip == 0 || port == 0 {
@@ -238,12 +238,12 @@ impl FileLike for UdpSocket {
 
     fn recvmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         _flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
-        let datagram = self.recv(nonblocking, sleep)?;
+        let datagram = self.recv(ctx, nonblocking)?;
         let n = iovecs.scatter(&datagram.payload);
         let addr = SockAddr::Inet {
             ip: datagram.src.ip,
@@ -254,23 +254,23 @@ impl FileLike for UdpSocket {
 
     fn sendmsg(
         &self,
+        _ctx: Context<'_>,
         iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         _flags: c_int,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         self.send(iovecs, dest)
     }
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         _pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let datagram = self.recv(nonblocking, sleep)?;
+        let datagram = self.recv(ctx, nonblocking)?;
         let len = min(buf.len(), datagram.payload.len());
         buf[..len].copy_from_slice(&datagram.payload[..len]);
         Ok(len)
@@ -278,11 +278,11 @@ impl FileLike for UdpSocket {
 
     fn write(
         &self,
+        _ctx: Context<'_>,
         buf: &[u8],
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let iovec = IoVec {
             iov_base: buf.as_ptr() as usize,

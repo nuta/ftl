@@ -4,7 +4,7 @@ use crate::types::c_int;
 use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::size_t;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 pub fn sys_write(
     current: &Thread,
@@ -27,12 +27,6 @@ pub fn sys_write(
     }
 
     let bytes = unsafe { core::slice::from_raw_parts(buf.cast::<u8>(), count) };
-    let n = file.write(
-        bytes,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    let n = file.write(Context::from_thread(current, &process), bytes)?;
     Ok(SyscallResult::Done(n.try_into().unwrap())) // FIXME: Handle overflow
 }

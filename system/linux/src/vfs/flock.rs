@@ -3,7 +3,7 @@ use alloc::sync::Arc;
 use ftl::mutex::Mutex;
 
 use crate::types::errno::Errno;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 use crate::wait_queue::WaitQueue;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -79,10 +79,10 @@ impl FileLock {
 
     pub fn lock(
         &self,
+        ctx: Context<'_>,
         holder: &FileLockHolder,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
         let held_mode = *holder.0.lock();
         if held_mode == Some(mode) {
@@ -95,7 +95,7 @@ impl FileLock {
 
         // Try locking, or sleep if it fails.
         let wait_queue = self.wait_queue()?;
-        let sleep_guard = sleep.guard(&wait_queue);
+        let sleep_guard = ctx.guard(&wait_queue);
         loop {
             if self.try_lock(holder, mode) {
                 return Ok(());

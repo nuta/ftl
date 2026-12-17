@@ -9,8 +9,8 @@ use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::uio::IoVec;
 use crate::user::UserSlice;
+use crate::vfs::Context;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
@@ -50,13 +50,10 @@ pub fn sys_sendto(
     };
 
     let n = file.sendmsg(
+        Context::from_thread(current, &process),
         &IoVecSlice::new(&iovec, 1),
         dest,
         flags,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
     )?;
     Ok(SyscallResult::Done(n.try_into().unwrap())) // TODO: Better type for sendto return value (usize, but won't exceed c_long)
 }

@@ -14,12 +14,12 @@ use crate::net::TcpIp;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
+use crate::vfs::Context;
 use crate::vfs::Directory;
 use crate::vfs::FTL_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
-use crate::wait_queue::Sleep;
 
 const CHILD_IP_START: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 2);
 const CHILD_IP_END: Ipv4Addr = Ipv4Addr::new(10, 77, 255, 254);
@@ -111,7 +111,7 @@ impl FileLike for Fork {
         &FTL_FS
     }
 
-    fn open(&self) -> Result<Option<Arc<dyn FileLike>>, Errno> {
+    fn open(&self, _ctx: Context<'_>) -> Result<Option<Arc<dyn FileLike>>, Errno> {
         Ok(Some(Arc::new(ForkBuilder {
             globals: self.globals.clone(),
             state: Mutex::new(State::Parse(SpecParser::new())),
@@ -155,11 +155,11 @@ impl FileLike for ForkBuilder {
 
     fn write(
         &self,
+        _ctx: Context<'_>,
         buf: &[u8],
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut state = self.state.lock();
         let State::Parse(parser) = &mut *state else {

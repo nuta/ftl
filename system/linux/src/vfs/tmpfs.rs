@@ -15,6 +15,7 @@ use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
 use crate::types::sys::time::TimeSpec;
+use crate::vfs::Context;
 use crate::vfs::DirEntry;
 use crate::vfs::DirOffset;
 use crate::vfs::Directory;
@@ -31,7 +32,6 @@ use crate::vfs::addr_as_ino;
 use crate::vfs::rename::RenameAction;
 use crate::vfs::rename::RenameLock;
 use crate::vfs::rename::is_in_subtree;
-use crate::wait_queue::Sleep;
 
 struct Times {
     atime: WallTime,
@@ -139,12 +139,12 @@ impl FileLike for TmpFile {
 
     fn flock(
         &self,
+        ctx: Context<'_>,
         holder: &FileLockHolder,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        self.lock.lock(holder, mode, nonblocking, sleep)
+        self.lock.lock(ctx, holder, mode, nonblocking)
     }
 
     fn funlock(&self, holder: &FileLockHolder) {
@@ -153,10 +153,10 @@ impl FileLike for TmpFile {
 
     fn read(
         &self,
+        _ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let inner = self.inner.lock();
         let offset = *pos;
@@ -172,11 +172,11 @@ impl FileLike for TmpFile {
 
     fn write(
         &self,
+        _ctx: Context<'_>,
         buf: &[u8],
         pos: &mut usize,
         append: bool,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut inner = self.inner.lock();
         if append {
@@ -191,11 +191,11 @@ impl FileLike for TmpFile {
 
     fn writev(
         &self,
+        _ctx: Context<'_>,
         iovecs: &IoVecSlice,
         pos: &mut usize,
         append: bool,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut inner = self.inner.lock();
         if append {
@@ -670,12 +670,12 @@ impl Directory for TmpDir {
 
     fn flock(
         &self,
+        ctx: Context<'_>,
         holder: &FileLockHolder,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        self.lock.lock(holder, mode, nonblocking, sleep)
+        self.lock.lock(ctx, holder, mode, nonblocking)
     }
 
     fn funlock(&self, holder: &FileLockHolder) {

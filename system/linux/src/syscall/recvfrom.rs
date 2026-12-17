@@ -11,8 +11,8 @@ use crate::types::sys::socket::SockAddrIn;
 use crate::types::sys::socket::write_sockaddr;
 use crate::types::sys::uio::IoVec;
 use crate::user::UserPtr;
+use crate::vfs::Context;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
@@ -45,12 +45,9 @@ pub fn sys_recvfrom(
     };
 
     let (n, addr) = file.recvmsg(
+        Context::from_thread(current, &process),
         &IoVecSlice::new(&iovec, 1),
         flags,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
     )?;
     if !src_addr.is_null() {
         write_sockaddr(src_addr, addr_len, &addr.as_raw())?;

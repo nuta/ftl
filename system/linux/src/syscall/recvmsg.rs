@@ -8,8 +8,8 @@ use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
 use crate::types::sys::socket::SockAddrIn;
 use crate::user::UserPtr;
+use crate::vfs::Context;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
@@ -35,14 +35,7 @@ pub fn sys_recvmsg(
     };
 
     let iovec = IoVecSlice::new(hdr.msg_iov, hdr.msg_iovlen);
-    let (n, addr) = file.recvmsg(
-        &iovec,
-        flags,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    let (n, addr) = file.recvmsg(Context::from_thread(current, &process), &iovec, flags)?;
 
     if !hdr.msg_name.is_null() {
         let name = UserPtr::<SockAddrIn>::new(hdr.msg_name.addr());

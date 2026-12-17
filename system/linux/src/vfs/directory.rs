@@ -7,6 +7,7 @@ use ftl::time::WallTime;
 use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFDIR;
 use crate::types::sys::stat::Stat;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
@@ -14,7 +15,6 @@ use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::PathNode;
 use crate::vfs::addr_as_ino;
-use crate::wait_queue::Sleep;
 
 /// An entry in a directory.
 #[derive(Clone)]
@@ -113,12 +113,12 @@ pub trait Directory: Any + Send + Sync {
 
     fn flock(
         &self,
+        ctx: Context<'_>,
         holder: &FileLockHolder,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        let _ = (holder, mode, nonblocking, sleep);
+        let _ = (ctx, holder, mode, nonblocking);
         Err(Errno::ENOLCK)
     }
 
@@ -196,10 +196,10 @@ impl FileLike for OpenedDir {
 
     fn read(
         &self,
+        _ctx: Context<'_>,
         _buf: &mut [u8],
         _pos: &mut usize,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         Err(Errno::EISDIR)
     }
@@ -234,12 +234,12 @@ impl FileLike for OpenedDir {
 
     fn flock(
         &self,
+        ctx: Context<'_>,
         holder: &FileLockHolder,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        self.dir.flock(holder, mode, nonblocking, sleep)
+        self.dir.flock(ctx, holder, mode, nonblocking)
     }
 
     fn funlock(&self, holder: &FileLockHolder) {

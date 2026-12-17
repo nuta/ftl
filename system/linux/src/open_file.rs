@@ -24,13 +24,13 @@ use crate::types::sys::socket::SockAddr;
 use crate::types::unistd::SEEK_CUR;
 use crate::types::unistd::SEEK_END;
 use crate::types::unistd::SEEK_SET;
+use crate::vfs::Context;
 use crate::vfs::DirOffset;
 use crate::vfs::FileLike;
 use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
 use crate::vfs::INode;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 enum PosLock<'a> {
     Seekable(MutexGuard<'a, usize>),
@@ -136,53 +136,53 @@ impl OpenFile {
         self.flags() & O_APPEND != 0
     }
 
-    pub fn read(&self, buf: &mut [u8], sleep: Sleep<'_>) -> Result<usize, Errno> {
+    pub fn read(&self, ctx: Context<'_>, buf: &mut [u8]) -> Result<usize, Errno> {
         let mut pos = self.lock_pos();
-        self.file.read(buf, &mut pos, self.nonblocking(), sleep)
+        self.file.read(ctx, buf, &mut pos, self.nonblocking())
     }
 
-    pub fn pread(&self, buf: &mut [u8], offset: usize, sleep: Sleep<'_>) -> Result<usize, Errno> {
+    pub fn pread(&self, ctx: Context<'_>, buf: &mut [u8], offset: usize) -> Result<usize, Errno> {
         if !self.file.is_seekable() {
             return Err(Errno::ESPIPE);
         }
 
         let mut pos = offset;
-        self.file.read(buf, &mut pos, self.nonblocking(), sleep)
+        self.file.read(ctx, buf, &mut pos, self.nonblocking())
     }
 
-    pub fn pwrite(&self, buf: &[u8], offset: usize, sleep: Sleep<'_>) -> Result<usize, Errno> {
+    pub fn pwrite(&self, ctx: Context<'_>, buf: &[u8], offset: usize) -> Result<usize, Errno> {
         if !self.file.is_seekable() {
             return Err(Errno::ESPIPE);
         }
 
         let mut pos = offset;
         self.file
-            .write(buf, &mut pos, false, self.nonblocking(), sleep)
+            .write(ctx, buf, &mut pos, false, self.nonblocking())
     }
 
-    pub fn readv(&self, iovecs: &IoVecSlice, sleep: Sleep<'_>) -> Result<usize, Errno> {
+    pub fn readv(&self, ctx: Context<'_>, iovecs: &IoVecSlice) -> Result<usize, Errno> {
         let mut pos = self.lock_pos();
-        self.file.readv(iovecs, &mut pos, self.nonblocking(), sleep)
+        self.file.readv(ctx, iovecs, &mut pos, self.nonblocking())
     }
 
-    pub fn do_write(&self, buf: &[u8], sleep: Sleep<'_>) -> Result<usize, Errno> {
-        let mut pos = self.lock_pos();
-        self.file
-            .write(buf, &mut pos, self.append(), self.nonblocking(), sleep)
-    }
-
-    pub fn do_writev(&self, iovecs: &IoVecSlice, sleep: Sleep<'_>) -> Result<usize, Errno> {
+    pub fn do_write(&self, ctx: Context<'_>, buf: &[u8]) -> Result<usize, Errno> {
         let mut pos = self.lock_pos();
         self.file
-            .writev(iovecs, &mut pos, self.append(), self.nonblocking(), sleep)
+            .write(ctx, buf, &mut pos, self.append(), self.nonblocking())
     }
 
-    pub fn write(&self, buf: &[u8], sleep: Sleep<'_>) -> Result<usize, Errno> {
-        match self.do_write(buf, sleep) {
+    pub fn do_writev(&self, ctx: Context<'_>, iovecs: &IoVecSlice) -> Result<usize, Errno> {
+        let mut pos = self.lock_pos();
+        self.file
+            .writev(ctx, iovecs, &mut pos, self.append(), self.nonblocking())
+    }
+
+    pub fn write(&self, ctx: Context<'_>, buf: &[u8]) -> Result<usize, Errno> {
+        match self.do_write(ctx, buf) {
             Ok(n) => Ok(n),
             Err(Errno::EPIPE) => {
                 // On EPIPE, trigger PIPE signal before returning the error.
-                if let Sleep::Interruptible { thread, .. } = sleep {
+                if let Some(thread) = ctx.thread() {
                     let _ = thread.queue_signal(Signal::PIPE);
                 }
                 Err(Errno::EPIPE)
@@ -191,12 +191,12 @@ impl OpenFile {
         }
     }
 
-    pub fn writev(&self, iovecs: &IoVecSlice, sleep: Sleep<'_>) -> Result<usize, Errno> {
-        match self.do_writev(iovecs, sleep) {
+    pub fn writev(&self, ctx: Context<'_>, iovecs: &IoVecSlice) -> Result<usize, Errno> {
+        match self.do_writev(ctx, iovecs) {
             Ok(n) => Ok(n),
             Err(Errno::EPIPE) => {
                 // On EPIPE, trigger PIPE signal before returning the error.
-                if let Sleep::Interruptible { thread, .. } = sleep {
+                if let Some(thread) = ctx.thread() {
                     let _ = thread.queue_signal(Signal::PIPE);
                 }
                 Err(Errno::EPIPE)
@@ -281,41 +281,40 @@ impl OpenFile {
 
     pub fn recvmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         flags: c_int,
-        sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.recvmsg(iovecs, flags, nonblocking, sleep)
+        self.file.recvmsg(ctx, iovecs, flags, nonblocking)
     }
 
     pub fn sendmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         flags: c_int,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.sendmsg(iovecs, dest, flags, nonblocking, sleep)
+        self.file.sendmsg(ctx, iovecs, dest, flags, nonblocking)
     }
 
-    pub fn connect(&self, addr: SockAddr, sleep: Sleep<'_>) -> Result<(), Errno> {
-        self.file.connect(addr, self.nonblocking(), sleep)
+    pub fn connect(&self, ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
+        self.file.connect(ctx, addr, self.nonblocking())
     }
 
-    pub fn accept(&self, sleep: Sleep<'_>) -> Result<Arc<dyn FileLike>, Errno> {
-        self.file.accept(self.nonblocking(), sleep)
+    pub fn accept(&self, ctx: Context<'_>) -> Result<Arc<dyn FileLike>, Errno> {
+        self.file.accept(ctx, self.nonblocking())
     }
 
     pub fn flock(
         &self,
+        ctx: Context<'_>,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        self.file
-            .flock(&self.flock_holder, mode, nonblocking, sleep)
+        self.file.flock(ctx, &self.flock_holder, mode, nonblocking)
     }
 
     pub fn funlock(&self) {

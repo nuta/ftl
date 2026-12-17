@@ -25,11 +25,11 @@ use crate::types::sys::ioctl::VKILL;
 use crate::types::sys::ioctl::WinSize;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
+use crate::vfs::Context;
 use crate::vfs::DEV_FS;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::addr_as_ino;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
 const LINE_MAX: usize = 4095;
@@ -152,16 +152,16 @@ impl Tty {
     /// Reads in the raw mode (line editing disabled).
     fn read_raw(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let n = self.inner.read(buf, pos, nonblocking, sleep)?;
+        let n = self.inner.read(ctx, buf, pos, nonblocking)?;
         let termios = *self.termios.lock();
         for byte in &mut buf[..n] {
             *byte = apply_icrnl(&termios, *byte);
-            self.echo(&termios, Echo::Byte(*byte), pos, nonblocking, sleep);
+            self.echo(ctx, &termios, Echo::Byte(*byte), pos, nonblocking);
         }
 
         Ok(n)
@@ -170,10 +170,10 @@ impl Tty {
     /// Reads in canonical mode (line editing enabled).
     fn read_canonical(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         loop {
             if let Some(n) = self.line_buffer.lock().read_line(buf) {
@@ -181,7 +181,7 @@ impl Tty {
             }
 
             let mut raw = [0; 128];
-            let n = self.inner.read(&mut raw, pos, nonblocking, sleep)?;
+            let n = self.inner.read(ctx, &mut raw, pos, nonblocking)?;
             if n == 0 {
                 return Ok(0);
             }
@@ -189,7 +189,7 @@ impl Tty {
             let termios = *self.termios.lock();
             for byte in &raw[..n] {
                 let echo = self.line_buffer.lock().write(&termios, *byte)?;
-                self.echo(&termios, echo, pos, nonblocking, sleep);
+                self.echo(ctx, &termios, echo, pos, nonblocking);
             }
         }
     }
@@ -197,11 +197,11 @@ impl Tty {
     /// Writes the echo back to the terminal.
     fn echo(
         &self,
+        ctx: Context<'_>,
         termios: &Termios,
         echo: Echo,
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) {
         if termios.c_lflag & ECHO == 0 {
             return;
@@ -212,7 +212,7 @@ impl Tty {
             Echo::Byte(byte) => {
                 let printable = !byte.is_ascii_control() || byte == b'\n' || byte == b'\t';
                 if printable {
-                    let _ = self.inner.write(&[byte], pos, false, nonblocking, sleep);
+                    let _ = self.inner.write(ctx, &[byte], pos, false, nonblocking);
                 }
             }
             Echo::Erase(count) => {
@@ -222,7 +222,7 @@ impl Tty {
                     // - ' ': Replace the character with a space. Cursor moves forward.
                     // - \x08: Move the cursor back again (backspace).
                     let text = b"\x08 \x08";
-                    let _ = self.inner.write(text, pos, false, nonblocking, sleep);
+                    let _ = self.inner.write(ctx, text, pos, false, nonblocking);
                 }
             }
         }
@@ -236,28 +236,28 @@ impl FileLike for Tty {
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let termios = *self.termios.lock();
         if termios.c_lflag & ICANON != 0 {
-            self.read_canonical(buf, pos, nonblocking, sleep)
+            self.read_canonical(ctx, buf, pos, nonblocking)
         } else {
-            self.read_raw(buf, pos, nonblocking, sleep)
+            self.read_raw(ctx, buf, pos, nonblocking)
         }
     }
 
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.inner.write(buf, pos, append, nonblocking, sleep)
+        self.inner.write(ctx, buf, pos, append, nonblocking)
     }
 
     fn poll(&self) -> Result<c_short, Errno> {

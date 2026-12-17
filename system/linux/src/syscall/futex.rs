@@ -21,7 +21,7 @@ use crate::types::sys::futex::FUTEX_WAKE;
 use crate::types::sys::futex::FUTEX_WAKE_BITSET;
 use crate::types::sys::time::TimeSpec;
 use crate::user::UserPtr;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 const FUTEX_OP_FLAGS: c_int = FUTEX_PRIVATE_FLAG | FUTEX_CLOCK_REALTIME;
 
@@ -85,11 +85,8 @@ pub fn sys_futex(
                 Some(deadline)
             };
 
-            let sleep = Sleep::Interruptible {
-                thread: current,
-                process: &process,
-            };
-            futexes.wait(uaddr, val, deadline, bitset, sleep)?;
+            let ctx = Context::from_thread(current, &process);
+            futexes.wait(ctx, uaddr, val, deadline, bitset)?;
             Ok(SyscallResult::Done(0))
         }
         FUTEX_WAKE | FUTEX_WAKE_BITSET => {

@@ -9,8 +9,8 @@ use crate::types::sys::socket::MsgHdr;
 use crate::types::sys::socket::SockAddr;
 use crate::user::UserPtr;
 use crate::user::UserSlice;
+use crate::vfs::Context;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
 
@@ -43,14 +43,6 @@ pub fn sys_sendmsg(
     };
 
     let iovec = IoVecSlice::new(hdr.msg_iov, hdr.msg_iovlen);
-    let n = file.sendmsg(
-        &iovec,
-        dest,
-        flags,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    let n = file.sendmsg(Context::from_thread(current, &process), &iovec, dest, flags)?;
     Ok(SyscallResult::Done(n as c_long))
 }

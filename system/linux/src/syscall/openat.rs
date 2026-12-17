@@ -14,6 +14,7 @@ use crate::types::sys::fcntl::O_RDWR;
 use crate::types::sys::fcntl::O_TRUNC;
 use crate::types::sys::fcntl::O_WRONLY;
 use crate::user::UserCStr;
+use crate::vfs::Context;
 use crate::vfs::INode;
 use crate::vfs::MAX_FOLLOWS;
 use crate::vfs::OpenedDir;
@@ -101,7 +102,7 @@ pub fn sys_openat(
                 file.truncate(0)?;
             }
 
-            match file.open() {
+            match file.open(Context::from_thread(current, &process)) {
                 Ok(Some(opened)) => opened,
                 Ok(None) => file.clone(),
                 Err(errno) => return Err(errno),

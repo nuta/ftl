@@ -3,10 +3,10 @@ use core::cmp::min;
 
 use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::imagefs::ImageFs;
-use crate::wait_queue::Sleep;
 
 pub struct ImageFile {
     fs: Arc<ImageFs>,
@@ -27,10 +27,10 @@ impl FileLike for ImageFile {
 
     fn read(
         &self,
+        _ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let offset = *pos;
         let size = self.stat.st_size as usize;
@@ -48,11 +48,11 @@ impl FileLike for ImageFile {
 
     fn write(
         &self,
+        _ctx: Context<'_>,
         _buf: &[u8],
         _pos: &mut usize,
         _append: bool,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         Err(Errno::EROFS)
     }

@@ -4,7 +4,7 @@ use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::socket::SockAddr;
 use crate::user::UserSlice;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 pub fn sys_connect(
     current: &Thread,
@@ -19,12 +19,6 @@ pub fn sys_connect(
         fd_table.get(fd)?.clone()
     };
 
-    file.connect(
-        addr,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    file.connect(Context::from_thread(current, &process), addr)?;
     Ok(SyscallResult::Done(0))
 }

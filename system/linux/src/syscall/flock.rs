@@ -6,8 +6,8 @@ use crate::types::sys::fcntl::LOCK_EX;
 use crate::types::sys::fcntl::LOCK_NB;
 use crate::types::sys::fcntl::LOCK_SH;
 use crate::types::sys::fcntl::LOCK_UN;
+use crate::vfs::Context;
 use crate::vfs::FileLockMode;
-use crate::wait_queue::Sleep;
 
 pub fn sys_flock(current: &Thread, fd: c_int, operation: c_int) -> Result<SyscallResult, Errno> {
     let process = current.process();
@@ -30,13 +30,6 @@ pub fn sys_flock(current: &Thread, fd: c_int, operation: c_int) -> Result<Syscal
     };
 
     let nonblocking = operation & LOCK_NB != 0;
-    file.flock(
-        mode,
-        nonblocking,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    file.flock(Context::from_thread(current, &process), mode, nonblocking)?;
     Ok(SyscallResult::Done(0))
 }

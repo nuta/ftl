@@ -37,10 +37,10 @@ use crate::types::sys::auxv::AT_RANDOM_LEN;
 use crate::types::sys::mman::PROT_EXEC;
 use crate::types::sys::mman::PROT_READ;
 use crate::types::sys::mman::PROT_WRITE;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::INode;
 use crate::vfs::PathNode;
-use crate::wait_queue::Sleep;
 
 pub(crate) const PAGE_SIZE: usize = 4096; // TODO: system call?
 const STACK_BOTTOM: usize = 0x0800_0000;
@@ -730,12 +730,7 @@ fn attrs_from_prot(prot: c_int) -> PageAttrs {
 fn read_exact(file: &dyn FileLike, mut offset: usize, buf: &mut [u8]) -> Result<(), Errno> {
     let mut total = 0;
     while total < buf.len() {
-        let n = file.read(
-            &mut buf[total..],
-            &mut offset,
-            false,
-            Sleep::Uninterruptible,
-        )?;
+        let n = file.read(Context::System, &mut buf[total..], &mut offset, false)?;
         if n == 0 {
             return Err(Errno::ENOEXEC);
         }

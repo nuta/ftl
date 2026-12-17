@@ -11,7 +11,7 @@ use crate::types::sys::socket::SOCK_NONBLOCK;
 use crate::types::sys::socket::SockAddrIn;
 use crate::types::sys::socket::write_sockaddr;
 use crate::user::UserPtr;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 const SUPPORTED_FLAGS: c_int = SOCK_CLOEXEC | SOCK_NONBLOCK;
 
@@ -33,10 +33,7 @@ pub fn sys_accept4(
     };
 
     // Wait for a new connection...
-    let conn = file.accept(Sleep::Interruptible {
-        thread: current,
-        process: &process,
-    })?;
+    let conn = file.accept(Context::from_thread(current, &process))?;
 
     // Write the socket address if a buffer is provided.
     if !addr.is_null() {

@@ -7,7 +7,7 @@ use ftl_types::time::MonoTime;
 use crate::types::errno::Errno;
 use crate::types::sys::futex::FUTEX_BITSET_MATCH_ANY;
 use crate::user::UserPtr;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 use crate::wait_queue::SleepGuard;
 use crate::wait_queue::WaitQueue;
 
@@ -36,11 +36,11 @@ impl FutexTable {
 
     pub fn wait(
         &self,
+        ctx: Context,
         uaddr: UserPtr<u32>,
         val: u32,
         deadline: Option<MonoTime>,
         bitset: u32,
-        sleep: Sleep,
     ) -> Result<(), Errno> {
         // Check the current value first, before allocating a wait queue.
         //
@@ -52,7 +52,7 @@ impl FutexTable {
         }
 
         let wq = Arc::new(WaitQueue::new()?);
-        let guard = sleep.guard(&wq);
+        let guard = ctx.guard(&wq);
 
         let mut waiters = self.waiters.lock();
 

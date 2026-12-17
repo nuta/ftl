@@ -3,8 +3,8 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::uio::IoVec;
+use crate::vfs::Context;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 pub fn sys_writev(
     current: &Thread,
@@ -31,12 +31,6 @@ pub fn sys_writev(
     }
 
     let iovecs = IoVecSlice::new(iov, iovcnt as usize);
-    let n = file.writev(
-        &iovecs,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    let n = file.writev(Context::from_thread(current, &process), &iovecs)?;
     Ok(SyscallResult::Done(n.try_into().unwrap())) // FIXME: Handle overflow
 }

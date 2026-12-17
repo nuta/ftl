@@ -4,10 +4,10 @@ use crate::types::errno::Errno;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::addr_as_ino;
-use crate::wait_queue::Sleep;
 
 /// A file that is embedded into the system's binary.
 pub struct EmbeddedFile {
@@ -27,10 +27,10 @@ impl FileLike for EmbeddedFile {
 
     fn read(
         &self,
+        _ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         _nonblocking: bool,
-        _sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let offset = *pos;
         let len = self.data.len();

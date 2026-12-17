@@ -20,7 +20,7 @@ use crate::net::tcpip::TcpIp;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::socket::SockAddr;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 use crate::wait_queue::WaitQueue;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -121,8 +121,8 @@ impl TcpListener {
         self.mutable.lock().established.pop_front()
     }
 
-    pub fn do_accept(&self, nonblocking: bool, sleep: Sleep<'_>) -> Result<Arc<TcpConn>, Errno> {
-        let sleep_guard = sleep.guard(&self.wait_queue);
+    pub fn do_accept(&self, ctx: Context<'_>, nonblocking: bool) -> Result<Arc<TcpConn>, Errno> {
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             if let Some(conn) = self.try_accept() {
                 return Ok(conn);

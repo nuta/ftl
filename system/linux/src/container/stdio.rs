@@ -8,10 +8,10 @@ use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::uio::IoVec;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 const FRAME_PAYLOAD_MAX: usize = 2048;
 
@@ -36,7 +36,7 @@ impl StdioConn {
         let empty: [IoVec; 0] = [];
         let iovecs = IoVecSlice::new(empty.as_ptr(), 0);
         self.0
-            .write_atomic(&header, &iovecs, 0, true, Sleep::Uninterruptible)
+            .write_atomic(Context::System, &header, &iovecs, 0, true)
     }
 
     pub fn close(&self) {
@@ -68,27 +68,27 @@ impl FileLike for StdioStream {
 
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let iovec = IoVec {
             iov_base: buf.as_ptr() as usize,
             iov_len: buf.len(),
         };
 
-        self.writev(&IoVecSlice::new(&iovec, 1), pos, append, nonblocking, sleep)
+        self.writev(ctx, &IoVecSlice::new(&iovec, 1), pos, append, nonblocking)
     }
 
     fn writev(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let len = min(iovecs.total_len(), FRAME_PAYLOAD_MAX);
         if len == 0 {
@@ -99,7 +99,7 @@ impl FileLike for StdioStream {
         let header = [self.kind as u8, len0, len1];
         self.conn
             .0
-            .write_atomic(&header, iovecs, len, nonblocking, sleep)?;
+            .write_atomic(ctx, &header, iovecs, len, nonblocking)?;
 
         Ok(len)
     }

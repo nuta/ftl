@@ -34,10 +34,10 @@ use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_NODELAY;
 use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
 // TODO: Should we make this configurable?
@@ -347,8 +347,8 @@ impl TcpConn {
     }
 
     /// Blocks until the connection completes (or fails) the handshake.
-    pub fn wait_for_handshake(&self, nonblocking: bool, sleep: Sleep<'_>) -> Result<(), Errno> {
-        let sleep_guard = sleep.guard(&self.wait_queue);
+    pub fn wait_for_handshake(&self, ctx: Context<'_>, nonblocking: bool) -> Result<(), Errno> {
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             let mut mutable = self.mutable.lock();
             if let Some(error) = mutable.error.take() {
@@ -750,12 +750,12 @@ impl TcpConn {
         Ok(())
     }
 
-    fn recv(&self, buf: &mut [u8], nonblocking: bool, sleep: Sleep<'_>) -> Result<usize, Errno> {
+    fn recv(&self, ctx: Context<'_>, buf: &mut [u8], nonblocking: bool) -> Result<usize, Errno> {
         if buf.is_empty() {
             return Ok(0);
         }
 
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             let mut mutable = self.mutable.lock();
             if let Some(error) = mutable.error.take() {
@@ -810,11 +810,11 @@ impl TcpConn {
     /// This method blocks while the TX buffer is full.
     pub fn write_atomic(
         &self,
+        ctx: Context<'_>,
         header: &[u8],
         iovecs: &IoVecSlice,
         iovecs_len: usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
         if iovecs_len > iovecs.total_len() {
             return Err(Errno::EINVAL);
@@ -825,7 +825,7 @@ impl TcpConn {
             return Err(Errno::EMSGSIZE);
         }
 
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             let mut mutable = self.mutable.lock();
             if let Some(error) = mutable.error.take() {
@@ -889,54 +889,54 @@ impl FileLike for TcpConn {
 
     fn recvmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         _flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
         // TODO: Implement flags
         let mut pos = 0;
-        let n = self.readv(iovecs, &mut pos, nonblocking, sleep)?;
+        let n = self.readv(ctx, iovecs, &mut pos, nonblocking)?;
         let addr = self.peer_addr()?;
         Ok((n, addr))
     }
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         _pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        self.recv(buf, nonblocking, sleep)
+        self.recv(ctx, buf, nonblocking)
     }
 
     fn sendmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         _dest: Option<SockAddr>,
         _flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         // TODO: Handle dest and flags
         let mut pos = 0;
-        self.writev(iovecs, &mut pos, false, nonblocking, sleep)
+        self.writev(ctx, iovecs, &mut pos, false, nonblocking)
     }
 
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         if buf.is_empty() {
             return Ok(0);
         }
 
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             let mut mutable = self.mutable.lock();
             if let Some(error) = mutable.error.take() {
@@ -1013,7 +1013,7 @@ impl FileLike for TcpConn {
         }
     }
 
-    fn linger(&self, sleep: Sleep<'_>) -> Result<(), Errno> {
+    fn linger(&self, ctx: Context<'_>) -> Result<(), Errno> {
         let Some(timeout) = self.mutable.lock().linger else {
             return Ok(());
         };
@@ -1021,7 +1021,7 @@ impl FileLike for TcpConn {
         self.do_close();
 
         let deadline = MonoTime::now() + timeout;
-        let sleep_guard = sleep.guard(&self.wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             let mutable = self.mutable.lock();
 

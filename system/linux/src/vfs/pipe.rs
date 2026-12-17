@@ -14,11 +14,11 @@ use crate::types::sys::stat::S_IFIFO;
 use crate::types::sys::stat::Stat;
 use crate::types::sys::uio::IoVec;
 use crate::vfs::ANON_FS;
+use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::IoVecSlice;
 use crate::vfs::addr_as_ino;
-use crate::wait_queue::Sleep;
 use crate::wait_queue::WaitQueue;
 
 /// The maximum size of a write to the pipe which is guaranteed to be atomic,
@@ -84,16 +84,16 @@ impl FileLike for Pipe {
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         _pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         if self.end != End::Read {
             return Err(Errno::EBADF);
         }
 
-        let sleep_guard = sleep.guard(&self.inner.wait_queue);
+        let sleep_guard = ctx.guard(&self.inner.wait_queue);
         loop {
             let mut mutable = self.inner.mutable.lock();
             if !mutable.buffer.is_empty() {
@@ -143,27 +143,27 @@ impl FileLike for Pipe {
     // TODO: Use writev only.
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let iovec = IoVec {
             iov_base: buf.as_ptr() as usize, // FIXME:
             iov_len: buf.len(),
         };
 
-        self.writev(&IoVecSlice::new(&iovec, 1), pos, append, nonblocking, sleep)
+        self.writev(ctx, &IoVecSlice::new(&iovec, 1), pos, append, nonblocking)
     }
 
     fn writev(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         _pos: &mut usize,
         _append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         if self.end != End::Write {
             return Err(Errno::EBADF);
@@ -177,7 +177,7 @@ impl FileLike for Pipe {
         let atomic = total_len <= PIPE_BUF;
 
         // Wait until the pipe is writable.
-        let sleep_guard = sleep.guard(&self.inner.wait_queue);
+        let sleep_guard = ctx.guard(&self.inner.wait_queue);
         let (mut mutable, writeable_len) = loop {
             let mutable = self.inner.mutable.lock();
             if !mutable.reader_open {

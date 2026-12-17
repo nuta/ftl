@@ -4,8 +4,8 @@ use crate::types::c_int;
 use crate::types::c_long;
 use crate::types::errno::Errno;
 use crate::types::sys::uio::IoVec;
+use crate::vfs::Context;
 use crate::vfs::IoVecSlice;
-use crate::wait_queue::Sleep;
 
 pub fn sys_readv(
     current: &Thread,
@@ -32,12 +32,6 @@ pub fn sys_readv(
     }
 
     let iovecs = IoVecSlice::new(iov, iovcnt as usize);
-    let n = file.readv(
-        &iovecs,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )?;
+    let n = file.readv(Context::from_thread(current, &process), &iovecs)?;
     Ok(SyscallResult::Done(n as c_long))
 }

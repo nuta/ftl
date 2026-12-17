@@ -7,7 +7,7 @@ use crate::types::c_long;
 use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::size_t;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 pub fn sys_read(
     current: &Thread,
@@ -30,11 +30,7 @@ pub fn sys_read(
     }
 
     let bytes = unsafe { slice::from_raw_parts_mut(buf.cast::<u8>(), count) };
-    Ok(SyscallResult::Done(file.read(
-        bytes,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
-    )? as c_long))
+    Ok(SyscallResult::Done(
+        file.read(Context::from_thread(current, &process), bytes)? as c_long,
+    ))
 }

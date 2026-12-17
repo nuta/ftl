@@ -7,7 +7,7 @@ use crate::types::c_long;
 use crate::types::errno::Errno;
 use crate::types::sys::epoll::EpollEvent;
 use crate::user::UserSlice;
-use crate::wait_queue::Sleep;
+use crate::vfs::Context;
 
 pub fn sys_epoll_wait(
     current: &Thread,
@@ -41,12 +41,9 @@ pub fn sys_epoll_wait(
 
     let epoll = epfile.as_epoll().ok_or(Errno::EINVAL)?;
     let n = epoll.wait(
+        Context::from_thread(current, &process),
         &mut events,
         timeout,
-        Sleep::Interruptible {
-            thread: current,
-            process: &process,
-        },
     )?;
 
     user_events.write(&events[..n])?;

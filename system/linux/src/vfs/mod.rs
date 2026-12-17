@@ -1,5 +1,6 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::cell::OnceCell;
 use core::cmp::min;
 use core::ptr;
 use core::slice;
@@ -7,6 +8,8 @@ use core::slice;
 use ftl::blk::Blk;
 use ftl::time::WallTime;
 
+use crate::process::Process;
+use crate::thread::Thread;
 use crate::types;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -18,7 +21,7 @@ use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::Stat;
 use crate::user::UserSlice;
-use crate::wait_queue::Sleep;
+use crate::wait_queue::SleepGuard;
 use crate::wait_queue::WaitQueue;
 
 mod console;
@@ -136,11 +139,103 @@ impl<'a> IoVecSlice<'a> {
     }
 }
 
+/// The context of VFS operations.
+///
+/// This object is used to get the current thread/process, or doing a blocking
+/// operation, like waiting on a wait queue.
+///
+/// # Blocking the current thread
+///
+/// Here's a typical implementation of a blocking read:
+///
+/// ```no_run
+/// impl FileLike for MyFile {
+///     fn read(&self, ctx: Context<'_>, buf: &mut [u8]) -> Result<usize, Errno> {
+///         let guard = ctx.guard(&self.wait_queue);
+///         loop {
+///              // Read the data if available.
+///             let mut data = self.data.lock();
+///             if !data.is_empty() {
+///                 let n = data.read(buf)?;
+///                 return Ok(n);
+///             }
+///
+///             // No data to read. Before waiting, check if the thread was
+///             // interrupted.
+///             if guard.is_interrupted() {
+///                 return Err(Errno::EINTR);
+///             }
+///
+///             // Need to sleep. Subscribe to the wait queue.
+///             if !guard.is_subscribed() {
+///                 guard.subscribe()?;
+///
+///                 // Check the data again in case it became available while
+///                 // we were subscribing to the queue.
+///                 continue;
+///             }
+///
+///             // Wait for self.wait_queue, or a signal.
+///             guard.wait()?;
+///         }
+///     }
+/// }
+/// ```
+#[derive(Clone, Copy)]
+pub enum Context<'a> {
+    System,
+    Thread {
+        thread: &'a Thread,
+        process: &'a Process,
+    },
+}
+
+impl<'a> Context<'a> {
+    pub fn from_thread(thread: &'a Thread, process: &'a Process) -> Self {
+        Context::Thread { thread, process }
+    }
+
+    /// Returns the current thread.
+    ///
+    /// `None` if the operation is not performed by a thread.
+    pub fn thread(self) -> Option<&'a Thread> {
+        match self {
+            Context::System => None,
+            Context::Thread { thread, .. } => Some(thread),
+        }
+    }
+
+    /// Creates a guard for a blocking operation. See the example above.
+    pub fn guard<'b>(self, wq: &'b WaitQueue) -> SleepGuard<'b>
+    where
+        'a: 'b,
+    {
+        match self {
+            Context::System => {
+                SleepGuard::Uninterruptible {
+                    wq,
+                    guard: OnceCell::new(),
+                }
+            }
+            Context::Thread { thread, process } => {
+                SleepGuard::Interruptible {
+                    wq,
+                    thread,
+                    process,
+                    set: OnceCell::new(),
+                }
+            }
+        }
+    }
+}
+
 pub trait FileLike: Send + Sync {
     fn fs(&self) -> &dyn FileSystem;
 
-    /// Returns `Some(file)` for files that have per-open-file states.
-    fn open(&self) -> Result<Option<Arc<dyn FileLike>>, Errno> {
+    /// `Some(file)` for a new file object for each open. `None` if all opens
+    /// share `self`.
+    fn open(&self, ctx: Context<'_>) -> Result<Option<Arc<dyn FileLike>>, Errno> {
+        let _ = ctx;
         Ok(None)
     }
 
@@ -154,14 +249,14 @@ pub trait FileLike: Send + Sync {
         Err(Errno::ENOTSUP)
     }
 
-    fn accept(&self, nonblocking: bool, sleep: Sleep<'_>) -> Result<Arc<dyn FileLike>, Errno> {
+    fn accept(&self, ctx: Context<'_>, nonblocking: bool) -> Result<Arc<dyn FileLike>, Errno> {
         let _ = nonblocking;
-        let _ = sleep;
+        let _ = ctx;
         Err(Errno::ENOTSUP)
     }
 
-    fn connect(&self, addr: SockAddr, nonblocking: bool, sleep: Sleep<'_>) -> Result<(), Errno> {
-        let _ = (addr, nonblocking, sleep);
+    fn connect(&self, ctx: Context<'_>, addr: SockAddr, nonblocking: bool) -> Result<(), Errno> {
+        let _ = (ctx, addr, nonblocking);
         Err(Errno::ENOTSOCK)
     }
 
@@ -175,24 +270,24 @@ pub trait FileLike: Send + Sync {
 
     fn recvmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(usize, SockAddr), Errno> {
-        let _ = (iovecs, flags, nonblocking, sleep);
+        let _ = (ctx, iovecs, flags, nonblocking);
         Err(Errno::ENOTSOCK)
     }
 
     fn sendmsg(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         dest: Option<SockAddr>,
         flags: c_int,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
-        let _ = (iovecs, dest, flags, nonblocking, sleep);
+        let _ = (ctx, iovecs, dest, flags, nonblocking);
         Err(Errno::ENOTSOCK)
     }
 
@@ -206,7 +301,7 @@ pub trait FileLike: Send + Sync {
         Err(Errno::ENOTSOCK)
     }
 
-    fn linger(&self, _sleep: Sleep<'_>) -> Result<(), Errno> {
+    fn linger(&self, _ctx: Context<'_>) -> Result<(), Errno> {
         Ok(())
     }
 
@@ -218,44 +313,44 @@ pub trait FileLike: Send + Sync {
 
     fn read(
         &self,
+        ctx: Context<'_>,
         buf: &mut [u8],
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let _ = buf;
         let _ = pos;
         let _ = nonblocking;
-        let _ = sleep;
+        let _ = ctx;
         Err(Errno::ENOTSUP)
     }
 
     fn write(
         &self,
+        ctx: Context<'_>,
         buf: &[u8],
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let _ = buf;
         let _ = pos;
         let _ = append;
         let _ = nonblocking;
-        let _ = sleep;
+        let _ = ctx;
         Err(Errno::ENOTSUP)
     }
 
     fn readv(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         pos: &mut usize,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut total = 0;
         for buf in iovecs.buffers_mut() {
-            match self.read(buf, pos, nonblocking || total > 0, sleep) {
+            match self.read(ctx, buf, pos, nonblocking || total > 0) {
                 Ok(n) if n < buf.len() => {
                     // Partial write.
                     total += n;
@@ -278,15 +373,15 @@ pub trait FileLike: Send + Sync {
 
     fn writev(
         &self,
+        ctx: Context<'_>,
         iovecs: &IoVecSlice,
         pos: &mut usize,
         append: bool,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<usize, Errno> {
         let mut total = 0;
         for buf in iovecs.buffers() {
-            match self.write(buf, pos, append, nonblocking, sleep) {
+            match self.write(ctx, buf, pos, append, nonblocking) {
                 Ok(n) if n < buf.len() => {
                     // Partial write.
                     total += n;
@@ -367,12 +462,12 @@ pub trait FileLike: Send + Sync {
 
     fn flock(
         &self,
+        ctx: Context<'_>,
         holder: &FileLockHolder,
         mode: FileLockMode,
         nonblocking: bool,
-        sleep: Sleep<'_>,
     ) -> Result<(), Errno> {
-        let _ = (holder, mode, nonblocking, sleep);
+        let _ = (ctx, holder, mode, nonblocking);
         Err(Errno::ENOLCK)
     }
 
