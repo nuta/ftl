@@ -6,8 +6,7 @@ pub fn main(_args: &[String]) -> ExitCode {
     let stdin = std::io::stdin();
     let mut line = String::new();
     loop {
-        print!("$ ");
-        let _ = std::io::stdout().flush();
+        print_prompt();
 
         line.clear();
         match stdin.lock().read_line(&mut line) {
@@ -37,6 +36,16 @@ pub fn main(_args: &[String]) -> ExitCode {
             }
         }
     }
+}
+
+fn print_prompt() {
+    let cwd = match std::env::current_dir() {
+        Ok(path) => path.display().to_string(),
+        Err(_) => "?".to_string(),
+    };
+
+    print!("\x1b[1m[\x1b[34m{cwd}\x1b[39m]$\x1b[0m ");
+    let _ = std::io::stdout().flush();
 }
 
 fn cd(args: &[String]) {
