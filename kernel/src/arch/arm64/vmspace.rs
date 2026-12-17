@@ -129,6 +129,16 @@ fn alloc_table(charge: &mut Charge<MemoryQuota>) -> Result<PAddr, ErrorCode> {
     })
 }
 
+fn write_pte(entry: &mut Pte, pte: Pte) {
+    // MMU in other CPUs read the page table anytime. Make prior writes, such
+    // as zeroing the new intermediate table, visible to other CPUs.
+    unsafe {
+        asm!("dmb ishst", options(nostack, preserves_flags));
+    }
+
+    *entry = pte;
+}
+
 fn ensure_next_table<'a>(
     charge: &mut Charge<MemoryQuota>,
     table: &'a mut Table,
@@ -137,7 +147,7 @@ fn ensure_next_table<'a>(
     let entry = &mut table.0[index];
     let next_table_paddr = if !entry.is_present() {
         let paddr = alloc_table(charge)?;
-        *entry = Pte::new(paddr, PTE_V | PTE_TABLE);
+        write_pte(entry, Pte::new(paddr, PTE_V | PTE_TABLE));
         paddr
     } else {
         if !entry.is_table() {
@@ -412,7 +422,7 @@ impl VmSpace {
             flags |= PTE_UXN;
         }
 
-        *entry = Pte::new(paddr, flags);
+        write_pte(entry, Pte::new(paddr, flags));
         flush_tlb_page(uaddr);
         Ok(())
     }

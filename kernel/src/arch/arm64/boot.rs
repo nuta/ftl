@@ -1,6 +1,7 @@
 use core::arch::asm;
 use core::arch::naked_asm;
 
+use super::NUM_CPUS_MAX;
 use super::vmspace::BOOT_L0;
 use super::vmspace::BOOT_L1;
 use crate::address::PAddr;
@@ -52,8 +53,23 @@ extern "C" fn rust_boot(dtb_paddr: usize) -> ! {
     let rtc_base = super::dtb::find_rtc(dtb);
     super::timer::init(timer_intid, rtc_base);
 
+    super::smp::init(dtb);
+
     let bootinfo = super::dtb::bootinfo_from_dtb(dtb, dtb_paddr);
     crate::boot::boot(bootinfo);
+    super::thread::return_to_user(Resched::Init);
+}
+
+extern "C" fn rust_secondary_boot(cpu_id: usize) -> ! {
+    let cpu_id = CpuId::new(cpu_id);
+
+    super::exception::init();
+    enable_pan();
+    super::vmspace::switch_to_kernel();
+    super::gic::init_secondary(cpu_id);
+    super::timer::init_secondary();
+
+    crate::boot::boot_secondary(cpu_id);
     super::thread::return_to_user(Resched::Init);
 }
 
@@ -69,12 +85,13 @@ const KERNEL_STACK_SIZE: usize = if cfg!(debug_assertions) {
 struct Stack(#[allow(dead_code)] [u8; KERNEL_STACK_SIZE]);
 
 #[unsafe(link_section = ".bss")]
-static mut BSP_STACK: Stack = Stack([0; KERNEL_STACK_SIZE]);
+static mut KERNEL_STACKS: [Stack; NUM_CPUS_MAX] =
+    [const { Stack([0; KERNEL_STACK_SIZE]) }; NUM_CPUS_MAX];
 
-// TODO: Support SMP. Allocate a kernel stack for each CPU.
-pub(super) fn kernel_stack_top(_cpu_id: CpuId) -> u64 {
-    let bottom = &raw const BSP_STACK as u64;
-    bottom + KERNEL_STACK_SIZE as u64
+pub(super) fn kernel_stack_top(cpu_id: CpuId) -> u64 {
+    let bottom = &raw const KERNEL_STACKS as usize;
+    let top = bottom + (cpu_id.as_usize() + 1) * KERNEL_STACK_SIZE;
+    top as u64
 }
 
 /// MAIR_EL1: Memory attributes referenced from page tables (AttrIndx).
@@ -164,10 +181,40 @@ unsafe extern "C" fn arm64_boot() -> ! {
         "orr  x2, x2, #3",             // Valid | Table
         "str  x2, [x1]",               // Entry 0: maps 0-512GiB
 
+        "bl {enable_mmu}",
+
+        // Jump to the virtual address (KERNEL_BASE).
+        "ldr x1, =5f",
+        "br  x1",
+        "5:",
+
+        // Initialize the stack for the bootstrap processor (BSP).
+        "ldr x1, ={KERNEL_STACKS} + {KERNEL_STACK_SIZE}",
+        "mov sp, x1",
+
+        "b {rust_boot}",
+
+        // Place immediate values here. LDR pseudo instructions load them.
+        ".ltorg",
+        rust_boot = sym rust_boot,
+        enable_mmu = sym enable_mmu,
+        KERNEL_STACKS = sym KERNEL_STACKS,
+        BOOT_L0 = sym BOOT_L0,
+        BOOT_L1 = sym BOOT_L1,
+        KERNEL_STACK_SIZE = const KERNEL_STACK_SIZE,
+    );
+}
+
+/// Enables MMU with the boot-time page table. Do not touch X0 in this function.
+#[unsafe(naked)]
+unsafe extern "C" fn enable_mmu() {
+    naked_asm!(
         // Set up the page table.
         //
         // - TTBR0 (0x0000_xxxx_xxxx_xxxx_xxxx): identity mapping
         // - TTBR1 (0xffff_xxxx_xxxx_xxxx_xxxx): maps KERNEL_BASE
+        "adrp x1, {BOOT_L0}",
+        "add  x1, x1, :lo12:{BOOT_L0}",
         "msr ttbr0_el1, x1",
         "msr ttbr1_el1, x1",
         "ldr x1, ={MAIR}",
@@ -182,32 +229,55 @@ unsafe extern "C" fn arm64_boot() -> ! {
         "msr cpacr_el1, x1",
         "isb",
 
+        // Flush TLB. It may have garbage after the CPU is turned on.
+        "tlbi vmalle1",
+        "dsb nsh",
+        "isb",
+
         // Enable MMU.
         "ldr x1, ={SCTLR}",
         "msr sctlr_el1, x1",
         "isb",
+        "ret",
 
-        // Jump to the virtual address (KERNEL_BASE).
-        "ldr x1, =5f",
-        "br  x1",
-        "5:",
-
-        // Initialize the stack for the bootstrap processor (BSP).
-        "ldr x1, ={BSP_STACK_BOTTOM} + {KERNEL_STACK_SIZE}",
-        "mov sp, x1",
-
-        "b {rust_boot}",
-
-        // Place immediate values here. LDR pseudo instructions load them.
         ".ltorg",
-        rust_boot = sym rust_boot,
-        BSP_STACK_BOTTOM = sym BSP_STACK,
         BOOT_L0 = sym BOOT_L0,
-        BOOT_L1 = sym BOOT_L1,
-        KERNEL_STACK_SIZE = const KERNEL_STACK_SIZE,
         MAIR = const MAIR,
         TCR = const TCR,
         SCTLR = const SCTLR,
         CNTKCTL = const CNTKCTL,
+    );
+}
+
+#[unsafe(naked)]
+pub(super) unsafe extern "C" fn arm64_secondary_boot() -> ! {
+    naked_asm!(
+        // The entry point of secondary CPUs.
+        //
+        // - X0 = CPU ID.
+        // - EL1, MMU off, interrupts masked.
+        // - PC is in physical address.
+        "msr spsel, #1",
+        "bl {enable_mmu}",
+
+        // Jump to the virtual address (KERNEL_BASE).
+        "ldr x1, =2f",
+        "br  x1",
+        "2:",
+
+        // SP = KERNEL_STACKS + (CPU ID + 1) * KERNEL_STACK_SIZE
+        "ldr x1, ={KERNEL_STACKS} + {KERNEL_STACK_SIZE}",
+        "ldr x2, ={KERNEL_STACK_SIZE}",
+        "madd x1, x0, x2, x1",
+        "mov sp, x1",
+
+        "b {rust_secondary_boot}",
+
+        // Place immediate values here. LDR pseudo instructions load them.
+        ".ltorg",
+        rust_secondary_boot = sym rust_secondary_boot,
+        enable_mmu = sym enable_mmu,
+        KERNEL_STACKS = sym KERNEL_STACKS,
+        KERNEL_STACK_SIZE = const KERNEL_STACK_SIZE,
     );
 }

@@ -125,3 +125,9 @@ pub(super) fn init(intid: IntId, rtc_base: Option<PAddr>) {
     let timer = GenericTimer::init(intid);
     *TIMER.lock() = Some(timer);
 }
+
+pub(super) fn init_secondary() {
+    if let Some(timer) = TIMER.lock().as_ref() {
+        gic::enable(timer.intid());
+    }
+}

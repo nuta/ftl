@@ -322,7 +322,7 @@ fn end_of_interrupt(intid: IntId) {
 
 fn handle_irq() {
     let Some(intid) = acknowledge_interrupt() else {
-        // Spurious interrupt.
+        // Spurious interrupt or IPI.
         return;
     };
 

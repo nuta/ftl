@@ -5,7 +5,9 @@ use ftl_dtb_parser::Dtb;
 use ftl_dtb_parser::Node;
 use ftl_utils::formatter::ByteSize;
 
+use super::NUM_CPUS_MAX;
 use super::gic::IntId;
+use super::smp::Mpidr;
 use super::vmspace::paddr2vaddr;
 use crate::address::PAddr;
 use crate::boot::BootInfo;
@@ -110,6 +112,33 @@ pub(super) fn find_gic(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
     let gicd_base = PAddr::new(gicd.addr as usize);
     let gicc_base = PAddr::new(gicc.addr as usize);
     Some((gicd_base, gicc_base))
+}
+
+/// Finds all CPUs.
+pub(super) fn find_cpus(dtb: Dtb<'static>) -> ArrayVec<Mpidr, NUM_CPUS_MAX> {
+    let mut cpus = ArrayVec::new();
+    for node in dtb.nodes() {
+        let node = node.expect("failed to parse device tree");
+        let Some(device_type) = node.find_prop(b"device_type") else {
+            continue;
+        };
+
+        if device_type.as_cstr() != Ok(b"cpu") {
+            continue;
+        }
+
+        let Ok(Some(reg)) = node.reg(0) else {
+            warn!("cpu: invalid reg");
+            continue;
+        };
+
+        if cpus.try_push(Mpidr::new(reg.addr)).is_err() {
+            warn!("cpu: too many CPUs");
+            break;
+        }
+    }
+
+    cpus
 }
 
 /// Finds all virtio-mmio devices.
