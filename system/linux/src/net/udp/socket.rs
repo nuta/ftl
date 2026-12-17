@@ -16,6 +16,7 @@ use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::types::sys::socket::SO_BROADCAST;
 use crate::types::sys::socket::SO_RCVTIMEO;
 use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SOL_SOCKET;
@@ -187,6 +188,7 @@ impl FileLike for UdpSocket {
     fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => Ok(()),
+            (SOL_SOCKET, SO_BROADCAST) => Ok(()),
             (SOL_SOCKET, SO_RCVTIMEO) => {
                 let timeval = optval.read_as::<TimeVal>()?;
                 let nanos = timeval.to_nanos().ok_or(Errno::EINVAL)?;
