@@ -53,8 +53,14 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
     let fd_table = process.fd_table().lock();
     let mut bad_fds: c_long = 0;
     for e in fds.iter_mut() {
+        if e.fd < 0 {
+            e.revents = 0;
+            files.push(None);
+            continue;
+        }
+
         match fd_table.get(e.fd) {
-            Ok(file) => files.push(file.clone()),
+            Ok(file) => files.push(Some(file.clone())),
             Err(_) => {
                 e.revents = POLLNVAL;
                 bad_fds += 1;
@@ -83,6 +89,10 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
     let mut wait_set = WaitSet::new(current);
     wait_set.subscribe(process.signal_wait_queue());
     for file in &files {
+        let Some(file) = file else {
+            continue;
+        };
+
         if let Some(wait_queue) = file.wait_queue() {
             wait_set.subscribe(wait_queue);
         }
@@ -110,10 +120,13 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
 }
 
 /// Scans entries, updates them, and returns the number of ready entries.
-fn scan_pollfds(fds: &mut [PollFd], files: &[Arc<OpenFile>]) -> Result<c_long, Errno> {
+fn scan_pollfds(fds: &mut [PollFd], files: &[Option<Arc<OpenFile>>]) -> Result<c_long, Errno> {
     let mut n = 0;
     for (e, file) in fds.iter_mut().zip(files) {
         e.revents = 0;
+        let Some(file) = file else {
+            continue;
+        };
 
         // Check the file's status. If POLLERR/POLLHUP is set, report regardless of
         // the events mask.
