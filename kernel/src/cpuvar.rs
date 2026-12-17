@@ -26,6 +26,7 @@ pub struct CpuSet(u64);
 
 static_assert!(arch::NUM_CPUS_MAX <= u64::BITS as usize);
 
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 impl CpuSet {
     pub const fn empty() -> Self {
         Self(0)
