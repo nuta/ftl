@@ -1,7 +1,6 @@
 use core::arch::asm;
 use core::mem::offset_of;
 
-use ftl::trace;
 use ftl_types::thread::X64_USER_CS;
 use ftl_types::thread::X64_USER_SS;
 use ftl_utils::alignment::align_down;
@@ -9,8 +8,11 @@ use ftl_utils::alignment::align_down;
 use super::FaultFrame;
 use super::SyscallFrame;
 use crate::signal::SignalSet;
+use crate::types::errno::Errno;
 use crate::types::signal::SigInfo;
 use crate::types::signal::StackT;
+use crate::user::Pod;
+use crate::user::UserPtr;
 
 const USER_RFLAGS: usize = 0x202;
 const SIGRETURN_RFLAGS_MASK: usize = 0x50dd5;
@@ -50,6 +52,8 @@ pub struct UserContext {
     reserved: [usize; 8],
 }
 
+unsafe impl Pod for UserContext {}
+
 /// `ucontext_t` struct.
 #[repr(C)]
 struct UContext {
@@ -60,12 +64,16 @@ struct UContext {
     sigmask: SignalSet,
 }
 
+unsafe impl Pod for UContext {}
+
 #[repr(C)]
 struct RtSigFrame {
     restorer: usize,
     uc: UContext,
     info: SigInfo,
 }
+
+unsafe impl Pod for RtSigFrame {}
 
 impl UserContext {
     pub fn from_syscall_frame(frame: &SyscallFrame) -> Self {
@@ -125,7 +133,7 @@ impl UserContext {
         self.rsp
     }
 
-    pub unsafe fn enter_signal(
+    pub fn enter_signal(
         &mut self,
         sp: usize,
         handler: usize,
@@ -133,36 +141,30 @@ impl UserContext {
         info: SigInfo,
         stack: StackT,
         sigmask: SignalSet,
-    ) {
+    ) -> Result<(), Errno> {
+        let Some(restorer) = restorer else {
+            return Err(Errno::EFAULT);
+        };
+
         let sp = sp.wrapping_sub(RED_ZONE_SIZE + size_of::<RtSigFrame>());
         let frame = align_down(sp, 16).wrapping_sub(8);
-
-        let restorer = match restorer {
-            Some(restorer) => restorer,
-            None => {
-                trace!("SA_RESTORER is not set, setting 0 as restorer");
-                0
-            }
-        };
 
         let mut mcontext = *self;
         mcontext.oldmask = sigmask.to_raw() as usize;
         mcontext.cr2 = info.addr;
         mcontext.fpstate = 0;
 
-        unsafe {
-            (frame as *mut RtSigFrame).write(RtSigFrame {
-                restorer,
-                uc: UContext {
-                    flags: 0,
-                    link: 0,
-                    stack,
-                    mcontext,
-                    sigmask,
-                },
-                info,
-            });
-        }
+        UserPtr::new(frame).write(&RtSigFrame {
+            restorer,
+            uc: UContext {
+                flags: 0,
+                link: 0,
+                stack,
+                mcontext,
+                sigmask,
+            },
+            info,
+        })?;
 
         self.rdi = info.signo as usize;
         self.rsi = frame + offset_of!(RtSigFrame, info);
@@ -171,13 +173,14 @@ impl UserContext {
         self.rsp = frame;
         self.rip = handler;
         self.rflags = USER_RFLAGS;
+        Ok(())
     }
 
-    pub unsafe fn return_from_signal(sp: usize) -> (Self, SignalSet) {
-        let uc = unsafe { (sp as *const UContext).read() };
+    pub fn return_from_signal(sp: usize) -> Result<(Self, SignalSet), Errno> {
+        let uc = UserPtr::<UContext>::new(sp).read()?;
         let mut ctx = uc.mcontext;
         ctx.rflags = (ctx.rflags & SIGRETURN_RFLAGS_MASK) | USER_RFLAGS;
-        (ctx, uc.sigmask)
+        Ok((ctx, uc.sigmask))
     }
 
     pub fn restore(&self) -> ! {

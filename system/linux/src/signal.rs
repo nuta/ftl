@@ -15,6 +15,7 @@ use crate::types::signal::SIGPIPE;
 use crate::types::signal::SIGSEGV;
 use crate::types::signal::SIGSTOP;
 use crate::types::signal::SIGTRAP;
+use crate::user::Pod;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Signal(u8);
@@ -57,6 +58,8 @@ impl Signal {
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct SignalSet(u64);
+
+unsafe impl Pod for SignalSet {}
 
 impl SignalSet {
     pub const fn empty() -> Self {

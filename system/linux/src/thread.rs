@@ -427,18 +427,17 @@ impl Thread {
     }
 
     /// Modifies `ctx` to call the handler of a pending signal, if any.
-    pub fn handle_pending_signal(&self, ctx: &mut UserContext) {
+    pub fn handle_pending_signal(&self, ctx: &mut UserContext) -> Result<(), Errno> {
         loop {
             let Some((signal, action)) = self.take_pending_signal() else {
                 // No pending signal to deliver.
-                return;
+                return Ok(());
             };
 
             match action.disposition() {
                 SigDisposition::Handler(handler) => {
                     let info = SigInfo::new(signal.number(), SI_USER, 0);
-                    self.enter_signal(ctx, signal, action, handler, info);
-                    return;
+                    return self.enter_signal(ctx, signal, action, handler, info);
                 }
                 SigDisposition::Ignore => {
                     // Handle the next pending signal.
@@ -467,8 +466,8 @@ impl Thread {
             return false;
         }
 
-        self.enter_signal(ctx, signal, action, handler, info);
-        true
+        self.enter_signal(ctx, signal, action, handler, info)
+            .is_ok()
     }
 
     fn enter_signal(
@@ -478,7 +477,7 @@ impl Thread {
         action: SigAction,
         handler: usize,
         info: SigInfo,
-    ) {
+    ) -> Result<(), Errno> {
         let mutable = self.mutable.lock();
         let sigmask = mutable.blocked;
 
@@ -505,9 +504,12 @@ impl Thread {
             self.process().sigaction(signal, Some(new_action));
         }
 
-        unsafe {
-            ctx.enter_signal(sp, handler, action.restorer(), info, stack, sigmask);
+        if let Err(errno) = ctx.enter_signal(sp, handler, action.restorer(), info, stack, sigmask) {
+            warn!("failed to set up the frame for {:?}: {:?}", signal, errno);
+            return Err(errno);
         }
+
+        Ok(())
     }
 
     /// # Safety

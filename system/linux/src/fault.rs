@@ -120,6 +120,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
             return frame;
         }
         FaultResult::Signal { signal, siginfo } => {
+            let pc = frame.pc();
             let mut ctx = UserContext::from_fault_frame(frame);
             current.leave_fault_handler();
             if current.force_signal(&mut ctx, signal, siginfo) {
@@ -130,7 +131,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
                 "pid {}: killed by {:?}: pc={:#x}, addr={:#x}",
                 current.process().id().as_int(),
                 signal,
-                frame.pc(),
+                pc,
                 siginfo.addr,
             );
         }

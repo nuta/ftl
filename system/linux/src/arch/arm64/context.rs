@@ -9,9 +9,12 @@ use ftl_utils::static_assert;
 use super::FaultFrame;
 use super::SyscallFrame;
 use crate::signal::SignalSet;
+use crate::types::errno::Errno;
 use crate::types::signal::SigInfo;
 use crate::types::signal::StackT;
 use crate::types::sys::syscall::SYS_RT_SIGRETURN;
+use crate::user::Pod;
+use crate::user::UserPtr;
 
 /// The initial PSTATE: no condition flags set.
 const USER_PSTATE: usize = 0;
@@ -31,6 +34,8 @@ pub struct UserContext {
     pc: usize,
     pstate: usize,
 }
+
+unsafe impl Pod for UserContext {}
 
 static_assert!(
     offset_of!(UserContext, regs) + size_of::<SyscallFrame>() <= size_of::<UserContext>()
@@ -70,6 +75,8 @@ struct RtSigFrame {
     uc: UContext,
 }
 
+unsafe impl Pod for RtSigFrame {}
+
 impl UserContext {
     pub fn from_syscall_frame(frame: &SyscallFrame) -> Self {
         Self {
@@ -95,7 +102,7 @@ impl UserContext {
         self.sp
     }
 
-    pub unsafe fn enter_signal(
+    pub fn enter_signal(
         &mut self,
         sp: usize,
         handler: usize,
@@ -103,27 +110,25 @@ impl UserContext {
         info: SigInfo,
         stack: StackT,
         sigmask: SignalSet,
-    ) {
+    ) -> Result<(), Errno> {
         // No red zone in arm64. SP must be aligned to 16 bytes.
         let frame = align_down(sp.wrapping_sub(size_of::<RtSigFrame>()), 16);
 
         let mut mcontext = *self;
         mcontext.fault_address = info.addr;
 
-        unsafe {
-            (frame as *mut RtSigFrame).write(RtSigFrame {
-                info,
-                uc: UContext {
-                    flags: 0,
-                    link: 0,
-                    stack,
-                    sigmask,
-                    unused: [0; 1024 / 8 - size_of::<SignalSet>()],
-                    mcontext,
-                    reserved: [0; 4096],
-                },
-            });
-        }
+        UserPtr::new(frame).write(&RtSigFrame {
+            info,
+            uc: UContext {
+                flags: 0,
+                link: 0,
+                stack,
+                sigmask,
+                unused: [0; 1024 / 8 - size_of::<SignalSet>()],
+                mcontext,
+                reserved: [0; 4096],
+            },
+        })?;
 
         let restorer = match restorer {
             Some(restorer) => restorer,
@@ -139,14 +144,19 @@ impl UserContext {
         self.sp = frame;
         self.pc = handler;
         self.pstate = USER_PSTATE;
+        Ok(())
     }
 
-    pub unsafe fn return_from_signal(sp: usize) -> (Self, SignalSet) {
+    pub fn return_from_signal(sp: usize) -> Result<(Self, SignalSet), Errno> {
         // SP points to RtSigFrame as we set in enter_signal.
-        let uc = unsafe { &*((sp + offset_of!(RtSigFrame, uc)) as *const UContext) };
+        let uc = sp.wrapping_add(offset_of!(RtSigFrame, uc));
+        let mcontext_addr = uc.wrapping_add(offset_of!(UContext, mcontext));
+        let sigmask_addr = uc.wrapping_add(offset_of!(UContext, sigmask));
+        let mcontext = UserPtr::<UserContext>::new(mcontext_addr).read()?;
+        let sigmask = UserPtr::<SignalSet>::new(sigmask_addr).read()?;
 
         // The kernel ignores PSTATE bits other than the condition flags.
-        (uc.mcontext, uc.sigmask)
+        Ok((mcontext, sigmask))
     }
 
     pub fn restore(&self) -> ! {

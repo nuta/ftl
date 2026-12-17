@@ -117,6 +117,7 @@ mod wait4;
 mod write;
 mod writev;
 
+use ftl::warn;
 use ftl_types::thread::ExitReason;
 use ftl_types::thread::FaultFrame;
 
@@ -240,6 +241,7 @@ use self::write::sys_write;
 use self::writev::sys_writev;
 use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
+use crate::signal::Signal;
 use crate::thread::Interrupt;
 use crate::thread::Thread;
 use crate::types::c_int;
@@ -802,9 +804,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         Ok(SyscallResult::Exit(reason)) => {
             return SyscallResult::Exit(reason);
         }
-        Ok(SyscallResult::Restore(mut ctx)) => {
-            current.handle_pending_signal(&mut ctx);
-            return SyscallResult::Restore(ctx);
+        Ok(SyscallResult::Restore(ctx)) => {
+            return deliver_pending_signal(current, ctx);
         }
         Err(errno) => -(errno.as_int() as c_long),
     };
@@ -815,9 +816,28 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         None => SyscallResult::Done(retval),
         Some(Interrupt::Exit) => SyscallResult::Exit(ExitReason::Success),
         Some(Interrupt::Signal) => {
-            let mut ctx = UserContext::from_syscall_frame(frame);
-            current.handle_pending_signal(&mut ctx);
-            SyscallResult::Restore(ctx)
+            let ctx = UserContext::from_syscall_frame(frame);
+            deliver_pending_signal(current, ctx)
+        }
+    }
+}
+
+fn deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> SyscallResult {
+    match current.handle_pending_signal(&mut ctx) {
+        Ok(()) => SyscallResult::Restore(ctx),
+        Err(err) => {
+            let process = current.process();
+            warn!(
+                "pid {} is killed while delivering signal: {:?}",
+                process.id().as_int(),
+                err
+            );
+
+            if let Err(errno) = process.exit(1) {
+                warn!("failed to exit the process: {:?}", errno);
+            }
+
+            SyscallResult::Exit(ExitReason::Errored)
         }
     }
 }

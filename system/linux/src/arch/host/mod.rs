@@ -140,7 +140,7 @@ impl UserContext {
         todo!()
     }
 
-    pub unsafe fn enter_signal(
+    pub fn enter_signal(
         &mut self,
         _sp: usize,
         _handler: usize,
@@ -148,11 +148,13 @@ impl UserContext {
         _info: crate::types::signal::SigInfo,
         _stack: crate::types::signal::StackT,
         _sigmask: crate::signal::SignalSet,
-    ) {
+    ) -> Result<(), crate::types::errno::Errno> {
         todo!()
     }
 
-    pub unsafe fn return_from_signal(_sp: usize) -> (Self, crate::signal::SignalSet) {
+    pub fn return_from_signal(
+        _sp: usize,
+    ) -> Result<(Self, crate::signal::SignalSet), crate::types::errno::Errno> {
         todo!()
     }
 
