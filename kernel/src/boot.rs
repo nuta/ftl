@@ -3,6 +3,7 @@ use core::ops::Range;
 use core::slice;
 
 use ftl_arrayvec::ArrayVec;
+use ftl_types::time::Duration;
 
 use crate::address::PAddr;
 use crate::arch;
@@ -75,7 +76,9 @@ pub fn boot(mut bootinfo: BootInfo) {
 
     crate::arch::start_secondary_cpus();
 
-    trace!("kernel is ready");
+    let now = crate::arch::monotime_read();
+    let uptime = Duration::from_nanos(now.as_nanos());
+    trace!("kernel is ready ({} ms)", uptime.as_millis());
 }
 
 /// The entry point for secondary CPUs.

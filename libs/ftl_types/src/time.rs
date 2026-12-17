@@ -177,4 +177,8 @@ impl Duration {
     pub const fn as_nanos(&self) -> u64 {
         self.0
     }
+
+    pub const fn as_millis(&self) -> u64 {
+        self.0 / 1_000_000
+    }
 }
