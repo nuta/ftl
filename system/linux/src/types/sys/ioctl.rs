@@ -6,6 +6,7 @@ pub const TCSETS: c_ulong = 0x5402;
 pub const TCSETSW: c_ulong = 0x5403;
 pub const TCSETSF: c_ulong = 0x5404;
 pub const TIOCGWINSZ: c_ulong = 0x5413;
+pub const FIONBIO: c_ulong = 0x5421;
 
 pub const ICRNL: u32 = 0o400;
 pub const IXON: u32 = 0o2000;
