@@ -15,6 +15,7 @@ pub const SIGPIPE: c_int = 13;
 pub const SIGCHLD: c_int = 17;
 pub const SIGSTOP: c_int = 19;
 
+pub const SA_RESTORER: usize = 0x0400_0000;
 pub const SA_ONSTACK: usize = 0x0800_0000;
 pub const SA_NODEFER: usize = 0x4000_0000;
 pub const SA_RESETHAND: usize = 0x8000_0000;

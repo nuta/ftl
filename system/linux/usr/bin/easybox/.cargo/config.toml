@@ -12,3 +12,15 @@ rustflags = [
     "-C", "force-unwind-tables=no",
     "-C", "link-arg=--no-eh-frame-hdr",
 ]
+
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = [
+    "-Z", "unstable-options",
+    "-C", "linker-flavor=gnu-lld",
+    "-C", "target-feature=+crt-static",
+    "-C", "relocation-model=static",
+    "-C", "panic=immediate-abort",
+    "-C", "force-unwind-tables=no",
+    "-C", "link-arg=--no-eh-frame-hdr",
+]

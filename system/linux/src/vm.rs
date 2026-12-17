@@ -213,6 +213,7 @@ fn insert_mapping(mappings: &mut Vec<Mapping>, mapping: Mapping) {
 pub struct Vm {
     quota: Arc<Quota>,
     vmspace: VmSpace,
+    auxv: Arc<[u8]>,
     mutable: Mutex<Mutable>,
 }
 
@@ -261,7 +262,7 @@ impl Vm {
         };
 
         let stack = Vmo::create_zeroed(quota, STACK_SIZE)?;
-        let sp = prepare_stack(
+        let (sp, auxv) = prepare_stack(
             &stack,
             STACK_BOTTOM,
             STACK_SIZE,
@@ -280,6 +281,7 @@ impl Vm {
         let vm = Vm {
             quota: quota.clone(),
             vmspace,
+            auxv,
             mutable: Mutex::new(Mutable {
                 mappings,
                 brk: Brk::new(brk_start, brk_end),
@@ -296,6 +298,10 @@ impl Vm {
 
     pub fn quota(&self) -> &Quota {
         &self.quota
+    }
+
+    pub fn auxv(&self) -> &Arc<[u8]> {
+        &self.auxv
     }
 
     pub fn vmspace(&self) -> &VmSpace {
@@ -615,6 +621,7 @@ impl Vm {
         Ok(Self {
             quota: self.quota.clone(),
             vmspace,
+            auxv: self.auxv.clone(),
             mutable: Mutex::new(Mutable { mappings, brk }),
         })
     }
@@ -895,7 +902,7 @@ fn prepare_stack(
     envp: &[&[u8]],
     elf: &LoadedElf,
     interp: Option<&LoadedElf>,
-) -> Result<usize, Errno> {
+) -> Result<(usize, Arc<[u8]>), Errno> {
     // FIXME: Reject too long argv / envp / auxv.
     let mut words = Vec::new();
 
@@ -933,6 +940,7 @@ fn prepare_stack(
     let random_addr = sp_bottom + offset;
 
     // auxv
+    let auxv_start = words.len();
     words.extend([AT_PHDR, elf.phdr]);
     words.extend([AT_PHENT, elf.phent]);
     words.extend([AT_PHNUM, elf.phnum]);
@@ -946,6 +954,11 @@ fn prepare_stack(
 
     words.extend([0, 0]); // AT_NULL
 
+    let mut auxv = Vec::new();
+    for word in &words[auxv_start..] {
+        auxv.extend_from_slice(&word.to_ne_bytes());
+    }
+
     // Align to 16 bytes (x64 ABI requirement).
     let len = words.len() * size_of::<usize>();
     let sp_offset = align_down(args_offset.checked_sub(len).ok_or(Errno::ENOMEM)?, 16);
@@ -953,7 +966,7 @@ fn prepare_stack(
     // Copy argc, argv/envp pointers, and auxv.
     let bytes = unsafe { slice::from_raw_parts(words.as_ptr().cast(), len) };
     stack.write_all(sp_offset, bytes)?;
-    Ok(sp_bottom + sp_offset)
+    Ok((sp_bottom + sp_offset, auxv.into()))
 }
 
 /// Reads a byte in each page of the buffer to trigger page faults, to handle

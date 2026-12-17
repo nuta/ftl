@@ -14,6 +14,7 @@ ftl_bitmap_allocator = { path = "libs/ftl_bitmap_allocator" }
 ftl_arrayvec = { path = "libs/ftl_arrayvec" }
 ftl_malloc = { path = "libs/ftl_malloc" }
 ftl_elf = { path = "libs/ftl_elf" }
+ftl_dtb_parser = { path = "libs/ftl_dtb_parser" }
 ftl_types = { path = "libs/ftl_types" }
 ftl_virtio = { path = "libs/ftl_virtio" }
 ftl_driver = { path = "libs/ftl_driver" }

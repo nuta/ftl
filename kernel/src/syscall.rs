@@ -8,6 +8,7 @@ pub enum SyscallOutput {
     Done(usize),
     Blocked,
     Exited,
+    Jumped,
 }
 
 pub fn handle_syscall() -> Resched {
@@ -74,7 +75,7 @@ pub fn handle_syscall() -> Resched {
         Some(Syscall::BlkSubscribe) => crate::blk::sys_blk_subscribe(&thread, &regs),
         Some(Syscall::BlkShare) => crate::blk::sys_blk_share(&thread, &regs),
         Some(Syscall::BlkInfo) => crate::blk::sys_blk_info(&thread, &regs),
-        Some(Syscall::ThreadJump) => Err(ErrorCode::Unsupported),
+        Some(Syscall::ThreadJump) => crate::thread::sys_thread_jump(&thread, arch_thread, &regs),
         None => Err(ErrorCode::UnknownSyscall),
     };
 
@@ -86,6 +87,7 @@ pub fn handle_syscall() -> Resched {
         }
         Ok(SyscallOutput::Done(retval)) => retval,
         Ok(SyscallOutput::Blocked | SyscallOutput::Exited) => return Resched::Block,
+        Ok(SyscallOutput::Jumped) => return Resched::Runnable,
         Err(err) => err.as_usize(),
     };
 

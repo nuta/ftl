@@ -11,3 +11,8 @@ test("/proc/mounts", async () => {
     using vm = await boot({ init: "/usr/bin/easybox cat /proc/mounts" });
     await vm.waitForLog("proc /proc proc rw 0 0");
 });
+
+test("/proc/self/auxv", async () => {
+    using vm = await boot({ init: "/usr/bin/easybox ls /proc/self" });
+    await vm.waitForLog("\r\nauxv\r\n");
+});

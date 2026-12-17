@@ -126,6 +126,10 @@ impl Thread {
         todo!()
     }
 
+    pub fn jump(&mut self, _frame: UAddr) -> Result<(), ErrorCode> {
+        todo!()
+    }
+
     pub fn save_fpu(&self) {
         todo!()
     }
@@ -183,6 +187,7 @@ pub fn main() {
         free_rams: ArrayVec::new(),
         modules: ArrayVec::new(),
         reserved_regions: ArrayVec::new(),
+        virtio_mmio: ArrayVec::new(),
     });
 
     todo!()

@@ -56,6 +56,15 @@ name = "ftl_driver"
 version = "0.3.0"
 
 [[package]]
+name = "ftl_dtb_parser"
+version = "0.3.0"
+dependencies = [
+ "ftl_arrayvec",
+ "ftl_utils",
+ "vm-fdt",
+]
+
+[[package]]
 name = "ftl_elf"
 version = "0.3.0"
 
@@ -117,6 +126,7 @@ dependencies = [
  "ftl_bitmap_allocator",
  "ftl_blkmux",
  "ftl_driver",
+ "ftl_dtb_parser",
  "ftl_elf",
  "ftl_malloc",
  "ftl_netmux",
@@ -173,3 +183,9 @@ dependencies = [
  "ftl_utils",
  "ftl_virtio",
 ]
+
+[[package]]
+name = "vm-fdt"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e21282841a059bb62627ce8441c491f09603622cd5a21c43bfedc85a2952f23"

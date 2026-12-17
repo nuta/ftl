@@ -144,7 +144,7 @@ impl UserContext {
         &mut self,
         _sp: usize,
         _handler: usize,
-        _restorer: usize,
+        _restorer: Option<usize>,
         _info: crate::types::signal::SigInfo,
         _stack: crate::types::signal::StackT,
         _sigmask: crate::signal::SignalSet,

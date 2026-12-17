@@ -1,6 +1,7 @@
 use core::arch::asm;
 use core::mem::offset_of;
 
+use ftl::trace;
 use ftl_types::thread::X64_USER_CS;
 use ftl_types::thread::X64_USER_SS;
 use ftl_utils::alignment::align_down;
@@ -128,13 +129,21 @@ impl UserContext {
         &mut self,
         sp: usize,
         handler: usize,
-        restorer: usize,
+        restorer: Option<usize>,
         info: SigInfo,
         stack: StackT,
         sigmask: SignalSet,
     ) {
         let sp = sp.wrapping_sub(RED_ZONE_SIZE + size_of::<RtSigFrame>());
         let frame = align_down(sp, 16).wrapping_sub(8);
+
+        let restorer = match restorer {
+            Some(restorer) => restorer,
+            None => {
+                trace!("SA_RESTORER is not set, setting 0 as restorer");
+                0
+            }
+        };
 
         let mut mcontext = *self;
         mcontext.oldmask = sigmask.to_raw() as usize;

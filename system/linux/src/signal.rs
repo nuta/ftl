@@ -4,6 +4,7 @@ use crate::types;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::signal::NSIG;
+use crate::types::signal::SA_RESTORER;
 use crate::types::signal::SIG_DFL;
 use crate::types::signal::SIG_IGN;
 use crate::types::signal::SIGBUS;
@@ -230,8 +231,13 @@ impl SigAction {
         self.flags
     }
 
-    pub fn restorer(self) -> usize {
-        self.restorer
+    /// The user address to a function that returns from the signal handler.
+    pub fn restorer(self) -> Option<usize> {
+        if self.flags & SA_RESTORER == 0 {
+            return None;
+        }
+
+        Some(self.restorer)
     }
 
     pub fn mask(self) -> SignalSet {

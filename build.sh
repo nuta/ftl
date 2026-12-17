@@ -54,6 +54,11 @@ build_os() {
 
   if [[ "$cargo_command" != "check" ]]; then
     cp target/kernel/$target/kernel ftl.elf
+
+    if [[ "$ARCH" == "arm64" ]]; then
+      llvm_bin="$(rustc --print sysroot)/lib/rustlib/$(rustc --print host-tuple)/bin"
+      "$llvm_bin/llvm-objcopy" -O binary ftl.elf ftl.bin
+    fi
   fi
 }
 

@@ -11,15 +11,21 @@ pub enum ExitReason {
 #[repr(usize)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegsKind {
+    #[cfg(target_arch = "x86_64")]
     FsBase = 1,
     FpAndVector = 2,
+    #[cfg(target_arch = "aarch64")]
+    TpidrEl0 = 3,
 }
 
 impl RegsKind {
     pub const fn from_usize(value: usize) -> Option<Self> {
         match value {
+            #[cfg(target_arch = "x86_64")]
             value if value == Self::FsBase as usize => Some(Self::FsBase),
             value if value == Self::FpAndVector as usize => Some(Self::FpAndVector),
+            #[cfg(target_arch = "aarch64")]
+            value if value == Self::TpidrEl0 as usize => Some(Self::TpidrEl0),
             _ => None,
         }
     }
@@ -28,7 +34,10 @@ impl RegsKind {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union Regs {
+    #[cfg(target_arch = "x86_64")]
     pub fs_base: usize,
+    #[cfg(target_arch = "aarch64")]
+    pub tpidr_el0: usize,
 }
 
 pub struct SyscallRegs {

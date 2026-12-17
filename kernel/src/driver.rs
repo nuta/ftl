@@ -24,6 +24,7 @@ use crate::arch;
 use crate::arch::MIN_PAGE_SIZE;
 use crate::arch::paddr2vaddr;
 use crate::blk::Blk;
+use crate::boot::VirtioMmio;
 use crate::memory::PAGE_ALLOCATOR;
 use crate::memory::PageType;
 use crate::nic::GLOBAL_NIC;
@@ -248,10 +249,30 @@ fn discover_cmdline(devices: &mut Vec<Device>, cmdline: &[u8]) {
     }
 }
 
-fn discover_devices(cmdline: &[u8]) -> Vec<Device> {
+fn discover_virtio_mmio(devices: &mut Vec<Device>, virtio_mmio: &[VirtioMmio]) {
+    for device in virtio_mmio {
+        let vaddr = paddr2vaddr(device.base).as_usize();
+
+        // SAFETY: The direct map covers device memory.
+        let region = unsafe { MmioRegion::new(device.base.as_usize(), vaddr, device.size) };
+
+        if devices.try_reserve(1).is_err() {
+            warn!("failed to allocate a virtio-mmio device entry");
+            return;
+        }
+
+        devices.push(Device {
+            bus: Bus::Mmio(region),
+            irq: device.irq,
+        });
+    }
+}
+
+fn discover_devices(cmdline: &[u8], virtio_mmio: &[VirtioMmio]) -> Vec<Device> {
     let mut devices = Vec::new();
     #[cfg(target_arch = "x86_64")]
     discover_pci(&mut devices);
+    discover_virtio_mmio(&mut devices, virtio_mmio);
     discover_cmdline(&mut devices, cmdline);
     devices
 }
@@ -303,8 +324,8 @@ fn init_net_driver(cmdline: &[u8], driver: NetDriver, irq: u8) {
     }
 }
 
-pub fn init(cmdline: &[u8]) -> Option<Blk> {
-    let devices = discover_devices(cmdline);
+pub fn init(cmdline: &[u8], virtio_mmio: &[VirtioMmio]) -> Option<Blk> {
+    let devices = discover_devices(cmdline, virtio_mmio);
     trace!("discovered {} devices", devices.len());
 
     let mut root_blk = None;

@@ -189,5 +189,6 @@ pub(super) fn parse_multiboot2_info(info_addr: PAddr) -> BootInfo {
         free_rams,
         modules,
         reserved_regions,
+        virtio_mmio: ArrayVec::new(),
     }
 }

@@ -12,6 +12,9 @@ case "${ARCH}" in
   x64)
     rust_target="x86_64-unknown-linux-musl"
     ;;
+  arm64)
+    rust_target="aarch64-unknown-linux-musl"
+    ;;
   *)
     echo "Unsupported architecture: ${ARCH}"
     exit 1

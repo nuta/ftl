@@ -13,7 +13,8 @@ export const IMAGE_BUILD_TIMEOUT = 300_000;
  * Downloads a container image and build an imagefs disk.
  */
 export async function buildImageDisk(image: string): Promise<string> {
-    const id = image.replace(/[:/@]/g, "_");
+    const arch = process.env.ARCH ?? "x64";
+    const id = `${arch}_${image.replace(/[:/@]/g, "_")}`;
     const diskPath = path.join(IMAGES_DIR, `${id}.img`);
     if (fs.existsSync(diskPath)) {
         // Use the cached disk.
