@@ -240,7 +240,7 @@ fn str_to_int(text: &[u8]) -> Result<c_int, Errno> {
 }
 
 /// `/dev/fd`.
-struct FdDir;
+pub struct FdDir;
 
 impl Directory for FdDir {
     fn fs(&self) -> &dyn FileSystem {

@@ -1,6 +1,7 @@
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use super::devfs::FdDir;
 use crate::types::errno::Errno;
 use crate::types::limits::PATH_MAX;
 use crate::types::sys::stat::S_IFLNK;
@@ -43,6 +44,7 @@ impl ProcFs {
             [
                 DirEntry::new(b"auxv", INode::File(Arc::new(SelfAuxvFile::new()))),
                 DirEntry::new(b"exe", INode::Symlink(Arc::new(SelfExe::new()))),
+                DirEntry::new(b"fd", INode::Dir(Arc::new(FdDir))),
             ],
         );
         MemDir::with_entries(
