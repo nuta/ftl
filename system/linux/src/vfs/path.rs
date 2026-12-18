@@ -2,6 +2,7 @@ use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use crate::types::errno::Errno;
+use crate::vfs::Context;
 use crate::vfs::INode;
 
 pub const MAX_FOLLOWS: u8 = 16;
@@ -105,7 +106,7 @@ impl PathNode {
                 }
 
                 *num_follows += 1;
-                let target = symlink.readlink()?;
+                let target = symlink.readlink(Context::System)?;
                 current = current.lookup_with(&target, true, num_follows)?;
                 continue;
             }

@@ -331,7 +331,7 @@ impl Symlink for TmpSymlink {
         self.fs.as_ref()
     }
 
-    fn readlink(&self) -> Result<Arc<[u8]>, Errno> {
+    fn readlink(&self, _ctx: Context<'_>) -> Result<Arc<[u8]>, Errno> {
         Ok(self.target.clone())
     }
 

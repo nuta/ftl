@@ -109,7 +109,7 @@ fn exec_path(
     // Try parsing as a shebang.
     let Some(shebang) = Shebang::parse(&buf[..len])? else {
         // Not a shebang. Execute the file directly.
-        return process.exec(current, file.clone(), argv, envp);
+        return process.exec(current, file.clone(), pnode.clone(), argv, envp);
     };
 
     if depth >= MAX_SHEBANG_DEPTH {

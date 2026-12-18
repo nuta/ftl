@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 use crate::types::errno::Errno;
 use crate::types::sys::stat::Stat;
 use crate::user::UserBufMut;
+use crate::vfs::Context;
 use crate::vfs::FileSystem;
 use crate::vfs::Symlink;
 use crate::vfs::imagefs::ImageFs;
@@ -26,7 +27,7 @@ impl Symlink for ImageSymlink {
         &*self.fs
     }
 
-    fn readlink(&self) -> Result<Arc<[u8]>, Errno> {
+    fn readlink(&self, _ctx: Context<'_>) -> Result<Arc<[u8]>, Errno> {
         let mut target: Vec<u8> = vec![0; self.stat.st_size as usize];
         let mut buf = UserBufMut::from_slice(&mut target);
         self.fs

@@ -52,7 +52,7 @@ fn lookup_or_create(
                 }
 
                 *num_follows += 1;
-                let target = symlink.readlink()?;
+                let target = symlink.readlink(Context::System)?;
                 return lookup_or_create(&parent, &target, exclusive, follow, mode, num_follows);
             }
 

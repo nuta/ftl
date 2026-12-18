@@ -215,6 +215,7 @@ pub struct Vm {
     quota: Arc<Quota>,
     vmspace: VmSpace,
     auxv: Arc<[u8]>,
+    exe: Arc<PathNode>,
     mutable: Mutex<Mutable>,
 }
 
@@ -224,6 +225,7 @@ impl Vm {
         root_vmspace: &VmSpace,
         root_dir: &Arc<PathNode>,
         elf_file: Arc<dyn FileLike>,
+        exe: Arc<PathNode>,
         argv: &[&[u8]],
         envp: &[&[u8]],
     ) -> Result<(Vm, usize, usize), Errno> {
@@ -283,6 +285,7 @@ impl Vm {
             quota: quota.clone(),
             vmspace,
             auxv,
+            exe,
             mutable: Mutex::new(Mutable {
                 mappings,
                 brk: Brk::new(brk_start, brk_end),
@@ -303,6 +306,10 @@ impl Vm {
 
     pub fn auxv(&self) -> &Arc<[u8]> {
         &self.auxv
+    }
+
+    pub fn exe(&self) -> &Arc<PathNode> {
+        &self.exe
     }
 
     pub fn vmspace(&self) -> &VmSpace {
@@ -623,6 +630,7 @@ impl Vm {
             quota: self.quota.clone(),
             vmspace,
             auxv: self.auxv.clone(),
+            exe: self.exe.clone(),
             mutable: Mutex::new(Mutable { mappings, brk }),
         })
     }

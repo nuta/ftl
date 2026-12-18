@@ -1,6 +1,9 @@
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use crate::types::errno::Errno;
+use crate::types::limits::PATH_MAX;
+use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
 use crate::user::UserBufMut;
@@ -11,6 +14,7 @@ use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
+use crate::vfs::Symlink;
 use crate::vfs::addr_as_ino;
 
 /// The contents of `/proc/version`.
@@ -36,10 +40,10 @@ impl ProcFs {
         let version = EmbeddedFile::new(VERSION);
         let self_dir = MemDir::with_entries(
             &PROC_FS,
-            [DirEntry::new(
-                b"auxv",
-                INode::File(Arc::new(SelfAuxvFile::new())),
-            )],
+            [
+                DirEntry::new(b"auxv", INode::File(Arc::new(SelfAuxvFile::new()))),
+                DirEntry::new(b"exe", INode::Symlink(Arc::new(SelfExe::new()))),
+            ],
         );
         MemDir::with_entries(
             &PROC_FS,
@@ -49,6 +53,42 @@ impl ProcFs {
                 DirEntry::new(b"version", INode::File(Arc::new(version))),
             ],
         )
+    }
+}
+
+/// `/proc/self/exe`.
+struct SelfExe {
+    _private: (),
+}
+
+impl SelfExe {
+    pub const fn new() -> Self {
+        Self { _private: () }
+    }
+}
+
+impl Symlink for SelfExe {
+    fn fs(&self) -> &dyn FileSystem {
+        &PROC_FS
+    }
+
+    fn readlink(&self, ctx: Context<'_>) -> Result<Arc<[u8]>, Errno> {
+        let Some(thread) = ctx.thread() else {
+            return Err(Errno::ENOENT);
+        };
+
+        let mut path = Vec::new();
+        if path.try_reserve_exact(PATH_MAX).is_err() {
+            return Err(Errno::ENOMEM);
+        }
+
+        path.resize(PATH_MAX, 0);
+        let len = thread.vm().exe().absolute_path(&mut path)?;
+        Ok(path[..len - 1].into())
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        Ok(Stat::new(addr_as_ino(self), S_IFLNK | 0o777, 0))
     }
 }
 

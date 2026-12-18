@@ -7,6 +7,7 @@ use crate::types::errno::Errno;
 use crate::types::size_t;
 use crate::user::UserCStr;
 use crate::user::UserSlice;
+use crate::vfs::Context;
 use crate::vfs::INode;
 
 pub fn sys_readlink(
@@ -24,12 +25,13 @@ pub fn sys_readlink(
         return Err(Errno::ENOENT);
     }
 
-    let pnode = current.process().lookup_path_with(&path, None, false)?;
+    let process = current.process();
+    let pnode = process.lookup_path_with(&path, None, false)?;
     let INode::Symlink(symlink) = pnode.inode() else {
         return Err(Errno::EINVAL);
     };
 
-    let target = symlink.readlink()?;
+    let target = symlink.readlink(Context::from_thread(current, &process))?;
     let copy_len = min(target.len(), bufsiz);
     UserSlice::new(buf, copy_len)?.write(&target[..copy_len])?;
     Ok(SyscallResult::Done(copy_len as c_long))

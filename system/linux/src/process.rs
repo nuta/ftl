@@ -127,6 +127,7 @@ impl Process {
             &vmspace,
             &global.root_dir,
             elf_file.clone(),
+            elf_pnode.clone(),
             argv,
             &[],
         )?;
@@ -162,6 +163,7 @@ impl Process {
         self: &Arc<Self>,
         current: &Thread,
         elf_file: Arc<dyn FileLike>,
+        exe: Arc<PathNode>,
         argv: &[&[u8]],
         envp: &[&[u8]],
     ) -> Result<(), Errno> {
@@ -170,6 +172,7 @@ impl Process {
             &self.global.root_vmspace,
             &self.global.root_dir,
             elf_file,
+            exe,
             argv,
             envp,
         )?;
