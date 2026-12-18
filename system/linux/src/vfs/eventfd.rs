@@ -101,7 +101,7 @@ impl FileLike for EventFd {
 
         // Write the result.
         buf.write(&value.to_ne_bytes())?;
-        return Ok(COUNTER_SIZE);
+        Ok(COUNTER_SIZE)
     }
 
     fn write(
@@ -159,7 +159,7 @@ impl FileLike for EventFd {
         // Notify the waiters.
         self.notify(POLLIN);
 
-        return Ok(COUNTER_SIZE);
+        Ok(COUNTER_SIZE)
     }
 
     fn poll(&self) -> Result<c_short, Errno> {

@@ -264,8 +264,8 @@ impl Process {
             entry,
             signal_actions,
             |thread| {
-                current.copy_tls_to(&thread)?;
-                current.copy_regs_to(&thread, RegsKind::FpAndVector)?;
+                current.copy_tls_to(thread)?;
+                current.copy_regs_to(thread, RegsKind::FpAndVector)?;
                 thread.set_signal_mask(current.signal_mask());
                 thread.set_clear_child_tid(clear_child_tid);
                 thread.set_name(&current.name());

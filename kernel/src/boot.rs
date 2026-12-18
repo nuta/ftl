@@ -50,13 +50,12 @@ pub struct BootInfo {
 }
 
 fn override_bootinfo(bootinfo: &mut BootInfo) {
-    if let Some(append) = option_env!("APPEND_CMDLINE") {
-        if !append.is_empty() {
+    if let Some(append) = option_env!("APPEND_CMDLINE")
+        && !append.is_empty() {
             let cmdline = bootinfo.cmdline.to_mut();
             cmdline.push(b' ');
             cmdline.extend_from_slice(append.as_bytes());
         }
-    }
 }
 
 /// The entry point for the primary/first CPU.

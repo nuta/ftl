@@ -112,7 +112,7 @@ impl<T> UserPtr<T> {
     }
 
     pub const fn is_aligned(&self) -> bool {
-        self.addr % align_of::<T>() == 0
+        self.addr.is_multiple_of(align_of::<T>())
     }
 
     pub fn add(&self, index: usize) -> Result<Self, Errno> {
@@ -283,7 +283,7 @@ impl UserCStr {
 
     fn do_read(&self, max_len: usize, too_long: TooLong) -> Result<Vec<u8>, Errno> {
         let addr = self.0.addr();
-        if addr < PAGE_SIZE || addr >= USER_END {
+        if !(PAGE_SIZE..USER_END).contains(&addr) {
             return Err(Errno::EFAULT);
         }
 

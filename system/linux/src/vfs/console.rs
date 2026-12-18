@@ -96,7 +96,7 @@ impl FileLike for Console {
 
         let n = buf.write(&pending)?;
         pending.drain(..n);
-        return Ok(n);
+        Ok(n)
     }
 
     fn write(

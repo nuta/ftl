@@ -226,12 +226,11 @@ impl FdTable {
     /// Closes file descriptors that are marked close-on-exec.
     pub fn close_on_exec(&mut self) {
         for slot in &mut self.open_files {
-            if let Some(entry) = slot.as_ref() {
-                if entry.cloexec {
+            if let Some(entry) = slot.as_ref()
+                && entry.cloexec {
                     *slot = None;
                     self.active_fds -= 1;
                 }
-            }
         }
     }
 

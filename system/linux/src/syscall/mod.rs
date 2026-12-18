@@ -241,7 +241,6 @@ use self::write::sys_write;
 use self::writev::sys_writev;
 use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
-use crate::signal::Signal;
 use crate::thread::Interrupt;
 use crate::thread::Thread;
 use crate::types::c_int;

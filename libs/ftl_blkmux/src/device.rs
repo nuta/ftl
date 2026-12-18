@@ -97,10 +97,7 @@ impl<N: Notify<C>, C> Device<N, C> {
         inflights: &mut SlotTable<Box<Request<N, C>>>,
         request: Box<Request<N, C>>,
     ) -> Result<(), Box<Request<N, C>>> {
-        let (slot, request) = match inflights.insert(request) {
-            Ok(inserted) => inserted,
-            Err(request) => return Err(request),
-        };
+        let (slot, request) = inflights.insert(request)?;
 
         let req = blk::Request {
             op: request.op,

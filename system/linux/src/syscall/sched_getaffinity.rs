@@ -13,7 +13,7 @@ pub fn sys_sched_getaffinity(
     len: size_t,
     mask: UserPtr<c_ulong>,
 ) -> Result<SyscallResult, Errno> {
-    if len < size_of::<c_ulong>() || len % size_of::<c_ulong>() != 0 {
+    if len < size_of::<c_ulong>() || !len.is_multiple_of(size_of::<c_ulong>()) {
         return Err(Errno::EINVAL);
     }
 

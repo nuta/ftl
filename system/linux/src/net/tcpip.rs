@@ -108,11 +108,10 @@ impl BindGuard {
 
 impl Drop for BindGuard {
     fn drop(&mut self) {
-        if let Some(pnic) = &self.pnic {
-            if let Err(error) = pnic.unbind(&self.rule) {
+        if let Some(pnic) = &self.pnic
+            && let Err(error) = pnic.unbind(&self.rule) {
                 trace!("failed to unbind port {}: {:?}", self.port(), error);
             }
-        }
     }
 }
 

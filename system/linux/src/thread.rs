@@ -236,11 +236,10 @@ impl Thread {
 
         // Clear the TID, and wake up the waiter.
         let clear_child_tid = self.mutable.lock().clear_child_tid;
-        if let Some(uaddr) = clear_child_tid {
-            if let Err(err) = self.clear_child_tid(&process, uaddr) {
+        if let Some(uaddr) = clear_child_tid
+            && let Err(err) = self.clear_child_tid(&process, uaddr) {
                 trace!("failed to clear child TID at {:#x}: {:?}", uaddr, err);
             }
-        }
 
         process.on_thread_exit(self)
     }
