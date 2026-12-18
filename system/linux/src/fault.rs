@@ -6,6 +6,7 @@ use ftl_types::thread::PageFaultInfo;
 
 use crate::arch::FaultFrame;
 use crate::arch::UserContext;
+use crate::process::ExitStatus;
 use crate::signal::Signal;
 use crate::thread::Interrupt;
 use crate::thread::SYSTEM_STACK_SIZE;
@@ -104,6 +105,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
     }
 
     let in_system = system_sp.wrapping_sub(frame.sp()) < SYSTEM_STACK_SIZE;
+    let mut status = ExitStatus::Code(1);
     match do_handle_fault(frame, current, in_system) {
         FaultResult::Resolved => {
             current.leave_fault_handler();
@@ -120,6 +122,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
             return frame;
         }
         FaultResult::Signal { signal, siginfo } => {
+            status = ExitStatus::Signaled(signal);
             let pc = frame.pc();
             let mut ctx = UserContext::from_fault_frame(frame);
             current.leave_fault_handler();
@@ -140,8 +143,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
 
     let process = current.process();
 
-    // FIXME: Propagate the proper signal, not 1.
-    if let Err(errno) = process.exit(1) {
+    if let Err(errno) = process.exit(status) {
         warn!("failed to exit the process: {:?}", errno);
     }
 

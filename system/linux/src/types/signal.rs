@@ -13,7 +13,13 @@ pub const SIGKILL: c_int = 9;
 pub const SIGSEGV: c_int = 11;
 pub const SIGPIPE: c_int = 13;
 pub const SIGCHLD: c_int = 17;
+pub const SIGCONT: c_int = 18;
 pub const SIGSTOP: c_int = 19;
+pub const SIGTSTP: c_int = 20;
+pub const SIGTTIN: c_int = 21;
+pub const SIGTTOU: c_int = 22;
+pub const SIGURG: c_int = 23;
+pub const SIGWINCH: c_int = 28;
 
 pub const SA_RESTORER: usize = 0x0400_0000;
 pub const SA_ONSTACK: usize = 0x0800_0000;

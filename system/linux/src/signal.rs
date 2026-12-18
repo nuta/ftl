@@ -8,6 +8,8 @@ use crate::types::signal::SA_RESTORER;
 use crate::types::signal::SIG_DFL;
 use crate::types::signal::SIG_IGN;
 use crate::types::signal::SIGBUS;
+use crate::types::signal::SIGCHLD;
+use crate::types::signal::SIGCONT;
 use crate::types::signal::SIGFPE;
 use crate::types::signal::SIGILL;
 use crate::types::signal::SIGKILL;
@@ -15,7 +17,25 @@ use crate::types::signal::SIGPIPE;
 use crate::types::signal::SIGSEGV;
 use crate::types::signal::SIGSTOP;
 use crate::types::signal::SIGTRAP;
+use crate::types::signal::SIGTSTP;
+use crate::types::signal::SIGTTIN;
+use crate::types::signal::SIGTTOU;
+use crate::types::signal::SIGURG;
+use crate::types::signal::SIGWINCH;
 use crate::user::Pod;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DefaultAction {
+    Terminate,
+    Ignore,
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SignalDelivery {
+    Resume,
+    Terminated,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Signal(u8);
@@ -40,6 +60,14 @@ impl Signal {
 
     pub fn number(self) -> c_int {
         self.0.into()
+    }
+
+    pub fn default_action(self) -> DefaultAction {
+        match self.number() {
+            SIGCHLD | SIGCONT | SIGURG | SIGWINCH => DefaultAction::Ignore,
+            SIGSTOP | SIGTSTP | SIGTTIN | SIGTTOU => DefaultAction::Stop,
+            _ => DefaultAction::Terminate,
+        }
     }
 
     pub fn is_uncatchable(self) -> bool {

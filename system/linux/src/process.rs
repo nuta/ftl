@@ -13,6 +13,7 @@ use crate::arch::restore_regs;
 use crate::fd_table::FdTable;
 use crate::futex::FutexTable;
 use crate::global::Global;
+use crate::signal::DefaultAction;
 use crate::signal::SigAction;
 use crate::signal::SigDisposition;
 use crate::signal::Signal;
@@ -61,12 +62,34 @@ struct Mutable {
     parent: Option<Weak<Process>>,
     threads: Vec<Arc<Thread>>,
     children: Vec<Arc<Process>>,
-    exit_status: Option<c_int>,
+    exit_status: Option<ExitStatus>,
     signal_actions: SignalMap<SigAction>,
     pending_signals: SignalSet,
     /// The current working directory.
     cwd: Arc<PathNode>,
     umask: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum ExitStatus {
+    Code(c_int),
+    Signaled(Signal),
+}
+
+impl ExitStatus {
+    pub fn to_wait_status(self) -> c_int {
+        match self {
+            ExitStatus::Code(code) => (code & 0xff) << 8,
+            ExitStatus::Signaled(signal) => signal.number(),
+        }
+    }
+
+    pub fn to_exit_code(self) -> c_int {
+        match self {
+            ExitStatus::Code(code) => code,
+            ExitStatus::Signaled(signal) => 128 + signal.number(),
+        }
+    }
 }
 
 /// A Linux process.
@@ -381,13 +404,13 @@ impl Process {
         // TODO: What's the proper exit status if thread has aborted without
         //       exit(2), such as page faults?
         let status = thread.exit_status().unwrap_or(1);
-        self.exit(status)
+        self.exit(ExitStatus::Code(status))
     }
 
     // TODO: Should we make this method infallible?
-    pub fn exit(&self, status: c_int) -> Result<(), Errno> {
+    pub fn exit(&self, status: ExitStatus) -> Result<(), Errno> {
         if self.tgid == PId::new(1) {
-            self.global.set_init_exit_status(status);
+            self.global.set_init_exit_status(status.to_exit_code());
         }
 
         let mut mutable = self.mutable.lock();
@@ -434,7 +457,7 @@ impl Process {
         current: &Thread,
         mut pid: c_int,
         wnohang: bool,
-    ) -> Result<Option<(PId, c_int)>, Errno> {
+    ) -> Result<Option<(PId, ExitStatus)>, Errno> {
         if pid <= 0 {
             pid = -1;
         }
@@ -611,8 +634,14 @@ impl Process {
         match action.disposition() {
             SigDisposition::Ignore => return Ok(()),
             SigDisposition::Default => {
-                trace!("unsupproted default handling for signal {:?}", signal);
-                return Err(Errno::ENOTSUP);
+                match signal.default_action() {
+                    DefaultAction::Ignore => return Ok(()),
+                    DefaultAction::Stop => {
+                        trace!("unsupported default handling for signal {:?}", signal);
+                        return Err(Errno::ENOTSUP);
+                    }
+                    DefaultAction::Terminate => {}
+                }
             }
             SigDisposition::Handler(_) => {}
         }

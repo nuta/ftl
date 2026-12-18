@@ -21,11 +21,14 @@ use ftl_types::thread::RegsKind;
 use crate::arch::FAULT_REGS_SIZE;
 use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
+use crate::process::ExitStatus;
 use crate::process::PId;
 use crate::process::Process;
+use crate::signal::DefaultAction;
 use crate::signal::SigAction;
 use crate::signal::SigDisposition;
 use crate::signal::Signal;
+use crate::signal::SignalDelivery;
 use crate::signal::SignalSet;
 use crate::types::c_int;
 use crate::types::errno::Errno;
@@ -379,10 +382,14 @@ impl Thread {
         let process = self.process();
         match process.get_signal_action(signal).disposition() {
             SigDisposition::Ignore => return Ok(()),
-            SigDisposition::Default => {
-                trace!("unsupported default handling for signal {:?}", signal);
-                return Err(Errno::ENOTSUP);
-            }
+            SigDisposition::Default => match signal.default_action() {
+                DefaultAction::Ignore => return Ok(()),
+                DefaultAction::Stop => {
+                    trace!("unsupported default handling for signal {:?}", signal);
+                    return Err(Errno::ENOTSUP);
+                }
+                DefaultAction::Terminate => {}
+            },
             SigDisposition::Handler(_) => {}
         }
 
@@ -426,31 +433,30 @@ impl Thread {
     }
 
     /// Modifies `ctx` to call the handler of a pending signal, if any.
-    pub fn handle_pending_signal(&self, ctx: &mut UserContext) -> Result<(), Errno> {
+    pub fn handle_pending_signal(&self, ctx: &mut UserContext) -> Result<SignalDelivery, Errno> {
         loop {
             let Some((signal, action)) = self.take_pending_signal() else {
                 // No pending signal to deliver.
-                return Ok(());
+                return Ok(SignalDelivery::Resume);
             };
 
             match action.disposition() {
                 SigDisposition::Handler(handler) => {
                     let info = SigInfo::new(signal.number(), SI_USER, 0);
-                    return self.enter_signal(ctx, signal, action, handler, info);
+                    self.enter_signal(ctx, signal, action, handler, info)?;
+                    return Ok(SignalDelivery::Resume);
                 }
                 SigDisposition::Ignore => {
                     // Handle the next pending signal.
                     continue;
                 }
-                SigDisposition::Default => {
-                    trace!(
-                        "default signal handling for {:?} is not implemented",
-                        signal
-                    );
-
-                    // Handle the next pending signal.
-                    continue;
-                }
+                SigDisposition::Default => match signal.default_action() {
+                    DefaultAction::Terminate => {
+                        self.process().exit(ExitStatus::Signaled(signal))?;
+                        return Ok(SignalDelivery::Terminated);
+                    }
+                    DefaultAction::Ignore | DefaultAction::Stop => continue,
+                },
             }
         }
     }

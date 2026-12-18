@@ -11,10 +11,6 @@ use crate::user::UserPtr;
 
 const SUPPORTED_FLAGS: c_int = WNOHANG;
 
-fn encode_wait_status(exit_status: c_int) -> c_int {
-    (exit_status & 0xff) << 8
-}
-
 pub fn sys_wait4(
     current: &Thread,
     pid: c_int,
@@ -30,7 +26,7 @@ pub fn sys_wait4(
     let retval = match current.process().wait(current, pid, wnohang) {
         Ok(Some((pid, exit_status))) => {
             if !wstatus.is_null() {
-                wstatus.write(&encode_wait_status(exit_status))?;
+                wstatus.write(&exit_status.to_wait_status())?;
             }
 
             if !rusage.is_null() {

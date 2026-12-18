@@ -242,6 +242,8 @@ use self::writev::sys_writev;
 use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
 use crate::thread::Interrupt;
+use crate::process::ExitStatus;
+use crate::signal::SignalDelivery;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -823,7 +825,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
 
 fn deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> SyscallResult {
     match current.handle_pending_signal(&mut ctx) {
-        Ok(()) => SyscallResult::Restore(ctx),
+        Ok(SignalDelivery::Resume) => SyscallResult::Restore(ctx),
+        Ok(SignalDelivery::Terminated) => SyscallResult::Exit(ExitReason::Errored),
         Err(err) => {
             let process = current.process();
             warn!(
@@ -832,7 +835,7 @@ fn deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> SyscallResu
                 err
             );
 
-            if let Err(errno) = process.exit(1) {
+            if let Err(errno) = process.exit(ExitStatus::Code(1)) {
                 warn!("failed to exit the process: {:?}", errno);
             }
 

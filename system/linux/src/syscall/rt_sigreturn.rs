@@ -4,6 +4,7 @@ use ftl_types::thread::ExitReason;
 use super::SyscallResult;
 use crate::arch::SyscallFrame;
 use crate::arch::UserContext;
+use crate::process::ExitStatus;
 use crate::thread::Thread;
 use crate::types::errno::Errno;
 
@@ -15,7 +16,7 @@ pub fn sys_rt_sigreturn(current: &Thread, frame: &SyscallFrame) -> Result<Syscal
             process.id().as_int()
         );
 
-        if let Err(errno) = process.exit(1) {
+        if let Err(errno) = process.exit(ExitStatus::Code(1)) {
             warn!("failed to exit the process: {:?}", errno);
         }
 
