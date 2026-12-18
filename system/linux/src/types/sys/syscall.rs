@@ -11,6 +11,7 @@ mod x64 {
     pub const SYS_RT_SIGACTION: usize = 13;
     pub const SYS_RT_SIGPROCMASK: usize = 14;
     pub const SYS_RT_SIGRETURN: usize = 15;
+    pub const SYS_RT_SIGSUSPEND: usize = 130;
     pub const SYS_IOCTL: usize = 16;
     pub const SYS_PREAD64: usize = 17;
     pub const SYS_PWRITE64: usize = 18;
@@ -143,6 +144,7 @@ mod arm64 {
     pub const SYS_RT_SIGACTION: usize = 134;
     pub const SYS_RT_SIGPROCMASK: usize = 135;
     pub const SYS_RT_SIGRETURN: usize = 139;
+    pub const SYS_RT_SIGSUSPEND: usize = 133;
     pub const SYS_IOCTL: usize = 29;
     pub const SYS_PREAD64: usize = 67;
     pub const SYS_PWRITE64: usize = 68;

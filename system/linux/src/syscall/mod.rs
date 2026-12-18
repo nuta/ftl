@@ -91,6 +91,7 @@ mod rmdir;
 mod rt_sigaction;
 mod rt_sigprocmask;
 mod rt_sigreturn;
+mod rt_sigsuspend;
 mod sched_getaffinity;
 mod sched_yield;
 mod select;
@@ -214,6 +215,7 @@ use self::rmdir::sys_rmdir;
 use self::rt_sigaction::sys_rt_sigaction;
 use self::rt_sigprocmask::sys_rt_sigprocmask;
 use self::rt_sigreturn::sys_rt_sigreturn;
+use self::rt_sigsuspend::sys_rt_sigsuspend;
 use self::sched_getaffinity::sys_sched_getaffinity;
 use self::sched_yield::sys_sched_yield;
 use self::select::sys_select;
@@ -350,6 +352,7 @@ use crate::types::sys::syscall::SYS_RMDIR;
 use crate::types::sys::syscall::SYS_RT_SIGACTION;
 use crate::types::sys::syscall::SYS_RT_SIGPROCMASK;
 use crate::types::sys::syscall::SYS_RT_SIGRETURN;
+use crate::types::sys::syscall::SYS_RT_SIGSUSPEND;
 use crate::types::sys::syscall::SYS_SCHED_GETAFFINITY;
 use crate::types::sys::syscall::SYS_SCHED_YIELD;
 use crate::types::sys::syscall::SYS_SELECT;
@@ -704,6 +707,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 frame.arg3(),
             )
         }
+        SYS_RT_SIGSUSPEND => sys_rt_sigsuspend(current, frame, UserPtr::new(arg0), arg1),
         SYS_SIGALTSTACK => sys_sigaltstack(current, frame, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_TGKILL => sys_tgkill(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_SOCKET => sys_socket(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
@@ -813,7 +817,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
 
     frame.set_retval(retval);
 
-    match current.interrupt() {
+    match current.check_interrupt() {
         None => SyscallResult::Done(retval),
         Some(Interrupt::Exit) => SyscallResult::Exit(ExitReason::Success),
         Some(Interrupt::Signal) => {
@@ -823,10 +827,20 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
     }
 }
 
-fn deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> SyscallResult {
+fn deliver_pending_signal(current: &Thread, ctx: UserContext) -> SyscallResult {
+    match try_deliver_pending_signal(current, ctx) {
+        Some(result) => result,
+        None => SyscallResult::Restore(ctx),
+    }
+}
+
+/// Overwrites the context if the signal is delivered, and returns how the
+/// syscall handler should proceed.
+fn try_deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> Option<SyscallResult> {
     match current.handle_pending_signal(&mut ctx) {
-        Ok(SignalDelivery::Resume) => SyscallResult::Restore(ctx),
-        Ok(SignalDelivery::Terminated) => SyscallResult::Exit(ExitReason::Errored),
+        Ok(Some(SignalDelivery::Handled)) => Some(SyscallResult::Restore(ctx)),
+        Ok(Some(SignalDelivery::Terminated)) => Some(SyscallResult::Exit(ExitReason::Errored)),
+        Ok(None) => None,
         Err(err) => {
             let process = current.process();
             warn!(
@@ -839,7 +853,7 @@ fn deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> SyscallResu
                 warn!("failed to exit the process: {:?}", errno);
             }
 
-            SyscallResult::Exit(ExitReason::Errored)
+            Some(SyscallResult::Exit(ExitReason::Errored))
         }
     }
 }

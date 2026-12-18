@@ -33,7 +33,7 @@ pub enum DefaultAction {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SignalDelivery {
-    Resume,
+    Handled,
     Terminated,
 }
 

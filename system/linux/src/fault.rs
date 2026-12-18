@@ -113,7 +113,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
                 return frame;
             }
 
-            if let Some(Interrupt::Exit) = current.interrupt() {
+            if let Some(Interrupt::Exit) = current.check_interrupt() {
                 // Another thread had exited the process. Terminate
                 // thread too now.
                 ftl::thread::exit(ExitReason::Success);

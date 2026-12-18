@@ -80,7 +80,8 @@ impl AltStack {
 }
 
 struct Mutable {
-    blocked: SignalSet,
+    sigmask: SignalSet,
+    saved_sigmask: Option<SignalSet>,
     pending_signals: SignalSet,
     altstack: Option<AltStack>,
     exit_status: Option<c_int>,
@@ -169,7 +170,8 @@ impl Thread {
                 tid,
                 inner,
                 mutable: Mutex::new(Mutable {
-                    blocked: SignalSet::empty(),
+                    sigmask: SignalSet::empty(),
+                    saved_sigmask: None,
                     pending_signals: SignalSet::empty(),
                     altstack: None,
                     exit_status: None,
@@ -311,7 +313,7 @@ impl Thread {
     }
 
     pub fn signal_mask(&self) -> SignalSet {
-        self.mutable.lock().blocked
+        self.mutable.lock().sigmask
     }
 
     pub fn set_signal_mask(&self, mask: SignalSet) {
@@ -321,7 +323,23 @@ impl Thread {
         mask.remove(Signal::KILL);
         mask.remove(Signal::STOP);
 
-        self.mutable.lock().blocked = mask;
+        self.mutable.lock().sigmask = mask;
+    }
+
+    pub fn set_temporary_signal_mask(&self, mask: SignalSet) {
+        let old = self.signal_mask();
+
+        // Save the current signal mask to restore it later.
+        self.mutable.lock().saved_sigmask = Some(old);
+
+        self.set_signal_mask(mask);
+    }
+
+    pub fn revert_temporary_signal_mask(&self) {
+        let saved = self.mutable.lock().saved_sigmask.take();
+        if let Some(mask) = saved {
+            self.set_signal_mask(mask);
+        }
     }
 
     pub fn sigprocmask(&self, how: c_int, set: Option<SignalSet>) -> Result<SignalSet, Errno> {
@@ -402,12 +420,12 @@ impl Thread {
     }
 
     pub fn is_interrupted(&self) -> bool {
-        self.interrupt().is_some()
+        self.check_interrupt().is_some()
     }
 
-    pub fn interrupt(&self) -> Option<Interrupt> {
+    pub fn check_interrupt(&self) -> Option<Interrupt> {
         let mutable = self.mutable.lock();
-        let blocked = mutable.blocked;
+        let blocked = mutable.sigmask;
         let has_signal = !mutable.pending_signals.difference(blocked).is_empty();
         drop(mutable);
 
@@ -420,7 +438,7 @@ impl Thread {
     fn take_pending_signal(&self) -> Option<(Signal, SigAction)> {
         let process = self.process();
         let mut mutable = self.mutable.lock();
-        let blocked = mutable.blocked;
+        let blocked = mutable.sigmask;
 
         // Get a pending signal delivered to this thread.
         if let Some(signal) = mutable.pending_signals.difference(blocked).take_first() {
@@ -436,18 +454,21 @@ impl Thread {
     }
 
     /// Modifies `ctx` to call the handler of a pending signal, if any.
-    pub fn handle_pending_signal(&self, ctx: &mut UserContext) -> Result<SignalDelivery, Errno> {
+    pub fn handle_pending_signal(
+        &self,
+        ctx: &mut UserContext,
+    ) -> Result<Option<SignalDelivery>, Errno> {
         loop {
             let Some((signal, action)) = self.take_pending_signal() else {
                 // No pending signal to deliver.
-                return Ok(SignalDelivery::Resume);
+                return Ok(None);
             };
 
             match action.disposition() {
                 SigDisposition::Handler(handler) => {
                     let info = SigInfo::new(signal.number(), SI_USER, 0);
                     self.enter_signal(ctx, signal, action, handler, info)?;
-                    return Ok(SignalDelivery::Resume);
+                    return Ok(Some(SignalDelivery::Handled));
                 }
                 SigDisposition::Ignore => {
                     // Handle the next pending signal.
@@ -457,7 +478,7 @@ impl Thread {
                     match signal.default_action() {
                         DefaultAction::Terminate => {
                             self.process().exit(ExitStatus::Signaled(signal))?;
-                            return Ok(SignalDelivery::Terminated);
+                            return Ok(Some(SignalDelivery::Terminated));
                         }
                         DefaultAction::Ignore | DefaultAction::Stop => continue,
                     }
@@ -488,8 +509,14 @@ impl Thread {
         handler: usize,
         info: SigInfo,
     ) -> Result<(), Errno> {
-        let mutable = self.mutable.lock();
-        let sigmask = mutable.blocked;
+        let mut mutable = self.mutable.lock();
+        let current_sigmask = mutable.sigmask;
+
+        // The mask to restore in rt_sigreturn.
+        let saved_sigmask = match mutable.saved_sigmask.take() {
+            Some(saved) => saved,
+            None => mutable.sigmask,
+        };
 
         let mut sp = ctx.sp();
         let stack = mutable.altstack_info(sp);
@@ -502,7 +529,7 @@ impl Thread {
 
         drop(mutable);
 
-        let mut blocked = sigmask.union(action.mask());
+        let mut blocked = current_sigmask.union(action.mask());
         if action.flags() & SA_NODEFER == 0 {
             blocked.insert(signal);
         }
@@ -514,7 +541,9 @@ impl Thread {
             self.process().sigaction(signal, Some(new_action));
         }
 
-        if let Err(errno) = ctx.enter_signal(sp, handler, action.restorer(), info, stack, sigmask) {
+        if let Err(errno) =
+            ctx.enter_signal(sp, handler, action.restorer(), info, stack, saved_sigmask)
+        {
             warn!("failed to set up the frame for {:?}: {:?}", signal, errno);
             return Err(errno);
         }
