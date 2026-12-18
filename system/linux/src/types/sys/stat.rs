@@ -77,6 +77,26 @@ impl Stat {
             ..Default::default()
         }
     }
+
+    #[cfg(target_arch = "x86_64")]
+    pub fn set_nlink(&mut self, nlink: u32) {
+        self.st_nlink = nlink as u64;
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    pub fn set_nlink(&mut self, nlink: u32) {
+        self.st_nlink = nlink;
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    pub fn nlink(&self) -> u32 {
+        self.st_nlink as u32
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    pub fn nlink(&self) -> u32 {
+        self.st_nlink
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default)]

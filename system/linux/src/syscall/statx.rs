@@ -30,7 +30,7 @@ pub fn sys_statx(
     let statx = Statx {
         stx_mask: STATX_BASIC_STATS,
         stx_blksize: stat.st_blksize as u32,
-        stx_nlink: stat.st_nlink,
+        stx_nlink: stat.nlink(),
         stx_uid: stat.st_uid,
         stx_gid: stat.st_gid,
         stx_mode: stat.st_mode as u16,
