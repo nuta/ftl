@@ -240,9 +240,10 @@ impl Thread {
         // Clear the TID, and wake up the waiter.
         let clear_child_tid = self.mutable.lock().clear_child_tid;
         if let Some(uaddr) = clear_child_tid
-            && let Err(err) = self.clear_child_tid(&process, uaddr) {
-                trace!("failed to clear child TID at {:#x}: {:?}", uaddr, err);
-            }
+            && let Err(err) = self.clear_child_tid(&process, uaddr)
+        {
+            trace!("failed to clear child TID at {:#x}: {:?}", uaddr, err);
+        }
 
         process.on_thread_exit(self)
     }
@@ -382,14 +383,16 @@ impl Thread {
         let process = self.process();
         match process.get_signal_action(signal).disposition() {
             SigDisposition::Ignore => return Ok(()),
-            SigDisposition::Default => match signal.default_action() {
-                DefaultAction::Ignore => return Ok(()),
-                DefaultAction::Stop => {
-                    trace!("unsupported default handling for signal {:?}", signal);
-                    return Err(Errno::ENOTSUP);
+            SigDisposition::Default => {
+                match signal.default_action() {
+                    DefaultAction::Ignore => return Ok(()),
+                    DefaultAction::Stop => {
+                        trace!("unsupported default handling for signal {:?}", signal);
+                        return Err(Errno::ENOTSUP);
+                    }
+                    DefaultAction::Terminate => {}
                 }
-                DefaultAction::Terminate => {}
-            },
+            }
             SigDisposition::Handler(_) => {}
         }
 
@@ -450,13 +453,15 @@ impl Thread {
                     // Handle the next pending signal.
                     continue;
                 }
-                SigDisposition::Default => match signal.default_action() {
-                    DefaultAction::Terminate => {
-                        self.process().exit(ExitStatus::Signaled(signal))?;
-                        return Ok(SignalDelivery::Terminated);
+                SigDisposition::Default => {
+                    match signal.default_action() {
+                        DefaultAction::Terminate => {
+                            self.process().exit(ExitStatus::Signaled(signal))?;
+                            return Ok(SignalDelivery::Terminated);
+                        }
+                        DefaultAction::Ignore | DefaultAction::Stop => continue,
                     }
-                    DefaultAction::Ignore | DefaultAction::Stop => continue,
-                },
+                }
             }
         }
     }

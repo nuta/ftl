@@ -227,10 +227,11 @@ impl FdTable {
     pub fn close_on_exec(&mut self) {
         for slot in &mut self.open_files {
             if let Some(entry) = slot.as_ref()
-                && entry.cloexec {
-                    *slot = None;
-                    self.active_fds -= 1;
-                }
+                && entry.cloexec
+            {
+                *slot = None;
+                self.active_fds -= 1;
+            }
         }
     }
 

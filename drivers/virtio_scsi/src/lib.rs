@@ -339,9 +339,10 @@ impl<T> VirtioScsi<T> {
 
             result = self.wait_command(env);
             if let Err(ScsiError::CommandFailed { status, .. }) = result
-                && status == STATUS_CHECK_CONDITION {
-                    continue;
-                }
+                && status == STATUS_CHECK_CONDITION
+            {
+                continue;
+            }
 
             break;
         }
