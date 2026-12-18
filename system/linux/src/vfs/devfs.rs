@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 
 use ftl::blk::Blk;
 
+use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
@@ -14,6 +15,8 @@ use crate::user::UserBuf;
 use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DirEntry;
+use crate::vfs::DirOffset;
+use crate::vfs::Directory;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
@@ -178,6 +181,82 @@ impl FileLike for URandom {
     }
 }
 
+/// `/dev/fd/N`, `/dev/stdin`, `/dev/stdout` and `/dev/stderr`.
+struct FdFile {
+    fd: c_int,
+}
+
+impl FdFile {
+    pub const fn new(fd: c_int) -> Self {
+        Self { fd }
+    }
+}
+
+impl FileLike for FdFile {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
+    fn open(&self, ctx: Context<'_>) -> Result<Option<Arc<dyn FileLike>>, Errno> {
+        let Some(thread) = ctx.thread() else {
+            return Err(Errno::ENOENT);
+        };
+
+        let process = thread.process();
+        let fd_table = process.fd_table().lock();
+        let open_file = fd_table.get(self.fd)?;
+        Ok(Some(open_file.file().clone()))
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        Ok(Stat::new(addr_as_ino(self), S_IFCHR | 0o620, 0))
+    }
+}
+
+fn str_to_int(text: &[u8]) -> Result<c_int, Errno> {
+    if text.is_empty() {
+        return Err(Errno::ENOENT);
+    }
+
+    let mut fd: c_int = 0;
+    for byte in text {
+        if !byte.is_ascii_digit() {
+            return Err(Errno::ENOENT);
+        }
+
+        let digit = c_int::from(byte - b'0');
+        let Some(shifted) = fd.checked_mul(10) else {
+            return Err(Errno::ENOENT);
+        };
+
+        let Some(next) = shifted.checked_add(digit) else {
+            return Err(Errno::ENOENT);
+        };
+
+        fd = next;
+    }
+
+    Ok(fd)
+}
+
+/// `/dev/fd`.
+struct FdDir;
+
+impl Directory for FdDir {
+    fn fs(&self) -> &dyn FileSystem {
+        &DEV_FS
+    }
+
+    fn lookup(&self, name: &[u8]) -> Result<INode, Errno> {
+        let fd = str_to_int(name)?;
+        Ok(INode::File(Arc::new(FdFile::new(fd))))
+    }
+
+    fn readdir(&self, _offset: DirOffset) -> Result<Option<(DirEntry, DirOffset)>, Errno> {
+        Ok(None)
+    }
+}
+
 pub struct BlkDevice {
     blk: Blk,
 }
@@ -212,6 +291,10 @@ impl DevFs {
             DirEntry::new(b"null", INode::File(Arc::new(null))),
             DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
             DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
+            DirEntry::new(b"fd", INode::Dir(Arc::new(FdDir))),
+            DirEntry::new(b"stdin", INode::File(Arc::new(FdFile::new(0)))),
+            DirEntry::new(b"stdout", INode::File(Arc::new(FdFile::new(1)))),
+            DirEntry::new(b"stderr", INode::File(Arc::new(FdFile::new(2)))),
         ]);
 
         if let Some(blk) = vda {
