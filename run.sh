@@ -13,6 +13,7 @@ export ARCH=${ARCH:-x64}
 ./build.sh
 
 qemuflags=()
+qemumode="software emulated"
 case "$ARCH" in
   x64)
     qemu=qemu-system-x86_64
@@ -24,8 +25,15 @@ case "$ARCH" in
   arm64)
     qemu=qemu-system-aarch64
     qemuflags+=(-machine virt,gic-version=2)
-    qemuflags+=(-cpu neoverse-v1)
     qemuflags+=(-kernel ftl.bin -initrd system.elf)
+
+    # If you're running on an Arm Mac, enable hardware acceleration.
+    if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+      qemuflags+=(-accel hvf -cpu host)
+      qemumode="hardware accelerated"
+    else
+      qemuflags+=(-cpu neoverse-v1)
+    fi
     ;;
   *)
     echo "unsupported ARCH: $ARCH"
@@ -55,6 +63,6 @@ fi
 
 set +e
 echo
-echo "Starting $qemu"
+echo "Starting $qemu ($qemumode)"
 echo
 "$qemu" "${qemuflags[@]}"

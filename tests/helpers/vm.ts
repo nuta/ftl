@@ -17,7 +17,23 @@ export async function getAvailablePort(): Promise<number> {
     return address.port;
 }
 
+type Accel = "tcg" | "hvf";
+
+function defaultAccel(): Accel {
+    if (process.env.ACCEL === "tcg") {
+        return "tcg";
+    }
+
+    const isAppleSilicon = process.platform === "darwin" && process.arch === "arm64";
+    if (isAppleSilicon && process.env.ARCH === "arm64") {
+        return "hvf";
+    }
+
+    return "tcg";
+}
+
 interface QemuArgs {
+    accel?: Accel;
     hostPort?: number;
     guestPort?: number;
     init: string;
@@ -41,7 +57,7 @@ function buildCmdline(init: string, args: string[]): string {
     return cmdline;
 }
 
-function archQemuArgs(memory: number | undefined): string[] {
+function archQemuArgs(memory: number | undefined, accel: Accel): string[] {
     const arch = process.env.ARCH ?? "x64";
     switch (arch) {
         case "x64":
@@ -58,7 +74,7 @@ function archQemuArgs(memory: number | undefined): string[] {
                 "qemu-system-aarch64",
                 "-m", `${memory ?? 128}`,
                 "-machine", "virt,gic-version=2",
-                "-cpu", "neoverse-v1",
+                "-cpu", accel === "hvf" ? "host" : "neoverse-v1",
                 "-kernel", "ftl.bin",
             ];
         default:
@@ -67,6 +83,7 @@ function archQemuArgs(memory: number | undefined): string[] {
 }
 
 export function buildQemuArgs({
+    accel = "tcg",
     hostPort,
     guestPort = 80,
     init,
@@ -77,7 +94,8 @@ export function buildQemuArgs({
     extra = [],
 }: QemuArgs) {
     return [
-        ...archQemuArgs(memory),
+        ...archQemuArgs(memory, accel),
+        "-accel", accel,
         "-smp", `${smp}`,
         "-initrd", "system.elf",
         "-append", buildCmdline(init, args),
@@ -103,7 +121,7 @@ export interface BootParams {
 }
 
 export async function boot(params: BootParams) {
-    const qemu = Bun.spawn(buildQemuArgs(params), {
+    const qemu = Bun.spawn(buildQemuArgs({ accel: defaultAccel(), ...params }), {
         cwd: path.join(__dirname, "..", ".."),
         stdin: "ignore",
         stdout: "pipe",
