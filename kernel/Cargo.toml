@@ -24,6 +24,7 @@ virtio_scsi = { workspace = true, optional = true }
 hashbrown = { workspace = true }
 
 [target.'cfg(target_arch = "aarch64")'.dependencies]
+ftl_crypto = { workspace = true }
 ftl_dtb_parser = { workspace = true }
 
 [features]

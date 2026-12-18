@@ -52,6 +52,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ftl_crypto"
+version = "0.3.0"
+
+[[package]]
 name = "ftl_driver"
 version = "0.3.0"
 
@@ -125,6 +129,7 @@ dependencies = [
  "ftl_arrayvec",
  "ftl_bitmap_allocator",
  "ftl_blkmux",
+ "ftl_crypto",
  "ftl_driver",
  "ftl_dtb_parser",
  "ftl_elf",

@@ -189,6 +189,21 @@ pub(super) fn find_rtc(dtb: Dtb<'static>) -> Option<PAddr> {
     reg_base_addr(&node)
 }
 
+pub(super) fn find_rng_seed(dtb: Dtb<'static>) -> Option<&'static [u8]> {
+    for node in dtb.nodes() {
+        let Ok(node) = node else {
+            return None;
+        };
+
+        if node.name() == b"chosen" {
+            let seed = node.find_prop(b"rng-seed")?;
+            return Some(seed.as_bytes());
+        }
+    }
+
+    None
+}
+
 pub(super) fn bootinfo_from_dtb(dtb: Dtb<'static>, dtb_paddr: PAddr) -> BootInfo {
     let mut cmdline: &'static [u8] = b"";
     let mut initrd_start = None;

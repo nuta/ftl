@@ -46,7 +46,7 @@ extern "C" fn rust_boot(dtb_paddr: usize) -> ! {
     super::exception::init();
     enable_pan();
     super::vmspace::switch_to_kernel();
-    super::random::init();
+    super::random::init(dtb);
 
     // Initialize the timer.
     let timer_intid = super::dtb::find_timer(dtb).expect("timer not found in the device tree");
