@@ -1,3 +1,4 @@
+import { EventEmitter, once } from "node:events";
 import path from "node:path";
 import * as net from "node:net";
 
@@ -129,14 +130,17 @@ export async function boot(params: BootParams) {
     });
 
     let output = "";
+    const events = new EventEmitter();
     const readStream = async (stream: ReadableStream<Uint8Array>) => {
         for await (const chunk of stream) {
             output += new TextDecoder().decode(chunk);
+            events.emit("update");
         }
     };
 
     readStream(qemu.stdout);
     readStream(qemu.stderr);
+    qemu.exited.then(() => events.emit("update"));
 
     return {
         async waitForLog(text: string) {
@@ -145,7 +149,7 @@ export async function boot(params: BootParams) {
                     throw new Error(`QEMU exited with ${qemu.exitCode}:\n${output}`);
                 }
 
-                await Bun.sleep(200); // FIXME: emit event instead of polling
+                await once(events, "update");
             }
         },
         [Symbol.dispose]() {
