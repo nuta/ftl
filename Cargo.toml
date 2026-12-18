@@ -27,6 +27,23 @@ virtio_scsi = { path = "drivers/virtio_scsi" }
 hashbrown = "0.17.1"
 rustc-hash = { version = "2.1", default-features = false }
 
+[workspace.lints.clippy]
+manual_map = "allow"
+manual_find = "allow"
+manual_filter = "allow"
+manual_ok_or = "allow"
+manual_unwrap_or = "allow"
+manual_is_variant_and = "allow"
+manual_inspect = "allow"
+manual_filter_map = "allow"
+manual_find_map = "allow"
+manual_try_fold = "allow"
+option_map_or_none = "allow"
+unnecessary_map_or = "allow"
+map_unwrap_or = "allow"
+option_if_let_else = "allow"
+single_match_else = "allow"
+
 [profile.dev]
 panic = "abort"
 opt-level = 1

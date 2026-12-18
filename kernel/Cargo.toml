@@ -33,3 +33,6 @@ virtio_net = ["dep:virtio_net"]
 virtio_blk = ["dep:virtio_blk"]
 virtio_scsi = ["dep:virtio_scsi"]
 embed_system_elf = []
+
+[lints]
+workspace = true

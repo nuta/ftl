@@ -8,3 +8,6 @@ edition.workspace = true
 ftl_driver = { workspace = true }
 ftl_virtio = { workspace = true }
 ftl_utils = { workspace = true }
+
+[lints]
+workspace = true

@@ -17,3 +17,6 @@ hashbrown = { workspace = true }
 
 [features]
 embed_root_disk = []
+
+[lints]
+workspace = true

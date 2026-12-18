@@ -8,3 +8,6 @@ edition.workspace = true
 ftl_malloc = { workspace = true }
 ftl_utils = { workspace = true }
 ftl_types = { workspace = true }
+
+[lints]
+workspace = true

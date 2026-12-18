@@ -7,3 +7,6 @@ edition.workspace = true
 [dependencies]
 ftl_utils = { workspace = true }
 ftl_driver = { workspace = true }
+
+[lints]
+workspace = true

@@ -10,3 +10,6 @@ ftl_arrayvec = { workspace = true }
 
 [dev-dependencies]
 vm-fdt = "0.3.0"
+
+[lints]
+workspace = true

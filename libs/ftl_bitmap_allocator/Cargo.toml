@@ -7,3 +7,6 @@ edition.workspace = true
 [dependencies]
 ftl_arrayvec = { workspace = true }
 ftl_utils = { workspace = true }
+
+[lints]
+workspace = true
