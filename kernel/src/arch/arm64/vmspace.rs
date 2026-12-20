@@ -195,6 +195,18 @@ fn flush_tlb_page(uaddr: usize) {
     }
 }
 
+fn flush_tlb_all() {
+    unsafe {
+        asm!(
+            "dsb ishst",
+            "tlbi vmalle1is",
+            "dsb ish",
+            "isb",
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
 fn get_data_cache_line_size() -> usize {
     let ctr: u64;
     unsafe {
@@ -374,6 +386,12 @@ impl VmSpace {
     }
 
     pub fn flush_tlb(&self, uaddr: UAddr, len: usize) {
+        if len > 64 * MIN_PAGE_SIZE {
+            // Too many pages to flush one by one. Flush the whole TLB instead.
+            flush_tlb_all();
+            return;
+        }
+
         let start = uaddr.as_usize();
         let end = start.saturating_add(len);
         let mut addr = start;
