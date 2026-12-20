@@ -18,7 +18,10 @@ pub static SCHEDULER: Scheduler = Scheduler::new();
 ///
 /// If the thread exceeds this duration, it will be preempted, and the
 /// scheduler will switch to another thread.
-const TIME_SLICE: Duration = Duration::from_millis(5);
+const MAX_SLICE: Duration = Duration::from_millis(5);
+
+/// The minimum running time of the current thread before it is preempted.
+const MIN_SLICE: Duration = Duration::from_millis(1);
 
 struct Mutable {
     run_queue: VecDeque<SharedRef<Thread>>,
@@ -87,7 +90,7 @@ impl Scheduler {
 
         // All queued threads have exhausted their quotas. Recheck later.
         if !m.run_queue.is_empty() {
-            timer::arm(now + TIME_SLICE);
+            timer::arm(now + MAX_SLICE);
         }
 
         m.idle_cpus.insert(cpu_id);
@@ -111,9 +114,16 @@ impl Scheduler {
 
         // Wakes up an idle CPU to run the thread.
         let Some(cpu_id) = m.idle_cpus.pop_except(cpuvar.cpu_id) else {
-            // No other CPUs are idle. Preempt the current thread on this CPU
-            // to trigger a reschedule.
-            cpuvar.need_reschedule.set(true);
+            // No other CPUs are idle. Preempt the current thread on this CPU,
+            // if it has been running for a while.
+            let now = arch::monotime_read();
+            let started_at = cpuvar.slice_started_at.get();
+            if let Some(elapsed) = now.duration_since(started_at)
+                && elapsed >= MIN_SLICE
+            {
+                cpuvar.need_reschedule.set(true);
+            }
+
             return;
         };
 
@@ -167,7 +177,7 @@ pub fn schedule(resched: Resched) -> Dispatch {
         if matches!(resched, Resched::Runnable) && thread.is_runnable() {
             let slice_used = now.duration_since(cpuvar.slice_started_at.get()).unwrap();
             if !cpuvar.need_reschedule.get()
-                && slice_used < TIME_SLICE
+                && slice_used < MAX_SLICE
                 && !thread.quota().is_exhausted::<CpuTimeQuota>(now)
             {
                 // The current thread still has time left in its time slice.
@@ -206,7 +216,7 @@ pub fn schedule(resched: Resched) -> Dispatch {
     };
 
     // Set the timer to preempt the thread.
-    timer::arm(cpuvar.slice_started_at.get() + TIME_SLICE);
+    timer::arm(cpuvar.slice_started_at.get() + MAX_SLICE);
 
     cpuvar.switched_at.set(now);
     cpuvar.need_reschedule.set(false);
