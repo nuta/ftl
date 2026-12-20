@@ -27,7 +27,8 @@ const MMIO_QUEUE_ALIGN: usize = 0x03c;
 const MMIO_QUEUE_PFN: usize = 0x040;
 const MMIO_QUEUE_READY: usize = 0x044;
 const MMIO_QUEUE_NOTIFY: usize = 0x050;
-const MMIO_INTERRUPT_STATUS: usize = 0x060;
+const MMIO_INTERRUPT_USED_BUFFER: u32 = 1 << 0;
+const MMIO_INTERRUPT_CONFIG_CHANGE: u32 = 1 << 1;
 const MMIO_INTERRUPT_ACK: usize = 0x064;
 const MMIO_STATUS: usize = 0x070;
 const MMIO_QUEUE_DESC_LOW: usize = 0x080;
@@ -221,12 +222,11 @@ impl VirtioTransport for VirtioMmio {
     }
 
     fn read_isr(&self, _env: &dyn Env) -> IsrStatus {
-        let raw = self.read32(MMIO_INTERRUPT_STATUS);
-        if raw != 0 {
-            self.write32(MMIO_INTERRUPT_ACK, raw);
-        }
-
-        IsrStatus(raw as u8)
+        // Acknowledge all interrupt causes blindly. Reading the status register
+        // causes an extra VM exit.
+        let all = MMIO_INTERRUPT_USED_BUFFER | MMIO_INTERRUPT_CONFIG_CHANGE;
+        self.write32(MMIO_INTERRUPT_ACK, all);
+        IsrStatus(all as u8)
     }
 
     fn notify<C>(&self, _env: &dyn Env, virtqueue: &VirtQueue<C>) {
