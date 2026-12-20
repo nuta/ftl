@@ -437,6 +437,40 @@ impl Vm {
         Ok(())
     }
 
+    /// Discards the pages in the range (`MADV_DONTNEED`).
+    pub fn discard(&self, addr: usize, len: usize) -> Result<(), Errno> {
+        if len == 0 {
+            return Ok(());
+        }
+
+        let end = validate_mapping_range(addr, len)?;
+        let mut mutable = self.mutable.lock();
+        mutable.split_at(addr);
+        mutable.split_at(end);
+
+        for mapping in &mut mutable.mappings {
+            if !mapping.overlaps_with(addr, end) {
+                continue;
+            }
+
+            // Replace the VMO with a fresh one. The split_at above ensures
+            // that the mapping is fully within the range.
+            let vmo = match mapping.file {
+                Some(_) => Vmo::create_user(&self.quota, mapping.len)?,
+                None => Vmo::create_zeroed(&self.quota, mapping.len)?,
+            };
+
+            // Remap the VMO.
+            self.vmspace.unmap(mapping.start, mapping.len)?;
+            self.vmspace
+                .map(&vmo, mapping.start, 0, mapping.len, mapping.attrs)?;
+            mapping.vmo = Arc::new(vmo);
+            mapping.offset = 0;
+        }
+
+        Ok(())
+    }
+
     pub fn mprotect(&self, addr: usize, len: usize, prot: c_int) -> Result<(), Errno> {
         let attrs = attrs_from_prot(prot);
         let end = validate_mapping_range(addr, len)?;
