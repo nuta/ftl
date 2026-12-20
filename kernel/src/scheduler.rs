@@ -98,10 +98,18 @@ impl Scheduler {
     pub fn push_back(&self, thread: SharedRef<Thread>) {
         let mut m = self.mutable.lock();
         debug_assert!(m.run_queue.len() < m.num_threads);
+
+        let was_empty = m.run_queue.is_empty();
         m.run_queue.push_back(thread);
 
-        // Wakes up an idle CPU to run the thread.
+        // If this CPU is idle (i.e. handling an interrupt in the idle loop),
+        // it will run this thread soon anyway. Don't wake up another CPU.
         let cpuvar = arch::get_cpuvar();
+        if was_empty && m.idle_cpus.contains(cpuvar.cpu_id) {
+            return;
+        }
+
+        // Wakes up an idle CPU to run the thread.
         let Some(cpu_id) = m.idle_cpus.pop_except(cpuvar.cpu_id) else {
             // No other CPUs are idle. Preempt the current thread on this CPU
             // to trigger a reschedule.
