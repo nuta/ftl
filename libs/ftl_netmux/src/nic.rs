@@ -20,7 +20,7 @@ use crate::physical::PhysicalState;
 use crate::physical::RxNotify;
 use crate::route::RouteTable;
 
-const MAX_RX_QUEUE_DEPTH: usize = 128;
+const MAX_RX_QUEUE_DEPTH: usize = 1024;
 
 /// A received packet.
 struct RxPacket {
