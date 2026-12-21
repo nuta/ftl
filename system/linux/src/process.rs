@@ -255,6 +255,7 @@ impl Process {
         self: &Arc<Self>,
         current: &Thread,
         frame: &SyscallFrame,
+        stack: Option<usize>,
         set_child_tid: Option<usize>,
         clear_child_tid: Option<usize>,
     ) -> Result<PId, Errno> {
@@ -263,6 +264,10 @@ impl Process {
         // Set the return value for the child process.
         let mut child_frame = *frame;
         child_frame.set_retval(0);
+
+        if let Some(stack) = stack {
+            child_frame.set_sp(stack);
+        }
 
         // Copy memory into the child's VM space.
         // TODO: copy on write

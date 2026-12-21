@@ -86,6 +86,7 @@ fn clone_process(
     current: &Thread,
     frame: &SyscallFrame,
     flags: c_ulong,
+    stack: usize,
     child_tid: UserPtr<c_int>,
 ) -> Result<PId, Errno> {
     const SUPPORTED_FLAGS: c_ulong = CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID;
@@ -114,9 +115,11 @@ fn clone_process(
         None
     };
 
+    let stack = if stack == 0 { None } else { Some(stack) };
+
     current
         .process()
-        .fork(current, frame, set_child_tid, clear_child_tid)
+        .fork(current, frame, stack, set_child_tid, clear_child_tid)
 }
 
 pub fn sys_clone(
@@ -131,12 +134,7 @@ pub fn sys_clone(
     let pid = if flags & CLONE_THREAD != 0 {
         clone_thread(current, frame, flags, stack, parent_tid, child_tid, tls)?
     } else {
-        if stack != 0 {
-            // TODO: Support a new stack for the child.
-            return Err(Errno::EINVAL);
-        }
-
-        clone_process(current, frame, flags, child_tid)?
+        clone_process(current, frame, flags, stack, child_tid)?
     };
 
     Ok(SyscallResult::Done(pid.as_int() as c_long))
