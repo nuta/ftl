@@ -7,4 +7,5 @@ if [[ ! -n "${SKIP_BUILD:-}" ]]; then
   ./build.sh
 fi
 
-bun test --parallel --concurrent tests
+cd tests
+bun test --parallel --concurrent
