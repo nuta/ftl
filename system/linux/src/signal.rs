@@ -49,6 +49,7 @@ impl Signal {
     pub const ILL: Self = Self(SIGILL as u8);
     pub const TRAP: Self = Self(SIGTRAP as u8);
     pub const STOP: Self = Self(SIGSTOP as u8);
+    pub const CHLD: Self = Self(SIGCHLD as u8);
 
     pub fn from_raw(raw: c_int) -> Result<Self, Errno> {
         if raw <= 0 || raw >= NSIG {

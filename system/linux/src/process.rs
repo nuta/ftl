@@ -447,6 +447,10 @@ impl Process {
 
         drop(mutable);
 
+        if let Some(parent) = &parent {
+            let _ = parent.queue_signal(Signal::CHLD);
+        }
+
         // Wake up and interrupt other threads in the same process.
         self.signal_wait.notify(None);
 
