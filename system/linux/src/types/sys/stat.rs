@@ -8,6 +8,7 @@ pub const S_IFDIR: u32 = 0o040000;
 pub const S_IFBLK: u32 = 0o060000;
 pub const S_IFREG: u32 = 0o100000;
 pub const S_IFLNK: u32 = 0o120000;
+pub const S_IFSOCK: u32 = 0o140000;
 
 pub const UTIME_NOW: c_long = 0x3fffffff;
 pub const UTIME_OMIT: c_long = 0x3ffffffe;

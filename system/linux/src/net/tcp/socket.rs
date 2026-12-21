@@ -177,9 +177,10 @@ impl FileLike for TcpSocket {
         &ANON_FS
     }
 
-    fn bind(&self, addr: SockAddr) -> Result<(), Errno> {
+    fn bind(self: Arc<Self>, _ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => self.do_bind(Ipv4Addr::from_bits(ip), port),
+            SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
     }
 
@@ -190,6 +191,7 @@ impl FileLike for TcpSocket {
     fn connect(&self, ctx: Context<'_>, addr: SockAddr, nonblocking: bool) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => self.do_connect(ctx, Endpoint { ip, port }, nonblocking),
+            SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
     }
 

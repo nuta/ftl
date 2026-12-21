@@ -90,6 +90,7 @@ impl UdpSocket {
         let remote = match (dest, self.rx_queue.peer()) {
             // The peer address is explicitly provided.
             (Some(SockAddr::Inet { ip, port }), _) => Endpoint { ip, port },
+            (Some(SockAddr::Unix { .. }), _) => return Err(Errno::EAFNOSUPPORT),
             // The peer address is implicitly set by connect(2).
             (None, Some(peer)) => peer,
             // We don't where to send the packet.
@@ -159,12 +160,13 @@ impl FileLike for UdpSocket {
         &ANON_FS
     }
 
-    fn bind(&self, addr: SockAddr) -> Result<(), Errno> {
+    fn bind(self: Arc<Self>, _ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => {
                 let _ = ip;
                 self.do_bind(port)
             }
+            SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
     }
 
@@ -182,6 +184,7 @@ impl FileLike for UdpSocket {
                 self.rx_queue.connect(Endpoint { ip, port });
                 Ok(())
             }
+            SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
     }
 

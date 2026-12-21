@@ -5,6 +5,7 @@ use core::ptr;
 use ftl::blk::Blk;
 use ftl::time::WallTime;
 
+use crate::net::UnixSocket;
 use crate::process::Process;
 use crate::thread::Thread;
 use crate::types::c_int;
@@ -178,8 +179,8 @@ pub trait FileLike: Send + Sync {
         Ok(None)
     }
 
-    fn bind(&self, addr: SockAddr) -> Result<(), Errno> {
-        let _ = addr;
+    fn bind(self: Arc<Self>, ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
+        let _ = (ctx, addr);
         Err(Errno::ENOTSUP)
     }
 
@@ -359,5 +360,16 @@ pub trait FileLike: Send + Sync {
 
     fn as_blk(&self) -> Option<&Blk> {
         None
+    }
+
+    /// Connects `client` to this file (UNIX domain socket).
+    fn connect_unix(
+        &self,
+        ctx: Context<'_>,
+        client: &UnixSocket,
+        nonblocking: bool,
+    ) -> Result<(), Errno> {
+        let _ = (ctx, client, nonblocking);
+        Err(Errno::ECONNREFUSED)
     }
 }

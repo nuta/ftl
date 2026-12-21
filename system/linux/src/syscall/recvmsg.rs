@@ -6,7 +6,6 @@ use crate::types::errno::Errno;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
-use crate::types::sys::socket::SockAddrIn;
 use crate::user::UserBufMut;
 use crate::user::UserPtr;
 use crate::vfs::Context;
@@ -35,9 +34,8 @@ pub fn sys_recvmsg(
     let (n, addr) = file.recvmsg(Context::from_thread(current, &process), &mut buf, flags)?;
 
     if !hdr.msg_name.is_null() {
-        let name = UserPtr::<SockAddrIn>::new(hdr.msg_name.addr());
-        name.write_partially(&addr.as_raw(), hdr.msg_namelen as usize)?;
-        hdr.msg_namelen = size_of::<SockAddrIn>() as u32;
+        let len = addr.write_to(hdr.msg_name.addr(), hdr.msg_namelen as usize)?;
+        hdr.msg_namelen = len as u32;
     }
 
     hdr.msg_controllen = 0;

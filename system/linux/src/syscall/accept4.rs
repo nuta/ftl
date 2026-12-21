@@ -8,7 +8,7 @@ use crate::types::sys::fcntl::O_NONBLOCK;
 use crate::types::sys::fcntl::O_RDWR;
 use crate::types::sys::socket::SOCK_CLOEXEC;
 use crate::types::sys::socket::SOCK_NONBLOCK;
-use crate::types::sys::socket::SockAddrIn;
+use crate::types::sys::socket::SockAddrRaw;
 use crate::types::sys::socket::write_sockaddr;
 use crate::user::UserPtr;
 use crate::vfs::Context;
@@ -18,7 +18,7 @@ const SUPPORTED_FLAGS: c_int = SOCK_CLOEXEC | SOCK_NONBLOCK;
 pub fn sys_accept4(
     current: &Thread,
     fd: c_int,
-    addr: UserPtr<SockAddrIn>,
+    addr: UserPtr<SockAddrRaw>,
     addr_len: UserPtr<u32>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
@@ -37,15 +37,15 @@ pub fn sys_accept4(
 
     // Write the socket address if a buffer is provided.
     if !addr.is_null() {
-        let sockaddr_in = match conn.peer_addr() {
-            Ok(sockaddr) => sockaddr.as_raw(),
+        let sockaddr = match conn.peer_addr() {
+            Ok(sockaddr) => sockaddr,
             Err(e) => {
                 conn.close();
                 return Err(e);
             }
         };
 
-        if let Err(e) = write_sockaddr(addr, addr_len, &sockaddr_in) {
+        if let Err(e) = write_sockaddr(addr, addr_len, &sockaddr) {
             conn.close();
             return Err(e);
         }

@@ -54,6 +54,7 @@ mod x64 {
     pub const SYS_VFORK: usize = 58;
     pub const SYS_KILL: usize = 62;
     pub const SYS_SOCKET: usize = 41;
+    pub const SYS_SOCKETPAIR: usize = 53;
     pub const SYS_CONNECT: usize = 42;
     pub const SYS_SHUTDOWN: usize = 48;
     pub const SYS_ACCEPT: usize = 43;
@@ -178,6 +179,7 @@ mod arm64 {
     pub const SYS_CLONE: usize = 220;
     pub const SYS_KILL: usize = 129;
     pub const SYS_SOCKET: usize = 198;
+    pub const SYS_SOCKETPAIR: usize = 199;
     pub const SYS_CONNECT: usize = 203;
     pub const SYS_SHUTDOWN: usize = 210;
     pub const SYS_ACCEPT: usize = 202;

@@ -4,6 +4,7 @@ use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::socket::SockAddr;
 use crate::user::UserSlice;
+use crate::vfs::Context;
 
 pub fn sys_bind(
     current: &Thread,
@@ -12,12 +13,13 @@ pub fn sys_bind(
     addr_len: usize,
 ) -> Result<SyscallResult, Errno> {
     let addr = SockAddr::parse(UserSlice::new(addr, addr_len)?)?;
+    let process = current.process();
     let file = {
-        let process = current.process();
         let fd_table = process.fd_table().lock();
-        fd_table.get(fd)?.clone()
+        fd_table.get(fd)?.file().clone()
     };
 
-    file.bind(addr)?;
+    let ctx = Context::from_thread(current, &process);
+    file.bind(ctx, addr)?;
     Ok(SyscallResult::Done(0))
 }

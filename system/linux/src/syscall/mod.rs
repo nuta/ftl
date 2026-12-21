@@ -104,6 +104,7 @@ mod setsockopt;
 mod shutdown;
 mod sigaltstack;
 mod socket;
+mod socketpair;
 mod stat;
 mod statx;
 mod sync;
@@ -229,6 +230,7 @@ use self::setsockopt::sys_setsockopt;
 use self::shutdown::sys_shutdown;
 use self::sigaltstack::sys_sigaltstack;
 use self::socket::sys_socket;
+use self::socketpair::sys_socketpair;
 use self::stat::sys_stat;
 use self::statx::sys_statx;
 use self::sync::sys_sync;
@@ -367,6 +369,7 @@ use crate::types::sys::syscall::SYS_SETSOCKOPT;
 use crate::types::sys::syscall::SYS_SHUTDOWN;
 use crate::types::sys::syscall::SYS_SIGALTSTACK;
 use crate::types::sys::syscall::SYS_SOCKET;
+use crate::types::sys::syscall::SYS_SOCKETPAIR;
 use crate::types::sys::syscall::SYS_STAT;
 use crate::types::sys::syscall::SYS_STATX;
 use crate::types::sys::syscall::SYS_SYNC;
@@ -723,6 +726,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_SIGALTSTACK => sys_sigaltstack(current, frame, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_TGKILL => sys_tgkill(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_SOCKET => sys_socket(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
+        SYS_SOCKETPAIR => {
+            sys_socketpair(
+                current,
+                arg0 as c_int,
+                arg1 as c_int,
+                arg2 as c_int,
+                UserPtr::new(frame.arg3()),
+            )
+        }
         SYS_SHUTDOWN => sys_shutdown(current, arg0 as c_int, arg1 as c_int),
         SYS_BIND => sys_bind(current, arg0 as c_int, arg1, arg2),
         SYS_LISTEN => sys_listen(current, arg0 as c_int, arg1 as c_int),
