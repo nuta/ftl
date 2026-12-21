@@ -1,6 +1,6 @@
 # FTL
 
-FTL is a new operating system aiming to be an alternative OS in cloud environments to Linux/BSDs/Illumos.
+FTL (codename) is a new operating system aiming to be an alternative OS in cloud environments to Linux/BSDs/Illumos.
 
 ```
     Container #1 (Linux compat)      Container #2 (custom OS)
