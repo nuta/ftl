@@ -95,6 +95,7 @@ mod rt_sigsuspend;
 mod sched_getaffinity;
 mod sched_yield;
 mod select;
+mod sendfile;
 mod sendmsg;
 mod sendto;
 mod set_robust_list;
@@ -219,6 +220,7 @@ use self::rt_sigsuspend::sys_rt_sigsuspend;
 use self::sched_getaffinity::sys_sched_getaffinity;
 use self::sched_yield::sys_sched_yield;
 use self::select::sys_select;
+use self::sendfile::sys_sendfile;
 use self::sendmsg::sys_sendmsg;
 use self::sendto::sys_sendto;
 use self::set_robust_list::sys_set_robust_list;
@@ -356,6 +358,7 @@ use crate::types::sys::syscall::SYS_RT_SIGSUSPEND;
 use crate::types::sys::syscall::SYS_SCHED_GETAFFINITY;
 use crate::types::sys::syscall::SYS_SCHED_YIELD;
 use crate::types::sys::syscall::SYS_SELECT;
+use crate::types::sys::syscall::SYS_SENDFILE;
 use crate::types::sys::syscall::SYS_SENDMSG;
 use crate::types::sys::syscall::SYS_SENDTO;
 use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
@@ -421,6 +424,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_FLOCK => sys_flock(current, arg0 as c_int, arg1 as c_int),
         SYS_PREAD64 => sys_pread64(current, arg0 as c_int, arg1, arg2, frame.arg3() as off_t),
         SYS_PWRITE64 => sys_pwrite64(current, arg0 as c_int, arg1, arg2, frame.arg3() as off_t),
+        SYS_SENDFILE => {
+            sys_sendfile(
+                current,
+                arg0 as c_int,
+                arg1 as c_int,
+                UserPtr::new(arg2),
+                frame.arg3(),
+            )
+        }
         SYS_RECVFROM => {
             sys_recvfrom(
                 current,

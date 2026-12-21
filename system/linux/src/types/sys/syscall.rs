@@ -74,6 +74,7 @@ mod x64 {
     pub const SYS_UNAME: usize = 63;
     pub const SYS_FCNTL: usize = 72;
     pub const SYS_FLOCK: usize = 73;
+    pub const SYS_SENDFILE: usize = 40;
     pub const SYS_FSYNC: usize = 74;
     pub const SYS_FDATASYNC: usize = 75;
     pub const SYS_TRUNCATE: usize = 76;
@@ -258,6 +259,7 @@ mod arm64 {
     pub const SYS_SENDMSG: usize = 211;
     pub const SYS_RECVMSG: usize = 212;
     pub const SYS_FLOCK: usize = 32;
+    pub const SYS_SENDFILE: usize = 71;
     pub const SYS_FCHDIR: usize = 50;
     pub const SYS_RENAMEAT: usize = 38;
     pub const SYS_RENAMEAT2: usize = 276;
