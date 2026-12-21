@@ -51,6 +51,17 @@ fn create_nic(pnic: &Nic) -> Result<Nic, ErrorCode> {
     let rule = RouteRule::new(PROTO_ANY, 1, u16::MAX);
     nic.bind(&rule, pnic)?;
 
+    // Route 127.0.0.1 back to the NIC itself.
+    let loopback_rule = RouteRule {
+        protocols: PROTO_ANY,
+        prefix_len: 32,
+        port_min: 1,
+        port_max: u16::MAX,
+        ip: Ipv4Addr::LOCALHOST.to_bits(),
+        src_ip: Ipv4Addr::LOCALHOST.to_bits(),
+    };
+    nic.bind(&loopback_rule, &nic)?;
+
     Ok(nic)
 }
 
