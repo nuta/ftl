@@ -6,6 +6,11 @@ enum Node<T> {
     Inner(Box<[Option<Node<T>>]>),
 }
 
+enum Lookup<'a, T> {
+    Found(&'a T),
+    Absent { level: u32 },
+}
+
 pub struct RadixTree<T, const FANOUT: usize> {
     root: Option<Node<T>>,
     levels: u32,
@@ -44,6 +49,52 @@ impl<T, const FANOUT: usize> RadixTree<T, FANOUT> {
                 Node::Leaf(values) => return values[slot].as_ref(),
                 Node::Inner(children) => {
                     node = children[slot].as_ref()?;
+                    level -= 1;
+                }
+            }
+        }
+    }
+
+    /// Returns the present value with the smallest index `>= from`.
+    pub fn find_next(&self, from: usize) -> Option<(usize, &T)> {
+        let mut index = from;
+        while index < self.capacity {
+            match self.lookup(index) {
+                Lookup::Found(value) => return Some((index, value)),
+                Lookup::Absent { level } => {
+                    // Skip to the next subtree.
+                    let subtree_size = FANOUT.pow(level);
+                    let subtree_start = index - (index % subtree_size);
+                    index = subtree_start + subtree_size;
+                }
+            }
+        }
+
+        None
+    }
+
+    fn lookup(&self, index: usize) -> Lookup<'_, T> {
+        let Some(mut node) = self.root.as_ref() else {
+            return Lookup::Absent { level: self.levels };
+        };
+
+        let mut level = self.levels - 1;
+        loop {
+            let slot = Self::slot_at(index, level);
+            match node {
+                Node::Leaf(values) => {
+                    let Some(value) = &values[slot] else {
+                        return Lookup::Absent { level: 0 };
+                    };
+
+                    return Lookup::Found(value);
+                }
+                Node::Inner(children) => {
+                    let Some(child) = &children[slot] else {
+                        return Lookup::Absent { level };
+                    };
+
+                    node = child;
                     level -= 1;
                 }
             }
@@ -167,6 +218,19 @@ mod tests {
         for index in [1, 5, 16, 65, 98] {
             assert_eq!(tree.get(index), None);
         }
+    }
+
+    #[test]
+    fn test_find_next() {
+        let mut tree: RadixTree<_, 4> = RadixTree::new(64);
+        assert_eq!(tree.find_next(0), None);
+
+        assert_eq!(tree.try_insert(3, 'A'), Ok(()));
+        assert_eq!(tree.try_insert(40, 'B'), Ok(()));
+        assert_eq!(tree.find_next(0), Some((3, &'A')));
+        assert_eq!(tree.find_next(3), Some((3, &'A')));
+        assert_eq!(tree.find_next(4), Some((40, &'B')));
+        assert_eq!(tree.find_next(41), None);
     }
 
     #[test]

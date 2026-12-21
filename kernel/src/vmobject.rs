@@ -262,10 +262,13 @@ impl VmObject {
         let mutable = self.mutable.lock();
         let start_index = offset / MIN_PAGE_SIZE;
         let end_index = end / MIN_PAGE_SIZE;
-        for index in start_index..end_index {
-            let Some(page) = mutable.get(index) else {
-                continue;
-            };
+        let mut next = start_index;
+        while let Some((index, page)) = mutable.pages.find_next(next) {
+            if index >= end_index {
+                break;
+            }
+
+            next = index + 1;
 
             // Copy the page.
             // TODO: Copy-on-write to share the same physical page.
