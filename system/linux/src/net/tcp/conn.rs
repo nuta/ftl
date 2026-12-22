@@ -30,6 +30,8 @@ use crate::types::sys::socket::SHUT_RDWR;
 use crate::types::sys::socket::SHUT_WR;
 use crate::types::sys::socket::SO_KEEPALIVE;
 use crate::types::sys::socket::SO_LINGER;
+use crate::types::sys::socket::SO_RCVBUF;
+use crate::types::sys::socket::SO_SNDBUF;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_KEEPCNT;
@@ -1002,6 +1004,7 @@ impl FileLike for TcpConn {
     fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_KEEPALIVE) => Ok(()),
+            (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (SOL_SOCKET, SO_LINGER) => {
                 let linger = optval.read_as::<Linger>()?;
                 let mut mutable = self.mutable.lock();

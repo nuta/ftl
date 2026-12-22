@@ -17,8 +17,10 @@ use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::socket::SO_BROADCAST;
+use crate::types::sys::socket::SO_RCVBUF;
 use crate::types::sys::socket::SO_RCVTIMEO;
 use crate::types::sys::socket::SO_REUSEADDR;
+use crate::types::sys::socket::SO_SNDBUF;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::time::TimeVal;
@@ -204,6 +206,7 @@ impl FileLike for UdpSocket {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => Ok(()),
             (SOL_SOCKET, SO_BROADCAST) => Ok(()),
+            (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (SOL_SOCKET, SO_RCVTIMEO) => {
                 let timeval = optval.read_as::<TimeVal>()?;
                 let nanos = timeval.to_nanos().ok_or(Errno::EINVAL)?;

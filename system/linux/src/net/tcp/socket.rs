@@ -19,7 +19,9 @@ use crate::types::sys::socket::IPPROTO_TCP;
 use crate::types::sys::socket::SO_ERROR;
 use crate::types::sys::socket::SO_KEEPALIVE;
 use crate::types::sys::socket::SO_LINGER;
+use crate::types::sys::socket::SO_RCVBUF;
 use crate::types::sys::socket::SO_REUSEADDR;
+use crate::types::sys::socket::SO_SNDBUF;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_KEEPCNT;
@@ -207,6 +209,7 @@ impl FileLike for TcpSocket {
                 Ok(())
             }
             (SOL_SOCKET, SO_KEEPALIVE) => Ok(()),
+            (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (SOL_SOCKET, SO_LINGER) => {
                 let conn = self.as_conn()?;
                 conn.setsockopt(level, optname, optval)
