@@ -223,7 +223,7 @@ impl<N: Notifier> Driver for VirtioNet<N> {
         Ok(())
     }
 
-    fn provide(&self, env: &dyn Env, buf: DmaBuf) -> Result<(), (Error, DmaBuf)> {
+    fn provide(&self, _env: &dyn Env, buf: DmaBuf) -> Result<(), (Error, DmaBuf)> {
         let mut mutable = self.mutable.lock();
 
         let chain = [ChainEntry::Write {
