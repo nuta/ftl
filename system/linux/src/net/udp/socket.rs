@@ -36,6 +36,8 @@ use crate::types::sys::socket::SO_TYPE;
 use crate::types::sys::socket::SOCK_DGRAM;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
+use crate::types::sys::stat::S_IFSOCK;
+use crate::types::sys::stat::Stat;
 use crate::types::sys::time::TimeVal;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
@@ -46,6 +48,7 @@ use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::RecvFlags;
 use crate::vfs::RecvLen;
+use crate::vfs::addr_as_ino;
 use crate::wait_queue::WaitQueue;
 
 const MAX_PAYLOAD_LEN: usize = 1500 - 20 - 8;
@@ -192,6 +195,10 @@ impl UdpSocket {
 impl FileLike for UdpSocket {
     fn fs(&self) -> &dyn FileSystem {
         &ANON_FS
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        Ok(Stat::new(addr_as_ino(self), S_IFSOCK | 0o777, 0))
     }
 
     fn bind(self: Arc<Self>, _ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {

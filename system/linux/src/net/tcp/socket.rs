@@ -39,6 +39,8 @@ use crate::types::sys::socket::TCP_KEEPINTVL;
 use crate::types::sys::socket::TCP_NODELAY;
 use crate::types::sys::socket::TCP_QUICKACK;
 use crate::types::sys::socket::TCP_USER_TIMEOUT;
+use crate::types::sys::stat::S_IFSOCK;
+use crate::types::sys::stat::Stat;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
 use crate::user::UserSlice;
@@ -48,6 +50,7 @@ use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::RecvFlags;
 use crate::vfs::RecvLen;
+use crate::vfs::addr_as_ino;
 use crate::wait_queue::WaitQueue;
 
 enum State {
@@ -185,6 +188,10 @@ impl TcpSocket {
 impl FileLike for TcpSocket {
     fn fs(&self) -> &dyn FileSystem {
         &ANON_FS
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        Ok(Stat::new(addr_as_ino(self), S_IFSOCK | 0o777, 0))
     }
 
     fn bind(self: Arc<Self>, _ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
