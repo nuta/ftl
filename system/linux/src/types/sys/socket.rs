@@ -44,6 +44,7 @@ pub const SO_SNDBUF: c_int = 7;
 pub const SO_RCVBUF: c_int = 8;
 pub const SO_KEEPALIVE: c_int = 9;
 pub const SO_LINGER: c_int = 13;
+pub const SO_REUSEPORT: c_int = 15;
 pub const SO_RCVTIMEO: c_int = 20;
 
 pub const MSG_PEEK: c_int = 0x2;
