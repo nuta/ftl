@@ -59,6 +59,10 @@ impl VirtioMmio {
             modern: false,
         };
 
+        if this.read32(MMIO_DEVICE_ID) == 0 {
+            return Err(MmioError::NoDevice);
+        }
+
         if this.read32(MMIO_MAGIC_VALUE) != VIRTIO_MAGIC {
             return Err(MmioError::BadMagic);
         }
@@ -68,10 +72,6 @@ impl VirtioMmio {
             2 => true,
             _ => return Err(MmioError::UnsupportedVersion),
         };
-
-        if this.read32(MMIO_DEVICE_ID) == 0 {
-            return Err(MmioError::NoDevice);
-        }
 
         Ok(this)
     }
