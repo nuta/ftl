@@ -45,11 +45,11 @@ use crate::vfs::INode;
 use crate::vfs::PathNode;
 
 pub(crate) const PAGE_SIZE: usize = 4096; // TODO: system call?
-const STACK_BOTTOM: usize = 0x0800_0000;
-pub(crate) const STACK_SIZE: usize = 256 * 1024;
-const BRK_END: usize = STACK_BOTTOM;
+const STACK_BOTTOM: usize = 0x7000_0000;
+pub(crate) const STACK_SIZE: usize = 8 * 1024 * 1024;
+const BRK_END: usize = INTERP_BASE;
 const MMAP_START: usize = STACK_BOTTOM + STACK_SIZE;
-pub(crate) const USER_END: usize = 0x6ff0_0000;
+pub(crate) const USER_END: usize = 0x7ffe_0000_0000;
 const PIE_BASE: usize = 0x0040_0000;
 const INTERP_BASE: usize = 0x6000_0000;
 
