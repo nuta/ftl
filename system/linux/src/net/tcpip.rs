@@ -24,6 +24,7 @@ use super::ipv4::Ipv4Header;
 use super::tcp::HeaderBuilder;
 use super::tcp::Segment;
 use super::tcp::TcpConn;
+use super::tcp::TcpFlags;
 use super::tcp::TcpListener;
 use super::tcp::TcpPacketInfo;
 use super::tcp::TcpSocket;
@@ -279,6 +280,38 @@ impl TcpIp {
         self.nic.send(&header, segment.payload)
     }
 
+    pub fn send_rst(&self, pkt: &TcpPacketInfo) {
+        let flags = TcpFlags::from_u8(pkt.flags);
+        if flags.contains(TcpFlags::RST) {
+            return;
+        }
+
+        let (seq, ack, rst_flags) = if flags.contains(TcpFlags::ACK) {
+            (pkt.ack, 0, TcpFlags::RST)
+        } else if flags.contains(TcpFlags::SYN) {
+            // Acknowledge the SYN and send a RST.
+            (0, pkt.seq.wrapping_add(1), TcpFlags::RST | TcpFlags::ACK)
+        } else {
+            trace!("dropped a TCP segment without ACK or SYN");
+            return;
+        };
+
+        let remote = Endpoint {
+            ip: pkt.remote_ip,
+            port: pkt.remote_port,
+        };
+        let segment = Segment {
+            seq,
+            ack,
+            window_size: 0,
+            flags: rst_flags,
+            payload: &[],
+        };
+        if let Err(error) = self.send_tcp_segment(remote, pkt.local_port, segment) {
+            trace!("failed to send RST: {:?}", error);
+        }
+    }
+
     pub fn add_tcp_listener(&self, port: u16, listener: Arc<TcpListener>) -> Result<(), ErrorCode> {
         let mut mutable = self.mutable.lock();
         if mutable.tcp_listeners.contains_key(&port) {
@@ -511,6 +544,8 @@ impl TcpIp {
             conn.handle_rx(&pkt, payload);
         } else if let Some(listener) = listener {
             listener.handle_rx(&pkt, payload);
+        } else {
+            self.send_rst(&pkt);
         }
     }
 

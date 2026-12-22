@@ -331,20 +331,7 @@ impl TcpConn {
 
         if pkt.ack != mutable.snd_nxt {
             // The peer did not acknowledge our SYN. Send a RST if they didn't.
-            if !flags.contains(TcpFlags::RST) {
-                let segment = Segment {
-                    seq: pkt.ack,
-                    ack: 0,
-                    window_size: 0,
-                    flags: TcpFlags::RST,
-                    payload: &[],
-                };
-
-                if let Err(err) = self.send(segment) {
-                    trace!("failed to send RST: {:?}", err);
-                }
-            }
-
+            self.tcpip.send_rst(pkt);
             return;
         }
 
