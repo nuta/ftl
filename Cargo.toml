@@ -45,6 +45,7 @@ option_if_let_else = "allow"
 single_match_else = "allow"
 
 [profile.dev]
+debug = true
 panic = "abort"
 opt-level = 1
 

@@ -1,5 +1,5 @@
 [toolchain]
-channel = "nightly-2026-11-11"
+channel = "nightly-2026-12-22"
 components = ["rust-src", "llvm-tools", "rustfmt"]
 targets = [
     "x86_64-unknown-none",
