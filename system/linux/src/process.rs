@@ -182,7 +182,7 @@ impl Process {
         )?;
         self.fd_table.lock().close_on_exec();
 
-        let thread = Thread::new(Arc::new(vm), Arc::downgrade(self), self.tgid)?;
+        let thread = Thread::new(Arc::new(vm), self.clone(), self.tgid)?;
         thread.set_signal_mask(current.signal_mask());
 
         let mut mutable = self.mutable.lock();
@@ -251,15 +251,17 @@ impl Process {
 
         // TODO: The system assumes that kernel won't touch the system stack until the
         // thread is started. Should we document and guarantee this?
-        let thread = Thread::new(vm, Arc::downgrade(&process), tgid)?;
+        let thread = Thread::new(vm, process.clone(), tgid)?;
         let sp = thread_prestart(&thread)?;
 
         // Start the thread.
         //
         // `fork` calls this while holding `Global::processes`. Locking
         // `mutable` here is fine because nobody else can reach this process yet.
-        process.mutable.lock().threads.push(thread.clone());
-        global.add_thread(thread, entry, sp)?;
+        let mut mutable = process.mutable.lock();
+        global.add_thread(thread.clone(), entry, sp)?;
+        mutable.threads.push(thread);
+        drop(mutable);
 
         Ok(process)
     }
@@ -385,7 +387,7 @@ impl Process {
         let tid = pid_table.allocate()?;
 
         // Create a thread.
-        let thread = Thread::new(current.vm().clone(), Arc::downgrade(self), tid)?;
+        let thread = Thread::new(current.vm().clone(), self.clone(), tid)?;
 
         match tls {
             // Set the TLS base if it is provided.
@@ -439,15 +441,15 @@ impl Process {
 
         let mut mutable = self.mutable.lock();
 
-        if mutable.exit_status.is_some() {
-            // The process has already exited.
-            return Ok(());
-        }
-
         // Remove the thread from the process's thread list.
         mutable
             .threads
             .retain(|entry| !ptr::eq(entry.as_ref(), thread));
+
+        if mutable.exit_status.is_some() {
+            // The process has already exited.
+            return Ok(());
+        }
 
         if !mutable.threads.is_empty() {
             // Preserve the process if there are still threads running.

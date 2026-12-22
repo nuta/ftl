@@ -121,7 +121,7 @@ pub enum Interrupt {
 }
 
 pub struct Thread {
-    process: Weak<Process>,
+    process: Arc<Process>,
     vm: Arc<Vm>,
     tid: PId,
     inner: ftl::thread::Thread,
@@ -145,7 +145,7 @@ impl Drop for Thread {
 }
 
 impl Thread {
-    pub fn new(vm: Arc<Vm>, process: Weak<Process>, tid: PId) -> Result<Arc<Self>, ErrorCode> {
+    pub fn new(vm: Arc<Vm>, process: Arc<Process>, tid: PId) -> Result<Arc<Self>, ErrorCode> {
         let mut system_stack =
             Box::<SystemStack>::try_new_uninit().map_err(|_| ErrorCode::OutOfMemory)?;
         let syscall_pc = crate::arch::syscall_handler as *const () as usize;
@@ -228,17 +228,13 @@ impl Thread {
     }
 
     pub fn process(&self) -> Arc<Process> {
-        self.process.upgrade().unwrap()
+        self.process.clone()
     }
 
     /// Cleans up an exited thread.
     ///
     /// Note: Call this in the system's main loop.
     pub fn reap(&self) -> Result<(), Errno> {
-        let Some(process) = self.process.upgrade() else {
-            return Ok(());
-        };
-
         // Clear the TID, and wake up the waiter.
         let clear_child_tid = self.mutable.lock().clear_child_tid;
         if let Some(uaddr) = clear_child_tid
@@ -247,7 +243,7 @@ impl Thread {
             trace!("failed to clear child TID at {:#x}: {:?}", uaddr, err);
         }
 
-        process.on_thread_exit(self)
+        self.process.on_thread_exit(self)
     }
 
     /// Note: Call this in the system's main loop.
