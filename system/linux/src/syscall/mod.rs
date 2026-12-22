@@ -51,6 +51,7 @@ mod getrandom;
 mod getsockname;
 mod getsockopt;
 mod gettid;
+mod gettimeofday;
 mod getuid;
 mod ioctl;
 mod kill;
@@ -178,6 +179,7 @@ use self::getrandom::sys_getrandom;
 use self::getsockname::sys_getsockname;
 use self::getsockopt::sys_getsockopt;
 use self::gettid::sys_gettid;
+use self::gettimeofday::sys_gettimeofday;
 use self::getuid::sys_getuid;
 use self::ioctl::sys_ioctl;
 use self::kill::sys_kill;
@@ -317,6 +319,7 @@ use crate::types::sys::syscall::SYS_GETRANDOM;
 use crate::types::sys::syscall::SYS_GETSOCKNAME;
 use crate::types::sys::syscall::SYS_GETSOCKOPT;
 use crate::types::sys::syscall::SYS_GETTID;
+use crate::types::sys::syscall::SYS_GETTIMEOFDAY;
 use crate::types::sys::syscall::SYS_GETUID;
 use crate::types::sys::syscall::SYS_IOCTL;
 use crate::types::sys::syscall::SYS_KILL;
@@ -693,6 +696,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_GETRANDOM => sys_getrandom(current, arg0, arg1, arg2 as c_unsigned),
         SYS_CLOCK_GETTIME => sys_clock_gettime(current, arg0 as c_int, UserPtr::new(arg1)),
+        SYS_GETTIMEOFDAY => sys_gettimeofday(current, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_CLOCK_GETRES => sys_clock_getres(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_CLOCK_NANOSLEEP => {
             sys_clock_nanosleep(

@@ -97,6 +97,7 @@ mod x64 {
     pub const SYS_FCHOWN: usize = 93;
     pub const SYS_LCHOWN: usize = 94;
     pub const SYS_UMASK: usize = 95;
+    pub const SYS_GETTIMEOFDAY: usize = 96;
     pub const SYS_SYSINFO: usize = 99;
     pub const SYS_GETUID: usize = 102;
     pub const SYS_GETGID: usize = 104;
@@ -206,6 +207,7 @@ mod arm64 {
     pub const SYS_FCHMOD: usize = 52;
     pub const SYS_FCHOWN: usize = 55;
     pub const SYS_UMASK: usize = 166;
+    pub const SYS_GETTIMEOFDAY: usize = 169;
     pub const SYS_SYSINFO: usize = 179;
     pub const SYS_GETUID: usize = 174;
     pub const SYS_GETGID: usize = 176;

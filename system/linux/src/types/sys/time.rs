@@ -67,6 +67,13 @@ pub struct TimeVal {
 unsafe impl Pod for TimeVal {}
 
 impl TimeVal {
+    pub fn from_nanos(nanos: u64) -> Self {
+        Self {
+            tv_sec: (nanos / 1_000_000_000) as time_t,
+            tv_usec: (nanos % 1_000_000_000 / 1_000) as c_long,
+        }
+    }
+
     pub fn to_nanos(&self) -> Option<u64> {
         if self.tv_sec < 0 || self.tv_usec < 0 || self.tv_usec >= 1_000_000 {
             return None;
@@ -76,4 +83,20 @@ impl TimeVal {
             .checked_mul(1_000_000_000)?
             .checked_add(self.tv_usec as u64 * 1_000)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct TimeZone {
+    pub tz_minuteswest: c_int,
+    pub tz_dsttime: c_int,
+}
+
+unsafe impl Pod for TimeZone {}
+
+impl TimeZone {
+    pub const UTC: Self = Self {
+        tz_minuteswest: 0,
+        tz_dsttime: 0,
+    };
 }
