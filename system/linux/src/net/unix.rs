@@ -19,6 +19,7 @@ use crate::types::sys::socket::SHUT_WR;
 use crate::types::sys::socket::SO_DOMAIN;
 use crate::types::sys::socket::SO_ERROR;
 use crate::types::sys::socket::SO_PROTOCOL;
+use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SO_TYPE;
 use crate::types::sys::socket::SOCK_SEQPACKET;
 use crate::types::sys::socket::SOCK_STREAM;
@@ -28,6 +29,7 @@ use crate::types::sys::stat::S_IFSOCK;
 use crate::types::sys::stat::Stat;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
+use crate::user::UserSlice;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
@@ -733,6 +735,18 @@ impl FileLike for UnixSocket {
         let addr = self.peer_addr()?;
         let len = self.do_read(ctx, buf, flags, nonblocking)?;
         Ok((len, addr))
+    }
+
+    fn setsockopt(
+        &self,
+        level: c_int,
+        optname: c_int,
+        _optval: UserSlice<u8>,
+    ) -> Result<(), Errno> {
+        match (level, optname) {
+            (SOL_SOCKET, SO_REUSEADDR) => Ok(()),
+            _ => Err(Errno::ENOTSUP),
+        }
     }
 
     fn getsockopt(&self, level: c_int, optname: c_int) -> Result<c_int, Errno> {
