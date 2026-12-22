@@ -42,7 +42,9 @@ macro_rules! error {
 #[macro_export]
 macro_rules! trace {
     ($($arg:tt)+) => {{
-        $crate::println!("[kernel    ] {}", format_args!($($arg)+));
+        if cfg!(debug_assertions) {
+            $crate::println!("[kernel    ] {}", format_args!($($arg)+));
+        }
     }};
 }
 

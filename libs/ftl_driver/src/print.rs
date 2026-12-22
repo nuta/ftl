@@ -27,7 +27,9 @@ macro_rules! error {
 #[macro_export]
 macro_rules! trace {
     ($io:expr, $($arg:tt)+) => {{
-        $crate::println!($io, "[{:<10}] {}", env!("CARGO_PKG_NAME"), format_args!($($arg)+));
+        if cfg!(debug_assertions) {
+            $crate::println!($io, "[{:<10}] {}", env!("CARGO_PKG_NAME"), format_args!($($arg)+));
+        }
     }};
 }
 
