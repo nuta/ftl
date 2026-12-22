@@ -28,6 +28,7 @@ use crate::types::sys::socket::Linger;
 use crate::types::sys::socket::SHUT_RD;
 use crate::types::sys::socket::SHUT_RDWR;
 use crate::types::sys::socket::SHUT_WR;
+use crate::types::sys::socket::SO_ERROR;
 use crate::types::sys::socket::SO_KEEPALIVE;
 use crate::types::sys::socket::SO_LINGER;
 use crate::types::sys::socket::SO_RCVBUF;
@@ -1029,6 +1030,18 @@ impl FileLike for TcpConn {
             (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
             (IPPROTO_TCP, TCP_QUICKACK | TCP_USER_TIMEOUT) => Ok(()),
             _ => Err(Errno::ENOTSUP),
+        }
+    }
+
+    fn getsockopt(&self, level: c_int, optname: c_int) -> Result<c_int, Errno> {
+        match (level, optname) {
+            (SOL_SOCKET, SO_ERROR) => {
+                match self.take_error() {
+                    Some(error) => Ok(error.as_int()),
+                    None => Ok(0),
+                }
+            }
+            _ => Err(Errno::ENOPROTOOPT),
         }
     }
 

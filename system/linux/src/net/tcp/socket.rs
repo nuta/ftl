@@ -235,10 +235,7 @@ impl FileLike for TcpSocket {
                     return Ok(0);
                 };
 
-                match conn.take_error() {
-                    Some(error) => Ok(error.as_int()),
-                    None => Ok(0),
-                }
+                conn.getsockopt(level, optname)
             }
             _ => Err(Errno::ENOPROTOOPT),
         }
