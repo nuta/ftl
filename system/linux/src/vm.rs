@@ -24,6 +24,7 @@ use ftl_utils::alignment::align_down;
 use ftl_utils::alignment::align_up;
 use ftl_utils::alignment::is_aligned;
 
+use crate::futex::FutexTable;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::auxv::AT_BASE;
@@ -216,6 +217,7 @@ pub struct Vm {
     vmspace: VmSpace,
     auxv: Arc<[u8]>,
     exe: Arc<PathNode>,
+    futexes: FutexTable,
     mutable: Mutex<Mutable>,
 }
 
@@ -286,6 +288,7 @@ impl Vm {
             vmspace,
             auxv,
             exe,
+            futexes: FutexTable::new(),
             mutable: Mutex::new(Mutable {
                 mappings,
                 brk: Brk::new(brk_start, brk_end),
@@ -310,6 +313,10 @@ impl Vm {
 
     pub fn exe(&self) -> &Arc<PathNode> {
         &self.exe
+    }
+
+    pub fn futexes(&self) -> &FutexTable {
+        &self.futexes
     }
 
     pub fn vmspace(&self) -> &VmSpace {
@@ -665,6 +672,7 @@ impl Vm {
             vmspace,
             auxv: self.auxv.clone(),
             exe: self.exe.clone(),
+            futexes: FutexTable::new(),
             mutable: Mutex::new(Mutable { mappings, brk }),
         })
     }

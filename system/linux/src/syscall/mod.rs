@@ -162,6 +162,7 @@ use self::fchownat::sys_fchownat;
 use self::fcntl::sys_fcntl;
 use self::flock::sys_flock;
 use self::fork::sys_fork;
+use self::fork::sys_vfork;
 use self::fstat::sys_fstat;
 use self::fsync::sys_fsync;
 use self::ftruncate::sys_ftruncate;
@@ -662,7 +663,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 tls as c_ulong,
             )
         }
-        SYS_FORK | SYS_VFORK => sys_fork(current, frame),
+        SYS_FORK => sys_fork(current, frame),
+        SYS_VFORK => sys_vfork(current, frame),
         SYS_GETPID => sys_getpid(current),
         SYS_GETPPID => sys_getppid(current),
         SYS_GETTID => sys_gettid(current),

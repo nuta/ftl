@@ -11,7 +11,6 @@ use ftl_types::thread::RegsKind;
 use crate::arch::SyscallFrame;
 use crate::arch::restore_regs;
 use crate::fd_table::FdTable;
-use crate::futex::FutexTable;
 use crate::global::Global;
 use crate::signal::DefaultAction;
 use crate::signal::SigAction;
@@ -68,6 +67,12 @@ struct Mutable {
     /// The current working directory.
     cwd: Arc<PathNode>,
     umask: u32,
+    has_execed: bool,
+}
+
+pub enum VmMode {
+    Copy,
+    Share,
 }
 
 #[derive(Clone, Copy)]
@@ -106,7 +111,6 @@ pub struct Process {
     mutable: Mutex<Mutable>,
     fd_table: Mutex<FdTable>,
     signal_wait: WaitQueue,
-    futexes: FutexTable,
 }
 
 impl Process {
@@ -145,7 +149,7 @@ impl Process {
         let cwd = global.root_dir.clone();
         let process = Self::new(
             global,
-            vm,
+            Arc::new(vm),
             fd_table,
             cwd,
             0o022,
@@ -197,12 +201,21 @@ impl Process {
             .threads
             .retain(|thread| !core::ptr::eq(thread.as_ref(), current));
         mutable.threads.push(thread);
+
+        // Wake up the parent process blocked in vfork.
+        mutable.has_execed = true;
+        if let Some(parent) = &mutable.parent {
+            if let Some(parent) = parent.upgrade() {
+                parent.child_exit.notify(None);
+            }
+        }
+
         Ok(())
     }
 
     fn new<F>(
         global: Arc<Global>,
-        vm: Vm,
+        vm: Arc<Vm>,
         fd_table: FdTable,
         cwd: Arc<PathNode>,
         umask: u32,
@@ -230,15 +243,15 @@ impl Process {
                 pending_signals: SignalSet::empty(),
                 cwd,
                 umask,
+                has_execed: false,
             }),
             fd_table: Mutex::new(fd_table),
             signal_wait,
-            futexes: FutexTable::new(),
         });
 
         // TODO: The system assumes that kernel won't touch the system stack until the
         // thread is started. Should we document and guarantee this?
-        let thread = Thread::new(Arc::new(vm), Arc::downgrade(&process), tgid)?;
+        let thread = Thread::new(vm, Arc::downgrade(&process), tgid)?;
         let sp = thread_prestart(&thread)?;
 
         // Start the thread.
@@ -255,10 +268,11 @@ impl Process {
         self: &Arc<Self>,
         current: &Thread,
         frame: &SyscallFrame,
+        vm: VmMode,
         stack: Option<usize>,
         set_child_tid: Option<usize>,
         clear_child_tid: Option<usize>,
-    ) -> Result<PId, Errno> {
+    ) -> Result<Arc<Process>, Errno> {
         let fd_table = self.fd_table.lock().clone();
 
         // Set the return value for the child process.
@@ -269,10 +283,15 @@ impl Process {
             child_frame.set_sp(stack);
         }
 
-        // Copy memory into the child's VM space.
-        // TODO: copy on write
         let mutable = self.mutable.lock();
-        let new_vm = current.vm().fork(&self.global.root_vmspace)?;
+        let child_vm = match vm {
+            VmMode::Copy => {
+                // TODO: copy on write
+                Arc::new(current.vm().fork(&self.global.root_vmspace)?)
+            }
+            VmMode::Share => current.vm().clone(),
+        };
+
         let signal_actions = mutable.signal_actions.fork()?;
         let cwd = mutable.cwd.clone();
         let umask = mutable.umask;
@@ -286,7 +305,7 @@ impl Process {
         let entry = restore_regs as *const () as usize;
         let child = Self::new(
             self.global.clone(),
-            new_vm,
+            child_vm,
             fd_table,
             cwd,
             umask,
@@ -316,8 +335,39 @@ impl Process {
         // lock order.
         drop(pid_table);
 
-        self.mutable.lock().children.push(child);
-        Ok(tgid)
+        self.mutable.lock().children.push(child.clone());
+        Ok(child)
+    }
+
+    /// Blocks until the vforked `child` calls execve or exits.
+    pub fn wait_for_vfork(&self, current: &Thread, child: &Process) -> Result<(), Errno> {
+        let mut wq = WaitSet::new(current);
+        wq.subscribe(&self.child_exit);
+        wq.subscribe(&self.signal_wait);
+
+        loop {
+            let mutable = child.mutable.lock();
+            if mutable.has_execed {
+                return Ok(());
+            }
+
+            if mutable.exit_status.is_some() {
+                return Ok(());
+            }
+
+            drop(mutable);
+
+            if let Some(Interrupt::Exit) = current.check_interrupt() {
+                return Ok(());
+            }
+
+            // Check signals that terminate the process.
+            if let Some(signal) = current.get_pending_fatal_signal() {
+                return self.exit(ExitStatus::Signaled(signal));
+            }
+
+            wq.wait()?;
+        }
     }
 
     /// Spawns a new thread (`clone(2)` with `CLONE_THREAD`).
@@ -675,6 +725,10 @@ impl Process {
         }
     }
 
+    pub fn pending_signals(&self) -> SignalSet {
+        self.mutable.lock().pending_signals
+    }
+
     pub fn get_signal_action(&self, signal: Signal) -> SigAction {
         *self.mutable.lock().signal_actions.get(signal)
     }
@@ -696,10 +750,6 @@ impl Process {
         mutable.pending_signals.remove(signal);
         let action = *mutable.signal_actions.get(signal);
         Some((signal, action))
-    }
-
-    pub fn futexes(&self) -> &FutexTable {
-        &self.futexes
     }
 
     pub fn signal_wait_queue(&self) -> &WaitQueue {

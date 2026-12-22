@@ -3,6 +3,7 @@ use ftl::trace;
 use super::SyscallResult;
 use crate::arch::SyscallFrame;
 use crate::process::PId;
+use crate::process::VmMode;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -20,6 +21,7 @@ use crate::types::sys::sched::CLONE_SETTLS;
 use crate::types::sys::sched::CLONE_SIGHAND;
 use crate::types::sys::sched::CLONE_SYSVSEM;
 use crate::types::sys::sched::CLONE_THREAD;
+use crate::types::sys::sched::CLONE_VFORK;
 use crate::types::sys::sched::CLONE_VM;
 use crate::user::UserPtr;
 
@@ -89,7 +91,8 @@ fn clone_process(
     stack: usize,
     child_tid: UserPtr<c_int>,
 ) -> Result<PId, Errno> {
-    const SUPPORTED_FLAGS: c_ulong = CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID;
+    const SUPPORTED_FLAGS: c_ulong =
+        CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID | CLONE_VM | CLONE_VFORK;
 
     let exit_signal = (flags & CLONE_FLAGS_MASK) as c_int;
     if exit_signal != SIGCHLD {
@@ -102,6 +105,18 @@ fn clone_process(
         trace!("clone: unsupported flags {:#x}", flags & !SUPPORTED_FLAGS);
         return Err(Errno::EINVAL);
     }
+
+    const VFORK_CLEARTID: c_ulong = CLONE_CHILD_CLEARTID | CLONE_VM | CLONE_VFORK;
+    if flags & VFORK_CLEARTID == VFORK_CLEARTID {
+        trace!("clone: CLONE_CHILD_CLEARTID is not implemented in vfork");
+        return Err(Errno::EINVAL);
+    }
+
+    let vm = if flags & CLONE_VM != 0 {
+        VmMode::Share
+    } else {
+        VmMode::Copy
+    };
 
     let set_child_tid = if flags & CLONE_CHILD_SETTID != 0 {
         Some(child_tid.addr())
@@ -117,9 +132,16 @@ fn clone_process(
 
     let stack = if stack == 0 { None } else { Some(stack) };
 
-    current
-        .process()
-        .fork(current, frame, stack, set_child_tid, clear_child_tid)
+    let process = current.process();
+    let child = process.fork(current, frame, vm, stack, set_child_tid, clear_child_tid)?;
+
+    if flags & CLONE_VFORK != 0 {
+        if let Err(err) = process.wait_for_vfork(current, &child) {
+            trace!("clone: failed to wait for vfork: {:?}", err);
+        }
+    }
+
+    Ok(child.id())
 }
 
 pub fn sys_clone(

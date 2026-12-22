@@ -242,7 +242,7 @@ impl Thread {
         // Clear the TID, and wake up the waiter.
         let clear_child_tid = self.mutable.lock().clear_child_tid;
         if let Some(uaddr) = clear_child_tid
-            && let Err(err) = self.clear_child_tid(&process, uaddr)
+            && let Err(err) = self.clear_child_tid(uaddr)
         {
             trace!("failed to clear child TID at {:#x}: {:?}", uaddr, err);
         }
@@ -251,11 +251,11 @@ impl Thread {
     }
 
     /// Note: Call this in the system's main loop.
-    fn clear_child_tid(&self, process: &Process, uaddr: usize) -> Result<(), Errno> {
+    fn clear_child_tid(&self, uaddr: usize) -> Result<(), Errno> {
         // Don't access uaddr directly. It is in a different address space
         // since we're in the system's main loop.
         self.vm.write(uaddr, &0u32.to_ne_bytes())?;
-        process.futexes().wake(uaddr, 1, FUTEX_BITSET_MATCH_ANY)?;
+        self.vm.futexes().wake(uaddr, 1, FUTEX_BITSET_MATCH_ANY)?;
         Ok(())
     }
 
@@ -433,6 +433,38 @@ impl Thread {
             None if has_signal => Some(Interrupt::Signal),
             interrupt => interrupt,
         }
+    }
+
+    /// Returns a signal that terminates the process.
+    pub fn get_pending_fatal_signal(&self) -> Option<Signal> {
+        // Read the pending signals in this thread.
+        let mutable = self.mutable.lock();
+        let thread_pending = mutable.pending_signals;
+        let blocked = mutable.sigmask;
+        drop(mutable);
+
+        // Read the pending signals in the process.
+        let process = self.process();
+        let all_pending = thread_pending.union(process.pending_signals());
+
+        // ... except the blocked signals.
+        let mut pending = all_pending.difference(blocked);
+
+        // Check each pending signal, and return if we find a signal that
+        // terminates the process.
+        while let Some(signal) = pending.take_first() {
+            let action = process.get_signal_action(signal);
+            let SigDisposition::Default = action.disposition() else {
+                continue;
+            };
+
+            match signal.default_action() {
+                DefaultAction::Terminate => return Some(signal),
+                DefaultAction::Ignore | DefaultAction::Stop => continue,
+            }
+        }
+
+        None
     }
 
     fn take_pending_signal(&self) -> Option<(Signal, SigAction)> {

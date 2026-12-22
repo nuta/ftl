@@ -56,7 +56,7 @@ pub fn sys_futex(
     }
 
     let process = current.process();
-    let futexes = process.futexes();
+    let futexes = current.vm().futexes();
     match cmd {
         FUTEX_WAIT | FUTEX_WAIT_BITSET => {
             let deadline = if timeout.is_null() {
