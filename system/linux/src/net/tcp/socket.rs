@@ -15,19 +15,24 @@ use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
+use crate::types::sys::socket::AF_INET;
 use crate::types::sys::socket::IP_MTU_DISCOVER;
 use crate::types::sys::socket::IP_RECVERR;
 use crate::types::sys::socket::IP_TOS;
 use crate::types::sys::socket::IP_TTL;
 use crate::types::sys::socket::IPPROTO_IP;
 use crate::types::sys::socket::IPPROTO_TCP;
+use crate::types::sys::socket::SO_DOMAIN;
 use crate::types::sys::socket::SO_ERROR;
 use crate::types::sys::socket::SO_KEEPALIVE;
 use crate::types::sys::socket::SO_LINGER;
+use crate::types::sys::socket::SO_PROTOCOL;
 use crate::types::sys::socket::SO_RCVBUF;
 use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SO_REUSEPORT;
 use crate::types::sys::socket::SO_SNDBUF;
+use crate::types::sys::socket::SO_TYPE;
+use crate::types::sys::socket::SOCK_STREAM;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::socket::TCP_KEEPCNT;
@@ -243,6 +248,9 @@ impl FileLike for TcpSocket {
 
                 conn.getsockopt(level, optname)
             }
+            (SOL_SOCKET, SO_DOMAIN) => Ok(AF_INET),
+            (SOL_SOCKET, SO_TYPE) => Ok(SOCK_STREAM),
+            (SOL_SOCKET, SO_PROTOCOL) => Ok(IPPROTO_TCP),
             _ => Err(Errno::ENOPROTOOPT),
         }
     }

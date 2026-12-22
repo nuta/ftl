@@ -16,17 +16,23 @@ use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::types::sys::socket::AF_INET;
 use crate::types::sys::socket::IP_MTU_DISCOVER;
 use crate::types::sys::socket::IP_RECVERR;
 use crate::types::sys::socket::IP_TOS;
 use crate::types::sys::socket::IP_TTL;
 use crate::types::sys::socket::IPPROTO_IP;
+use crate::types::sys::socket::IPPROTO_UDP;
 use crate::types::sys::socket::SO_BROADCAST;
+use crate::types::sys::socket::SO_DOMAIN;
+use crate::types::sys::socket::SO_PROTOCOL;
 use crate::types::sys::socket::SO_RCVBUF;
 use crate::types::sys::socket::SO_RCVTIMEO;
 use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SO_REUSEPORT;
 use crate::types::sys::socket::SO_SNDBUF;
+use crate::types::sys::socket::SO_TYPE;
+use crate::types::sys::socket::SOCK_DGRAM;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::time::TimeVal;
@@ -227,6 +233,15 @@ impl FileLike for UdpSocket {
             }
             (IPPROTO_IP, IP_TOS | IP_TTL | IP_MTU_DISCOVER | IP_RECVERR) => Ok(()),
             _ => Err(Errno::ENOTSUP),
+        }
+    }
+
+    fn getsockopt(&self, level: c_int, optname: c_int) -> Result<c_int, Errno> {
+        match (level, optname) {
+            (SOL_SOCKET, SO_DOMAIN) => Ok(AF_INET),
+            (SOL_SOCKET, SO_TYPE) => Ok(SOCK_DGRAM),
+            (SOL_SOCKET, SO_PROTOCOL) => Ok(IPPROTO_UDP),
+            _ => Err(Errno::ENOPROTOOPT),
         }
     }
 

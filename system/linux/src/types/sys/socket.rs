@@ -46,6 +46,7 @@ pub const IP_RECVERR: c_int = 11;
 
 pub const SOL_SOCKET: c_int = 1;
 pub const SO_REUSEADDR: c_int = 2;
+pub const SO_TYPE: c_int = 3;
 pub const SO_ERROR: c_int = 4;
 pub const SO_BROADCAST: c_int = 6;
 pub const SO_SNDBUF: c_int = 7;
@@ -54,6 +55,8 @@ pub const SO_KEEPALIVE: c_int = 9;
 pub const SO_LINGER: c_int = 13;
 pub const SO_REUSEPORT: c_int = 15;
 pub const SO_RCVTIMEO: c_int = 20;
+pub const SO_PROTOCOL: c_int = 38;
+pub const SO_DOMAIN: c_int = 39;
 
 pub const MSG_PEEK: c_int = 0x2;
 pub const MSG_DONTWAIT: c_int = 0x40;

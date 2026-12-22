@@ -12,10 +12,16 @@ use crate::types::sys::poll::POLLHUP;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::poll::POLLRDHUP;
+use crate::types::sys::socket::AF_UNIX;
 use crate::types::sys::socket::SHUT_RD;
 use crate::types::sys::socket::SHUT_RDWR;
 use crate::types::sys::socket::SHUT_WR;
+use crate::types::sys::socket::SO_DOMAIN;
 use crate::types::sys::socket::SO_ERROR;
+use crate::types::sys::socket::SO_PROTOCOL;
+use crate::types::sys::socket::SO_TYPE;
+use crate::types::sys::socket::SOCK_SEQPACKET;
+use crate::types::sys::socket::SOCK_STREAM;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::S_IFSOCK;
@@ -285,6 +291,7 @@ enum State {
 }
 
 pub struct UnixSocket {
+    kind: UnixSocketKind,
     wait_queue: Arc<WaitQueue>,
     state: Mutex<State>,
     /// The bound path. `None` if unnamed.
@@ -295,7 +302,12 @@ impl UnixSocket {
     /// Creates an unconnected socket.
     pub fn new() -> Result<Arc<Self>, Errno> {
         let wait_queue = Arc::new(WaitQueue::new()?);
-        Ok(Self::do_new(wait_queue, None, State::Init))
+        Ok(Self::do_new(
+            UnixSocketKind::Stream,
+            wait_queue,
+            None,
+            State::Init,
+        ))
     }
 
     /// Creates a pair of sockets connected to each other.
@@ -309,13 +321,19 @@ impl UnixSocket {
             wq_b.clone(),
             Arc::from([]),
         );
-        let a = Self::do_new(wq_a, None, State::Connected(conn_a));
-        let b = Self::do_new(wq_b, None, State::Connected(conn_b));
+        let a = Self::do_new(kind, wq_a, None, State::Connected(conn_a));
+        let b = Self::do_new(kind, wq_b, None, State::Connected(conn_b));
         Ok((a, b))
     }
 
-    fn do_new(wait_queue: Arc<WaitQueue>, path: Option<Arc<[u8]>>, state: State) -> Arc<Self> {
+    fn do_new(
+        kind: UnixSocketKind,
+        wait_queue: Arc<WaitQueue>,
+        path: Option<Arc<[u8]>>,
+        state: State,
+    ) -> Arc<Self> {
         Arc::new(Self {
+            kind,
             wait_queue,
             state: Mutex::new(state),
             path: Mutex::new(path),
@@ -527,7 +545,12 @@ impl UnixSocket {
             server_wq.clone(),
             server_path.clone(),
         );
-        let server = Self::do_new(server_wq, Some(server_path), State::Connected(server_conn));
+        let server = Self::do_new(
+            UnixSocketKind::Stream,
+            server_wq,
+            Some(server_path),
+            State::Connected(server_conn),
+        );
 
         backlog.push_back(server);
         drop(state);
@@ -709,6 +732,14 @@ impl FileLike for UnixSocket {
     fn getsockopt(&self, level: c_int, optname: c_int) -> Result<c_int, Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_ERROR) => Ok(0),
+            (SOL_SOCKET, SO_DOMAIN) => Ok(AF_UNIX),
+            (SOL_SOCKET, SO_TYPE) => {
+                match self.kind {
+                    UnixSocketKind::Stream => Ok(SOCK_STREAM),
+                    UnixSocketKind::SeqPacket => Ok(SOCK_SEQPACKET),
+                }
+            }
+            (SOL_SOCKET, SO_PROTOCOL) => Ok(0),
             _ => Err(Errno::ENOPROTOOPT),
         }
     }
