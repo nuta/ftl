@@ -11,3 +11,4 @@ pub use tcpip::INIT_PORT_MIN;
 pub use tcpip::TcpIp;
 pub use tcpip::create_init_nic;
 pub use unix::UnixSocket;
+pub use unix::UnixSocketKind;

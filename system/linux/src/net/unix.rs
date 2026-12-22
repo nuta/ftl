@@ -1,5 +1,6 @@
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 use ftl::mutex::Mutex;
 
@@ -31,8 +32,109 @@ use crate::wait_queue::WaitQueue;
 
 const BUFFER_CAPACITY: usize = 65536;
 
+#[derive(Clone, Copy)]
+pub enum UnixSocketKind {
+    Stream,
+    SeqPacket,
+}
+
+enum Buffer {
+    Stream(VecDeque<u8>),
+    SeqPacket {
+        messages: VecDeque<Vec<u8>>,
+        total_len: usize,
+    },
+}
+
+impl Buffer {
+    fn new(kind: UnixSocketKind) -> Self {
+        match kind {
+            UnixSocketKind::Stream => Self::Stream(VecDeque::new()),
+            UnixSocketKind::SeqPacket => {
+                Self::SeqPacket {
+                    messages: VecDeque::new(),
+                    total_len: 0,
+                }
+            }
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Stream(bytes) => bytes.len(),
+            Self::SeqPacket { total_len, .. } => *total_len,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Reads from the buffer. Returns `EAGAIN` if empty.
+    fn read(&mut self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+        match self {
+            Self::Stream(bytes) => {
+                if bytes.is_empty() {
+                    return Err(Errno::EAGAIN);
+                }
+
+                let n = buf.write_from_deque(bytes, bytes.len())?;
+                bytes.drain(..n);
+                Ok(n)
+            }
+            Self::SeqPacket {
+                messages,
+                total_len,
+            } => {
+                let Some(message) = messages.front() else {
+                    return Err(Errno::EAGAIN);
+                };
+
+                // Discard the rest of the message if `buf` is too short.
+                let n = buf.write(message)?;
+                *total_len -= message.len();
+                messages.pop_front();
+                Ok(n)
+            }
+        }
+    }
+
+    /// Writes to the buffer. Returns `EAGAIN` if full.
+    fn write(&mut self, buf: &mut UserBuf<'_>) -> Result<usize, Errno> {
+        let writable_len = BUFFER_CAPACITY.saturating_sub(self.len());
+        match self {
+            Self::Stream(bytes) => {
+                if writable_len == 0 {
+                    return Err(Errno::EAGAIN);
+                }
+
+                buf.read_to_deque(bytes, writable_len)
+            }
+            Self::SeqPacket {
+                messages,
+                total_len,
+            } => {
+                let message_len = buf.remaining();
+                if message_len > BUFFER_CAPACITY {
+                    return Err(Errno::EMSGSIZE);
+                }
+
+                if message_len > writable_len {
+                    return Err(Errno::EAGAIN);
+                }
+
+                let message = buf.read_to_vec()?;
+                let n = message.len();
+                *total_len += n;
+                messages.push_back(message);
+                Ok(n)
+            }
+        }
+    }
+}
+
 struct StreamMutable {
-    buffer: VecDeque<u8>,
+    buffer: Buffer,
     /// `false` if the receiver side has closed the socket, and writes fail
     /// with EPIPE.
     reader_open: bool,
@@ -46,10 +148,10 @@ struct Stream {
 }
 
 impl Stream {
-    fn new() -> Arc<Self> {
+    fn new(kind: UnixSocketKind) -> Arc<Self> {
         Arc::new(Self {
             mutable: Mutex::new(StreamMutable {
-                buffer: VecDeque::new(),
+                buffer: Buffer::new(kind),
                 reader_open: true,
                 writer_open: true,
             }),
@@ -59,11 +161,9 @@ impl Stream {
     /// Reads from the stream. Returns 0 on EOF, or `EAGAIN` if empty.
     fn try_read(&self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
         let mut mutable = self.mutable.lock();
-        if !mutable.buffer.is_empty() {
-            let len = mutable.buffer.len();
-            let n = buf.write_from_deque(&mutable.buffer, len)?;
-            mutable.buffer.drain(..n);
-            return Ok(n);
+        match mutable.buffer.read(buf) {
+            Err(Errno::EAGAIN) => {}
+            result => return result,
         }
 
         if !mutable.writer_open || !mutable.reader_open {
@@ -84,12 +184,7 @@ impl Stream {
             return Err(Errno::EPIPE);
         }
 
-        let writable_len = BUFFER_CAPACITY.saturating_sub(mutable.buffer.len());
-        if writable_len == 0 {
-            return Err(Errno::EAGAIN);
-        }
-
-        buf.read_to_deque(&mut mutable.buffer, writable_len)
+        mutable.buffer.write(buf)
     }
 
     fn close_reader(&self) {
@@ -111,13 +206,14 @@ struct Connection {
 
 impl Connection {
     fn pair(
+        kind: UnixSocketKind,
         wq_a: Arc<WaitQueue>,
         path_a: Arc<[u8]>,
         wq_b: Arc<WaitQueue>,
         path_b: Arc<[u8]>,
     ) -> (Arc<Self>, Arc<Self>) {
-        let a_to_b = Stream::new();
-        let b_to_a = Stream::new();
+        let a_to_b = Stream::new(kind);
+        let b_to_a = Stream::new(kind);
         let a = Arc::new(Self {
             rx: b_to_a.clone(),
             tx: a_to_b.clone(),
@@ -196,11 +292,16 @@ impl UnixSocket {
     }
 
     /// Creates a pair of sockets connected to each other.
-    pub fn pair() -> Result<(Arc<Self>, Arc<Self>), Errno> {
+    pub fn pair(kind: UnixSocketKind) -> Result<(Arc<Self>, Arc<Self>), Errno> {
         let wq_a = Arc::new(WaitQueue::new()?);
         let wq_b = Arc::new(WaitQueue::new()?);
-        let (conn_a, conn_b) =
-            Connection::pair(wq_a.clone(), Arc::from([]), wq_b.clone(), Arc::from([]));
+        let (conn_a, conn_b) = Connection::pair(
+            kind,
+            wq_a.clone(),
+            Arc::from([]),
+            wq_b.clone(),
+            Arc::from([]),
+        );
         let a = Self::do_new(wq_a, None, State::Connected(conn_a));
         let b = Self::do_new(wq_b, None, State::Connected(conn_b));
         Ok((a, b))
@@ -409,6 +510,7 @@ impl UnixSocket {
         let server_wq = Arc::new(WaitQueue::new()?);
         let server_path = self.bound_path();
         let (client_conn, server_conn) = Connection::pair(
+            UnixSocketKind::Stream,
             client_wq,
             client_path,
             server_wq.clone(),
