@@ -39,6 +39,8 @@ use crate::types::sys::socket::TCP_KEEPCNT;
 use crate::types::sys::socket::TCP_KEEPIDLE;
 use crate::types::sys::socket::TCP_KEEPINTVL;
 use crate::types::sys::socket::TCP_NODELAY;
+use crate::types::sys::socket::TCP_QUICKACK;
+use crate::types::sys::socket::TCP_USER_TIMEOUT;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
 use crate::user::UserSlice;
@@ -1025,6 +1027,7 @@ impl FileLike for TcpConn {
             }
             (IPPROTO_TCP, TCP_NODELAY) => Ok(()),
             (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
+            (IPPROTO_TCP, TCP_QUICKACK | TCP_USER_TIMEOUT) => Ok(()),
             _ => Err(Errno::ENOTSUP),
         }
     }
