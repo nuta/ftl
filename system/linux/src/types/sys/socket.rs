@@ -29,6 +29,7 @@ pub const SHUT_RD: c_int = 0;
 pub const SHUT_WR: c_int = 1;
 pub const SHUT_RDWR: c_int = 2;
 
+pub const IPPROTO_IP: c_int = 0;
 pub const IPPROTO_TCP: c_int = 6;
 pub const IPPROTO_UDP: c_int = 17;
 pub const TCP_NODELAY: c_int = 1;
@@ -37,6 +38,11 @@ pub const TCP_KEEPINTVL: c_int = 5;
 pub const TCP_KEEPCNT: c_int = 6;
 pub const TCP_QUICKACK: c_int = 12;
 pub const TCP_USER_TIMEOUT: c_int = 18;
+
+pub const IP_TOS: c_int = 1;
+pub const IP_TTL: c_int = 2;
+pub const IP_MTU_DISCOVER: c_int = 10;
+pub const IP_RECVERR: c_int = 11;
 
 pub const SOL_SOCKET: c_int = 1;
 pub const SO_REUSEADDR: c_int = 2;

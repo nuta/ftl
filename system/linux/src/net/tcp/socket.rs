@@ -15,6 +15,11 @@ use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
+use crate::types::sys::socket::IP_MTU_DISCOVER;
+use crate::types::sys::socket::IP_RECVERR;
+use crate::types::sys::socket::IP_TOS;
+use crate::types::sys::socket::IP_TTL;
+use crate::types::sys::socket::IPPROTO_IP;
 use crate::types::sys::socket::IPPROTO_TCP;
 use crate::types::sys::socket::SO_ERROR;
 use crate::types::sys::socket::SO_KEEPALIVE;
@@ -224,6 +229,7 @@ impl FileLike for TcpSocket {
             }
             (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
             (IPPROTO_TCP, TCP_QUICKACK | TCP_USER_TIMEOUT) => Ok(()),
+            (IPPROTO_IP, IP_TOS | IP_TTL | IP_MTU_DISCOVER | IP_RECVERR) => Ok(()),
             _ => Err(Errno::ENOTSUP),
         }
     }
