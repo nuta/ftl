@@ -111,7 +111,7 @@ impl TcpPacketInfo {
             local_port,
             seq,
             ack,
-            payload_len: payload_len,
+            payload_len,
             window_size,
             flags,
         }
