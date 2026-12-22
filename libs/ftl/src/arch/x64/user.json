@@ -13,7 +13,7 @@
     "ld.lld": [
       "-e",
       "start",
-      "--image-base=0x70000000",
+      "--image-base=0x7fff00000000",
       "-z",
       "separate-loadable-segments"
     ]
