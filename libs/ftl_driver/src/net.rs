@@ -49,7 +49,12 @@ pub trait Driver: Send + Sync {
     ) -> Result<(), (DmaBuf, Option<DmaBuf>, Error)>;
 
     /// Provides an RX buffer to receive a packet.
+    ///
+    /// The device may not use it until [`Self::notify_rx`] is called.
     fn provide(&self, env: &dyn Env, buf: DmaBuf) -> Result<(), (Error, DmaBuf)>;
+
+    /// Notifies the device of the provided RX buffers.
+    fn notify_rx(&self, env: &dyn Env);
 
     /// Tries to pop a packet `(buf, headroom, len)` from the RX queue.
     ///

@@ -235,11 +235,14 @@ impl<N: Notifier> Driver for VirtioNet<N> {
             return Err((Error::RxFull, buf));
         }
 
+        Ok(())
+    }
+
+    fn notify_rx(&self, env: &dyn Env) {
+        let mutable = self.mutable.lock();
         if mutable.rxq.needs_notification() {
             self.transport.notify(env, &mutable.rxq);
         }
-
-        Ok(())
     }
 
     fn try_receive(&self, env: &dyn Env) -> Result<(DmaBuf, usize, usize), Error> {

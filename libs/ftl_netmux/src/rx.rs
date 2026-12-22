@@ -292,5 +292,7 @@ impl<'a> PhysicalState<'a> {
                 }
             }
         }
+
+        driver.notify_rx(env);
     }
 }
