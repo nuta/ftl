@@ -17,10 +17,14 @@ use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::socket::IPPROTO_TCP;
 use crate::types::sys::socket::SO_ERROR;
+use crate::types::sys::socket::SO_KEEPALIVE;
 use crate::types::sys::socket::SO_LINGER;
 use crate::types::sys::socket::SO_REUSEADDR;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
+use crate::types::sys::socket::TCP_KEEPCNT;
+use crate::types::sys::socket::TCP_KEEPIDLE;
+use crate::types::sys::socket::TCP_KEEPINTVL;
 use crate::types::sys::socket::TCP_NODELAY;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
@@ -202,6 +206,7 @@ impl FileLike for TcpSocket {
                 // TODO: Implement SO_REUSEADDR
                 Ok(())
             }
+            (SOL_SOCKET, SO_KEEPALIVE) => Ok(()),
             (SOL_SOCKET, SO_LINGER) => {
                 let conn = self.as_conn()?;
                 conn.setsockopt(level, optname, optval)
@@ -210,6 +215,7 @@ impl FileLike for TcpSocket {
                 // We don't implement Nagle algorithm anyway.
                 Ok(())
             }
+            (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
             _ => Err(Errno::ENOTSUP),
         }
     }

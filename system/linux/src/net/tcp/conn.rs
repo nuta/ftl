@@ -28,9 +28,13 @@ use crate::types::sys::socket::Linger;
 use crate::types::sys::socket::SHUT_RD;
 use crate::types::sys::socket::SHUT_RDWR;
 use crate::types::sys::socket::SHUT_WR;
+use crate::types::sys::socket::SO_KEEPALIVE;
 use crate::types::sys::socket::SO_LINGER;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
+use crate::types::sys::socket::TCP_KEEPCNT;
+use crate::types::sys::socket::TCP_KEEPIDLE;
+use crate::types::sys::socket::TCP_KEEPINTVL;
 use crate::types::sys::socket::TCP_NODELAY;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
@@ -997,6 +1001,7 @@ impl FileLike for TcpConn {
 
     fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
+            (SOL_SOCKET, SO_KEEPALIVE) => Ok(()),
             (SOL_SOCKET, SO_LINGER) => {
                 let linger = optval.read_as::<Linger>()?;
                 let mut mutable = self.mutable.lock();
@@ -1014,6 +1019,7 @@ impl FileLike for TcpConn {
                 Ok(())
             }
             (IPPROTO_TCP, TCP_NODELAY) => Ok(()),
+            (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
             _ => Err(Errno::ENOTSUP),
         }
     }

@@ -32,11 +32,15 @@ pub const SHUT_RDWR: c_int = 2;
 pub const IPPROTO_TCP: c_int = 6;
 pub const IPPROTO_UDP: c_int = 17;
 pub const TCP_NODELAY: c_int = 1;
+pub const TCP_KEEPIDLE: c_int = 4;
+pub const TCP_KEEPINTVL: c_int = 5;
+pub const TCP_KEEPCNT: c_int = 6;
 
 pub const SOL_SOCKET: c_int = 1;
 pub const SO_REUSEADDR: c_int = 2;
 pub const SO_ERROR: c_int = 4;
 pub const SO_BROADCAST: c_int = 6;
+pub const SO_KEEPALIVE: c_int = 9;
 pub const SO_LINGER: c_int = 13;
 pub const SO_RCVTIMEO: c_int = 20;
 
