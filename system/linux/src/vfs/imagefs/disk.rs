@@ -101,37 +101,33 @@ impl Disk for BlkDisk {
     }
 
     fn read(&self, offset: usize, len: usize, buf: &mut UserBufMut<'_>) -> Result<Copied, Errno> {
-        let mut total_len = 0;
-        while total_len < len {
-            let pos = offset + total_len;
-            let start = align_down(pos, self.block_size);
-            let skip = pos - start;
-            let remaining = len - total_len;
-            let read_len = min(align_up(skip + remaining, PAGE_SIZE), IO_BUFFER_SIZE);
-
-            let Some(end) = start.checked_add(read_len) else {
-                return Err(Errno::EIO);
-            };
-
-            if end as u64 > self.capacity {
+        let end = offset + len;
+        let mut pos = offset;
+        while pos < end {
+            // Block I/O length must be page-aligned.
+            let page_start = align_down(pos, PAGE_SIZE);
+            let page_off = pos - page_start;
+            let read_len = min(align_up(end, PAGE_SIZE) - page_start, IO_BUFFER_SIZE);
+            let read_end = page_start.saturating_add(read_len);
+            if read_end as u64 > self.capacity {
                 return Err(Errno::EIO);
             }
 
-            let block = (start / self.block_size) as u64;
+            let block = (page_start / self.block_size) as u64;
             self.blk.read(block, &self.buffer, 0, read_len, 0)?;
             self.wait()?;
 
-            let copy_len = min(read_len - skip, remaining);
-            match buf.write_from_vmo(&self.buffer, skip, copy_len)? {
+            let copy_len = min(read_len - page_off, end - pos);
+            match buf.write_from_vmo(&self.buffer, page_off, copy_len)? {
                 Copied::All(n) => {
-                    total_len += n;
+                    pos += n;
                 }
                 Copied::UntilFault(n) => {
-                    return Ok(Copied::UntilFault(total_len + n));
+                    return Ok(Copied::UntilFault(pos + n - offset));
                 }
             }
         }
 
-        Ok(Copied::All(total_len))
+        Ok(Copied::All(len))
     }
 }
