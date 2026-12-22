@@ -63,6 +63,7 @@ mod x64 {
     pub const SYS_RECVFROM: usize = 45;
     pub const SYS_SENDMSG: usize = 46;
     pub const SYS_RECVMSG: usize = 47;
+    pub const SYS_SENDMMSG: usize = 307;
     pub const SYS_ACCEPT4: usize = 288;
     pub const SYS_BIND: usize = 49;
     pub const SYS_LISTEN: usize = 50;
@@ -264,6 +265,7 @@ mod arm64 {
     pub const SYS_EVENTFD: usize = LEGACY_BASE + 284;
     pub const SYS_SENDMSG: usize = 211;
     pub const SYS_RECVMSG: usize = 212;
+    pub const SYS_SENDMMSG: usize = 269;
     pub const SYS_FLOCK: usize = 32;
     pub const SYS_SENDFILE: usize = 71;
     pub const SYS_FCHDIR: usize = 50;

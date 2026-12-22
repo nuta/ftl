@@ -6,6 +6,7 @@ use core::mem::size_of;
 use ftl::warn;
 
 use crate::types::c_int;
+use crate::types::c_unsigned;
 use crate::types::c_void;
 use crate::types::errno::Errno;
 use crate::types::sys::fcntl::O_CLOEXEC;
@@ -93,6 +94,15 @@ pub struct MsgHdr {
 }
 
 unsafe impl Pod for MsgHdr {}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct MmsgHdr {
+    pub msg_hdr: MsgHdr,
+    pub msg_len: c_unsigned,
+}
+
+unsafe impl Pod for MmsgHdr {}
 
 #[derive(Clone, Copy)]
 #[repr(C)]

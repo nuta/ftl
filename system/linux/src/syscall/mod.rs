@@ -98,6 +98,7 @@ mod sched_getaffinity;
 mod sched_yield;
 mod select;
 mod sendfile;
+mod sendmmsg;
 mod sendmsg;
 mod sendto;
 mod set_robust_list;
@@ -227,6 +228,7 @@ use self::sched_getaffinity::sys_sched_getaffinity;
 use self::sched_yield::sys_sched_yield;
 use self::select::sys_select;
 use self::sendfile::sys_sendfile;
+use self::sendmmsg::sys_sendmmsg;
 use self::sendmsg::sys_sendmsg;
 use self::sendto::sys_sendto;
 use self::set_robust_list::sys_set_robust_list;
@@ -368,6 +370,7 @@ use crate::types::sys::syscall::SYS_SCHED_GETAFFINITY;
 use crate::types::sys::syscall::SYS_SCHED_YIELD;
 use crate::types::sys::syscall::SYS_SELECT;
 use crate::types::sys::syscall::SYS_SENDFILE;
+use crate::types::sys::syscall::SYS_SENDMMSG;
 use crate::types::sys::syscall::SYS_SENDMSG;
 use crate::types::sys::syscall::SYS_SENDTO;
 use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
@@ -467,6 +470,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_RECVMSG => sys_recvmsg(current, arg0 as c_int, UserPtr::new(arg1), arg2 as c_int),
         SYS_SENDMSG => sys_sendmsg(current, arg0 as c_int, UserPtr::new(arg1), arg2 as c_int),
+        SYS_SENDMMSG => {
+            sys_sendmmsg(
+                current,
+                arg0 as c_int,
+                UserPtr::new(arg1),
+                arg2 as c_unsigned,
+                frame.arg3() as c_int,
+            )
+        }
         SYS_OPEN => sys_open(current, UserCStr::new(arg0), arg1 as c_int, arg2 as u32),
         SYS_CREAT => sys_creat(current, UserCStr::new(arg0), arg1 as u32),
         SYS_ACCESS => sys_access(current, UserCStr::new(arg0), arg1 as c_int),

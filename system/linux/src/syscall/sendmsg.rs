@@ -1,4 +1,5 @@
 use super::SyscallResult;
+use crate::open_file::OpenFile;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -12,7 +13,26 @@ use crate::user::UserPtr;
 use crate::user::UserSlice;
 use crate::vfs::Context;
 
-const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
+pub(super) const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
+
+pub(super) fn do_sendmsg(
+    current: &Thread,
+    file: &OpenFile,
+    hdr: &MsgHdr,
+    flags: c_int,
+) -> Result<usize, Errno> {
+    let dest = if hdr.msg_name.is_null() {
+        None
+    } else {
+        let name = UserSlice::new(hdr.msg_name.addr(), hdr.msg_namelen as usize)?;
+        Some(SockAddr::parse(name)?)
+    };
+
+    let process = current.process();
+    let ctx = Context::from_thread(current, &process);
+    let mut buf = UserBuf::new_iovecs(hdr.msg_iov.addr(), hdr.msg_iovlen)?;
+    file.sendmsg(ctx, &mut buf, dest, flags)
+}
 
 pub fn sys_sendmsg(
     current: &Thread,
@@ -25,26 +45,12 @@ pub fn sys_sendmsg(
     }
 
     let hdr = msg.read()?;
-
-    let dest = if hdr.msg_name.is_null() {
-        None
-    } else {
-        let name = UserSlice::new(hdr.msg_name.addr(), hdr.msg_namelen as usize)?;
-        Some(SockAddr::parse(name)?)
-    };
-
-    let process = current.process();
     let file = {
+        let process = current.process();
         let fd_table = process.fd_table().lock();
         fd_table.get(fd)?.clone()
     };
 
-    let mut buf = UserBuf::new_iovecs(hdr.msg_iov.addr(), hdr.msg_iovlen)?;
-    let n = file.sendmsg(
-        Context::from_thread(current, &process),
-        &mut buf,
-        dest,
-        flags,
-    )?;
+    let n = do_sendmsg(current, &file, &hdr, flags)?;
     Ok(SyscallResult::Done(n as c_long))
 }
