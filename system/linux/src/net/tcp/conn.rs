@@ -654,8 +654,12 @@ impl TcpConn {
 
         // Handle RST.
         if flags.contains(TcpFlags::RST) {
+            if !mutable.peer_closed {
+                self.destroy(mutable, Errno::ECONNRESET);
+                return;
+            }
+
             mutable.state = State::Closed;
-            mutable.peer_closed = true;
             drop(mutable);
             self.notify();
             return;
@@ -776,14 +780,6 @@ impl TcpConn {
         let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             let mut mutable = self.mutable.lock();
-            if let Some(error) = mutable.error.take() {
-                return Err(error);
-            }
-
-            if mutable.read_closed {
-                return Ok(0);
-            }
-
             if !mutable.rx_buffer.is_empty() {
                 if flags.peek() {
                     return mutable.rx_buffer.peek_into(buf);
@@ -799,6 +795,14 @@ impl TcpConn {
                 }
 
                 return Ok(len);
+            }
+
+            if let Some(error) = mutable.error.take() {
+                return Err(error);
+            }
+
+            if mutable.read_closed {
+                return Ok(0);
             }
 
             if mutable.peer_closed || mutable.state == State::Closed {
