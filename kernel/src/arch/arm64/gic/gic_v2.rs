@@ -4,48 +4,28 @@
 use core::arch::asm;
 use core::ptr;
 
-use ftl_types::error::ErrorCode;
-use ftl_utils::spinlock::SpinLock;
-
-use super::NUM_CPUS_MAX;
-use super::paddr2vaddr;
+use super::Gic;
+use super::IPI_INTID;
+use super::IntId;
+use super::SPI_BASE;
+use super::SPURIOUS_INTID;
+use super::TriggerMode;
 use crate::address::PAddr;
 use crate::address::VAddr;
+use crate::arch::NUM_CPUS_MAX;
+use crate::arch::paddr2vaddr;
 use crate::cpuvar::CpuId;
 
 const GICD_CTLR: usize = 0x000;
 const GICD_ISENABLER: usize = 0x100;
 const GICD_IPRIORITYR: usize = 0x400;
 const GICD_ITARGETSR: usize = 0x800;
+const GICD_ICFGR: usize = 0xc00;
 const GICD_SGIR: usize = 0xf00;
 const GICC_CTLR: usize = 0x000;
 const GICC_PMR: usize = 0x004;
 const GICC_IAR: usize = 0x00c;
 const GICC_EOIR: usize = 0x010;
-
-/// The first Shared Peripheral Interrupt (SPI). Interrupts below this are
-/// per-CPU (SGIs and PPIs).
-const SPI_BASE: usize = 32;
-
-/// The interrupt ID of a spurious read: no interrupt is pending.
-const SPURIOUS_INTID: u32 = 1023;
-
-/// IPI: Inter-Processor Interrupt.
-const IPI_INTID: IntId = IntId::new(0);
-
-/// A GIC interrupt ID (INTID).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct IntId(u32);
-
-impl IntId {
-    pub const fn new(intid: u32) -> Self {
-        Self(intid)
-    }
-
-    pub const fn as_u32(self) -> u32 {
-        self.0
-    }
-}
 
 /// The IPI destination. A bitmask with only the bit for that CPU set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,18 +44,16 @@ impl CpuTarget {
     }
 }
 
-pub(super) static GIC: SpinLock<Option<Gic>> = SpinLock::new(None);
-
 /// GICv2 device driver.
-pub(super) struct Gic {
+pub(super) struct GicV2 {
     gicd: VAddr,
     gicc: VAddr,
     /// Indexed by CPU ID.
     cpu_targets: [CpuTarget; NUM_CPUS_MAX],
 }
 
-impl Gic {
-    fn init(gicd_base: PAddr, gicc_base: PAddr) -> Self {
+impl GicV2 {
+    pub fn init(gicd_base: PAddr, gicc_base: PAddr) -> Self {
         let mut gic = Self {
             gicd: paddr2vaddr(gicd_base),
             gicc: paddr2vaddr(gicc_base),
@@ -87,21 +65,6 @@ impl Gic {
 
         gic.init_cpu(CpuId::BSP);
         gic
-    }
-
-    /// Initializes the per-CPU registers.
-    fn init_cpu(&mut self, cpu_id: CpuId) {
-        // Get the target for INTID 0 (IPI).
-        let target_mask = (self.read_gicd(GICD_ITARGETSR) & 0xff) as u8;
-        let target = CpuTarget::new(target_mask);
-        self.cpu_targets[cpu_id.as_usize()] = target;
-
-        // Set the interrupt priority mask (accept all priorities).
-        self.write_gicc(GICC_PMR, 0xff);
-        // Enable the CPU interface.
-        self.write_gicc(GICC_CTLR, 1);
-
-        self.enable(IPI_INTID);
     }
 
     fn read_gicc(&self, offset: usize) -> u32 {
@@ -128,8 +91,24 @@ impl Gic {
         let vaddr = self.gicd.as_usize() + offset;
         unsafe { ptr::write_volatile(vaddr as *mut u8, value) }
     }
+}
 
-    fn enable(&self, intid: IntId) {
+impl Gic for GicV2 {
+    fn init_cpu(&mut self, cpu_id: CpuId) {
+        // Get the target for INTID 0 (IPI).
+        let target_mask = (self.read_gicd(GICD_ITARGETSR) & 0xff) as u8;
+        let target = CpuTarget::new(target_mask);
+        self.cpu_targets[cpu_id.as_usize()] = target;
+
+        // Set the interrupt priority mask (accept all priorities).
+        self.write_gicc(GICC_PMR, 0xff);
+        // Enable the CPU interface.
+        self.write_gicc(GICC_CTLR, 1);
+
+        self.enable(IPI_INTID, TriggerMode::Edge);
+    }
+
+    fn enable(&self, intid: IntId, trigger: TriggerMode) {
         let irq = intid.as_u32() as usize;
 
         // Set the interrupt priority.
@@ -140,13 +119,23 @@ impl Gic {
             self.write_gicd_byte(GICD_ITARGETSR + irq, 1);
         }
 
-        // Enable the interrupt.
-        let offset = GICD_ISENABLER + (irq / 32) * 4;
-        self.write_gicd(offset, 1 << (irq % 32));
+        // Set the trigger mode. ICFGR has 2 bits per interrupt.
+        let icfgr_pos = intid.field_pos(2);
+        let icfgr = GICD_ICFGR + icfgr_pos.offset;
+        let edge_bit = 0b10 << icfgr_pos.shift;
+        let old = self.read_gicd(icfgr);
+        let new = match trigger {
+            TriggerMode::Edge => old | edge_bit,
+            TriggerMode::Level => old & !edge_bit,
+        };
+        self.write_gicd(icfgr, new);
+
+        // Enable the interrupt. ISENABLER has 1 bit per interrupt.
+        let pos = intid.field_pos(1);
+        self.write_gicd(GICD_ISENABLER + pos.offset, 1 << pos.shift);
     }
 
-    /// Gets the next pending interrupt.
-    pub fn acknowledge(&self) -> Option<IntId> {
+    fn acknowledge(&self) -> Option<IntId> {
         let iar = self.read_gicc(GICC_IAR);
         let intid = iar & 0x3ff;
         if intid == SPURIOUS_INTID {
@@ -163,12 +152,11 @@ impl Gic {
         Some(IntId::new(intid))
     }
 
-    /// Tells the GIC that the interrupt has been handled.
-    pub fn end_of_interrupt(&self, intid: IntId) {
+    fn end_of_interrupt(&self, intid: IntId) {
         self.write_gicc(GICC_EOIR, intid.as_u32());
     }
 
-    pub fn send_ipi(&self, cpu_id: CpuId) {
+    fn send_ipi(&self, cpu_id: CpuId) {
         // Make prior stores visible to the CPU before interrupting it.
         unsafe {
             asm!("dsb ishst", options(nostack, preserves_flags));
@@ -176,31 +164,5 @@ impl Gic {
 
         let target = self.cpu_targets[cpu_id.as_usize()];
         self.write_gicd(GICD_SGIR, target.to_sgir(IPI_INTID));
-    }
-}
-
-pub(super) fn enable(intid: IntId) {
-    let gic = GIC.lock();
-    let Some(gic) = gic.as_ref() else {
-        warn!("GIC is not initialized, ignoring interrupt {:?}", intid);
-        return;
-    };
-
-    gic.enable(intid);
-}
-
-pub fn interrupt_acquire(irq: u8) -> Result<(), ErrorCode> {
-    enable(IntId::new(irq as u32));
-    Ok(())
-}
-
-pub(super) fn init(gicd_base: PAddr, gicc_base: PAddr) {
-    let gic = Gic::init(gicd_base, gicc_base);
-    *GIC.lock() = Some(gic);
-}
-
-pub(super) fn init_secondary(cpu_id: CpuId) {
-    if let Some(gic) = GIC.lock().as_mut() {
-        gic.init_cpu(cpu_id);
     }
 }

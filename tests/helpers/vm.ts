@@ -74,7 +74,7 @@ function archQemuArgs(memory: number | undefined, accel: Accel): string[] {
             return [
                 "qemu-system-aarch64",
                 "-m", `${memory ?? 128}`,
-                "-machine", "virt,gic-version=2",
+                "-machine", "virt,gic-version=3",
                 "-cpu", accel === "hvf" ? "host" : "neoverse-v1",
                 "-kernel", "ftl.bin",
             ];

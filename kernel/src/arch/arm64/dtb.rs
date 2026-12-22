@@ -100,7 +100,7 @@ pub(super) fn find_timer(dtb: Dtb<'static>) -> Option<IntId> {
 
 /// Finds the GICv2. Returns the base addresses of the distributor and the CPU
 /// interface.
-pub(super) fn find_gic(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
+pub(super) fn find_gicv2(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
     let node = find_compatible(dtb, b"arm,cortex-a15-gic")?;
     let Ok(Some(gicd)) = node.reg(0) else {
         return None;
@@ -112,6 +112,22 @@ pub(super) fn find_gic(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
     let gicd_base = PAddr::new(gicd.addr as usize);
     let gicc_base = PAddr::new(gicc.addr as usize);
     Some((gicd_base, gicc_base))
+}
+
+/// Finds the GICv3. Returns the base addresses of the distributor and the
+/// redistributors.
+pub(super) fn find_gicv3(dtb: Dtb<'static>) -> Option<(PAddr, PAddr)> {
+    let node = find_compatible(dtb, b"arm,gic-v3")?;
+    let Ok(Some(gicd)) = node.reg(0) else {
+        return None;
+    };
+    let Ok(Some(gicr)) = node.reg(1) else {
+        return None;
+    };
+
+    let gicd_base = PAddr::new(gicd.addr as usize);
+    let gicr_base = PAddr::new(gicr.addr as usize);
+    Some((gicd_base, gicr_base))
 }
 
 /// Finds all CPUs.

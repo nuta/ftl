@@ -33,9 +33,13 @@ extern "C" fn rust_boot(dtb_paddr: usize) -> ! {
     let dtb = super::dtb::parse(dtb_paddr);
 
     // Initialize the GIC first. console::init uses it.
-    let (gicd_base, gicc_base) =
-        super::dtb::find_gic(dtb).expect("GIC not found in the device tree");
-    super::gic::init(gicd_base, gicc_base);
+    if let Some((gicd_base, gicr_base)) = super::dtb::find_gicv3(dtb) {
+        super::gic::init_v3(gicd_base, gicr_base);
+    } else if let Some((gicd_base, gicc_base)) = super::dtb::find_gicv2(dtb) {
+        super::gic::init_v2(gicd_base, gicc_base);
+    } else {
+        panic!("GIC not found in the device tree");
+    }
 
     if let Some((base, intid)) = super::dtb::find_console(dtb) {
         super::console::init(base, intid);

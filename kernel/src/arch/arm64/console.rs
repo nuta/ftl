@@ -5,6 +5,7 @@ use ftl_utils::spinlock::SpinLock;
 
 use super::gic;
 use super::gic::IntId;
+use super::gic::TriggerMode;
 use super::paddr2vaddr;
 use crate::address::PAddr;
 use crate::address::VAddr;
@@ -47,7 +48,7 @@ impl Pl011 {
         uart.write_reg(UART_ICR, 0x7ff);
         uart.write_reg(UART_IMSC, INT_RX | INT_RT);
 
-        gic::enable(intid);
+        gic::enable(intid, TriggerMode::Level);
         uart
     }
 

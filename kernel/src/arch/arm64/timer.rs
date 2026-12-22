@@ -10,6 +10,7 @@ use ftl_utils::spinlock::SpinLock;
 
 use super::gic;
 use super::gic::IntId;
+use super::gic::TriggerMode;
 use super::paddr2vaddr;
 use crate::address::PAddr;
 
@@ -22,7 +23,7 @@ pub(super) struct GenericTimer {
 
 impl GenericTimer {
     fn init(intid: IntId) -> Self {
-        gic::enable(intid);
+        gic::enable(intid, TriggerMode::Level);
         Self { intid }
     }
 
@@ -128,6 +129,6 @@ pub(super) fn init(intid: IntId, rtc_base: Option<PAddr>) {
 
 pub(super) fn init_secondary() {
     if let Some(timer) = TIMER.lock().as_ref() {
-        gic::enable(timer.intid());
+        gic::enable(timer.intid(), TriggerMode::Level);
     }
 }

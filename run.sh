@@ -24,7 +24,7 @@ case "$ARCH" in
     ;;
   arm64)
     qemu=qemu-system-aarch64
-    qemuflags+=(-machine virt,gic-version=2)
+    qemuflags+=(-machine virt,gic-version=3)
     qemuflags+=(-kernel ftl.bin -initrd system.elf)
 
     # If you're running on an Arm Mac, enable hardware acceleration.
