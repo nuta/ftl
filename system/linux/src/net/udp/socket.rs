@@ -53,6 +53,7 @@ const MAX_PAYLOAD_LEN: usize = 1500 - 20 - 8;
 struct Mutable {
     bind_guard: Option<Arc<BindGuard>>,
     recv_timeout: Option<Duration>,
+    reuse_port: bool,
 }
 
 pub struct UdpSocket {
@@ -72,6 +73,7 @@ impl UdpSocket {
             mutable: Mutex::new(Mutable {
                 bind_guard: None,
                 recv_timeout: None,
+                reuse_port: false,
             }),
         }))
     }
@@ -82,7 +84,9 @@ impl UdpSocket {
             return Err(Errno::EINVAL);
         }
 
-        let bind_guard = self.tcpip.bind_udp(Some(port), self.rx_queue.clone())?;
+        let bind_guard = self
+            .tcpip
+            .bind_udp(port, mutable.reuse_port, self.rx_queue.clone())?;
         mutable.bind_guard = Some(bind_guard);
         Ok(())
     }
@@ -97,7 +101,9 @@ impl UdpSocket {
             return Ok(bind_guard.port());
         }
 
-        let bind_guard = self.tcpip.bind_udp(None, self.rx_queue.clone())?;
+        let bind_guard = self
+            .tcpip
+            .bind_udp(0, mutable.reuse_port, self.rx_queue.clone())?;
         let port = bind_guard.port();
         mutable.bind_guard = Some(bind_guard);
         Ok(port)
@@ -207,10 +213,11 @@ impl FileLike for UdpSocket {
                 }
 
                 // Assign a local port if not already bound.
-                self.ensure_bound()?;
+                let local_port = self.ensure_bound()?;
 
-                self.rx_queue.connect(Endpoint { ip, port });
-                Ok(())
+                let remote = Endpoint { ip, port };
+                self.tcpip
+                    .connect_udp(local_port, remote, self.rx_queue.clone())
             }
             SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
@@ -219,7 +226,11 @@ impl FileLike for UdpSocket {
     fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => Ok(()),
-            (SOL_SOCKET, SO_REUSEPORT) => Ok(()),
+            (SOL_SOCKET, SO_REUSEPORT) => {
+                let value = optval.read_as::<c_int>()?;
+                self.mutable.lock().reuse_port = value != 0;
+                Ok(())
+            }
             (SOL_SOCKET, SO_BROADCAST) => Ok(()),
             (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (SOL_SOCKET, SO_RCVTIMEO) => {
@@ -278,7 +289,7 @@ impl FileLike for UdpSocket {
 
     fn close(&self) {
         if let Some(bind_guard) = self.mutable.lock().bind_guard.take() {
-            self.tcpip.unbind_udp(bind_guard.port());
+            self.tcpip.unbind_udp(bind_guard.port(), &self.rx_queue);
         }
     }
 

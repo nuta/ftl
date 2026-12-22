@@ -3,8 +3,6 @@ use core::net::Ipv4Addr;
 
 use ftl::mutex::Mutex;
 use ftl_types::error::ErrorCode;
-use ftl_types::nic::PROTO_IPV4;
-use ftl_types::nic::PROTO_TCP;
 
 use super::conn::TcpConn;
 use super::listener::TcpListener;
@@ -54,8 +52,8 @@ use crate::wait_queue::WaitQueue;
 
 enum State {
     Init {
-        local_ip: Ipv4Addr,
         bind_guard: Option<Arc<BindGuard>>,
+        reuse_port: bool,
     },
     Listener(Arc<TcpListener>),
     Conn(Arc<TcpConn>),
@@ -74,8 +72,8 @@ impl TcpSocket {
             tcpip,
             wait_queue,
             state: Mutex::new(State::Init {
-                local_ip: Ipv4Addr::UNSPECIFIED,
                 bind_guard: None,
+                reuse_port: false,
             }),
         }))
     }
@@ -98,8 +96,8 @@ impl TcpSocket {
     pub fn do_bind(&self, ip: Ipv4Addr, port: u16) -> Result<(), Errno> {
         let mut state = self.state.lock();
         let State::Init {
-            local_ip,
             bind_guard,
+            reuse_port,
         } = &mut *state
         else {
             return Err(Errno::EINVAL);
@@ -110,17 +108,8 @@ impl TcpSocket {
             return Err(Errno::EINVAL);
         }
 
-        *local_ip = ip;
-        if port == 0 {
-            return Ok(());
-        }
-
-        if self.tcpip.has_tcp_listener(port) {
-            // FIXME: Reserve the port, not just checking if it's in use.
-            return Err(Errno::EADDRINUSE);
-        }
-
-        *bind_guard = Some(self.tcpip.bind_port(PROTO_IPV4 | PROTO_TCP, ip, port)?);
+        // FIXME: Reserve the port, not just checking if it's in use.
+        *bind_guard = Some(self.tcpip.bind_tcp(ip, port, *reuse_port)?);
         Ok(())
     }
 
@@ -133,12 +122,12 @@ impl TcpSocket {
         let mut state = self.state.lock();
         match &mut *state {
             State::Init {
-                local_ip,
                 bind_guard,
+                reuse_port,
             } => {
                 let bind_guard = match bind_guard {
                     Some(bind_guard) => bind_guard.clone(),
-                    None => self.tcpip.alloc_tcp_port(*local_ip)?,
+                    None => self.tcpip.bind_tcp(Ipv4Addr::UNSPECIFIED, 0, *reuse_port)?,
                 };
                 let listener = TcpListener::new(
                     self.tcpip.clone(),
@@ -223,7 +212,13 @@ impl FileLike for TcpSocket {
                 Ok(())
             }
             (SOL_SOCKET, SO_KEEPALIVE) => Ok(()),
-            (SOL_SOCKET, SO_REUSEPORT) => Ok(()),
+            (SOL_SOCKET, SO_REUSEPORT) => {
+                let value = optval.read_as::<c_int>()?;
+                if let State::Init { reuse_port, .. } = &mut *self.state.lock() {
+                    *reuse_port = value != 0;
+                }
+                Ok(())
+            }
             (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (SOL_SOCKET, SO_LINGER) => {
                 let conn = self.as_conn()?;
@@ -281,20 +276,10 @@ impl FileLike for TcpSocket {
     fn local_addr(&self) -> Result<SockAddr, Errno> {
         match &*self.state.lock() {
             State::Init {
-                local_ip,
                 bind_guard: Some(bind_guard),
-            } => {
-                Ok(SockAddr::Inet {
-                    ip: local_ip.to_bits(),
-                    port: bind_guard.port(),
-                })
-            }
-            State::Init { local_ip, .. } => {
-                Ok(SockAddr::Inet {
-                    ip: local_ip.to_bits(),
-                    port: 0,
-                })
-            }
+                ..
+            } => Ok(bind_guard.local_addr()),
+            State::Init { .. } => Ok(SockAddr::Inet { ip: 0, port: 0 }),
             State::Listener(listener) => Ok(listener.local_addr()),
             State::Conn(conn) => Ok(conn.local_addr()),
         }

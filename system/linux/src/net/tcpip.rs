@@ -26,11 +26,13 @@ use super::tcp::Segment;
 use super::tcp::TcpConn;
 use super::tcp::TcpFlags;
 use super::tcp::TcpListener;
+use super::tcp::TcpListenerMap;
 use super::tcp::TcpPacketInfo;
 use super::tcp::TcpSocket;
 use super::udp::HeaderBuilder as UdpHeaderBuilder;
 use super::udp::RxQueue;
 use super::udp::UdpPacketInfo;
+use super::udp::UdpPortMap;
 use super::udp::UdpSocket;
 use crate::types::errno::Errno;
 use crate::types::sys::socket::SockAddr;
@@ -102,6 +104,10 @@ pub struct BindGuard {
 }
 
 impl BindGuard {
+    pub fn ip(&self) -> Ipv4Addr {
+        self.ip
+    }
+
     pub fn port(&self) -> u16 {
         self.rule.port_min
     }
@@ -130,8 +136,8 @@ impl Drop for BindGuard {
 
 struct Mutable {
     tcp_conns: HashMap<TcpConnKey, Arc<TcpConn>>,
-    tcp_listeners: HashMap<u16, Arc<TcpListener>>,
-    udp_ports: HashMap<u16, Arc<RxQueue>>,
+    tcp_listeners: TcpListenerMap,
+    udp_ports: UdpPortMap,
     last_alloced_port: u16,
 }
 
@@ -158,8 +164,8 @@ impl TcpIp {
             port_max,
             mutable: Mutex::new(Mutable {
                 tcp_conns: HashMap::new(),
-                tcp_listeners: HashMap::new(),
-                udp_ports: HashMap::new(),
+                tcp_listeners: TcpListenerMap::new(),
+                udp_ports: UdpPortMap::new(),
                 last_alloced_port: port_min,
             }),
             rx_buffers: Mutex::new(RxBuffers {
@@ -231,12 +237,7 @@ impl TcpIp {
         self.port_min <= port && port <= self.port_max
     }
 
-    pub fn bind_port(
-        &self,
-        protocols: u8,
-        ip: Ipv4Addr,
-        port: u16,
-    ) -> Result<Arc<BindGuard>, Errno> {
+    fn bind_port(&self, protocols: u8, ip: Ipv4Addr, port: u16) -> Result<Arc<BindGuard>, Errno> {
         let rule = RouteRule::new(protocols, port, port);
         if !ip.is_unspecified() || self.owns_port(port) {
             return Ok(Arc::new(BindGuard {
@@ -313,32 +314,22 @@ impl TcpIp {
     }
 
     pub fn add_tcp_listener(&self, port: u16, listener: Arc<TcpListener>) -> Result<(), ErrorCode> {
-        let mut mutable = self.mutable.lock();
-        if mutable.tcp_listeners.contains_key(&port) {
-            return Err(ErrorCode::AlreadyExists);
-        }
-
-        mutable.tcp_listeners.insert(port, listener);
-        Ok(())
-    }
-
-    pub fn has_tcp_listener(&self, port: u16) -> bool {
-        self.mutable.lock().tcp_listeners.contains_key(&port)
+        self.mutable.lock().tcp_listeners.add(port, listener)
     }
 
     fn alloc_port(
         &self,
-        mutable: &mut Mutable,
+        last_alloced_port: &mut u16,
         protocols: u8,
         ip: Ipv4Addr,
-        in_use: impl Fn(&Mutable, u16) -> bool,
+        in_use: impl Fn(u16) -> bool,
     ) -> Result<Arc<BindGuard>, Errno> {
         let num_ports = self.port_max - self.port_min + 1;
-        let start = mutable.last_alloced_port - self.port_min + 1;
+        let start = *last_alloced_port - self.port_min + 1;
         for i in 0..num_ports {
             let port = self.port_min + (start + i) % num_ports;
-            if !in_use(mutable, port) {
-                mutable.last_alloced_port = port;
+            if !in_use(port) {
+                *last_alloced_port = port;
                 return self.bind_port(protocols, ip, port);
             }
         }
@@ -346,42 +337,94 @@ impl TcpIp {
         Err(Errno::EADDRNOTAVAIL)
     }
 
-    pub fn alloc_tcp_port(&self, ip: Ipv4Addr) -> Result<Arc<BindGuard>, Errno> {
-        let mut mutable = self.mutable.lock();
-        self.alloc_port(&mut mutable, PROTO_IPV4 | PROTO_TCP, ip, |mutable, port| {
-            mutable.tcp_listeners.contains_key(&port)
-        })
+    /// Binds a port, or allocates one if `port` is zero.
+    fn bind(
+        &self,
+        last_alloced_port: &mut u16,
+        protocols: u8,
+        ip: Ipv4Addr,
+        port: u16,
+        in_use: impl Fn(u16) -> bool,
+    ) -> Result<Arc<BindGuard>, Errno> {
+        if port == 0 {
+            return self.alloc_port(last_alloced_port, protocols, ip, in_use);
+        }
+
+        if in_use(port) {
+            return Err(Errno::EADDRINUSE);
+        }
+
+        self.bind_port(protocols, ip, port)
+    }
+
+    pub fn bind_tcp(
+        &self,
+        ip: Ipv4Addr,
+        port: u16,
+        reuse_port: bool,
+    ) -> Result<Arc<BindGuard>, Errno> {
+        let mutable = &mut *self.mutable.lock();
+        let listeners = &mut mutable.tcp_listeners;
+        if reuse_port && let Some(bind_guard) = listeners.find_shared(ip, port) {
+            return Ok(bind_guard);
+        }
+
+        let bind_guard = self.bind(
+            &mut mutable.last_alloced_port,
+            PROTO_IPV4 | PROTO_TCP,
+            ip,
+            port,
+            |port| listeners.is_bound(port),
+        )?;
+
+        if reuse_port {
+            listeners.share(&bind_guard);
+        }
+
+        Ok(bind_guard)
     }
 
     pub fn bind_udp(
         &self,
-        local_port: Option<u16>,
+        port: u16,
+        reuse_port: bool,
         rx_queue: Arc<RxQueue>,
     ) -> Result<Arc<BindGuard>, Errno> {
-        let mut mutable = self.mutable.lock();
-        let bind_guard = match local_port {
-            Some(port) if port != 0 => {
-                if mutable.udp_ports.contains_key(&port) {
-                    return Err(Errno::EADDRINUSE);
-                }
+        let mutable = &mut *self.mutable.lock();
+        let udp_ports = &mut mutable.udp_ports;
+        if reuse_port && let Some(bind_guard) = udp_ports.find_shared(port) {
+            udp_ports.add(port, rx_queue)?;
+            return Ok(bind_guard);
+        }
 
-                self.bind_port(PROTO_IPV4 | PROTO_UDP, Ipv4Addr::UNSPECIFIED, port)?
-            }
-            _ => {
-                self.alloc_port(
-                    &mut mutable,
-                    PROTO_IPV4 | PROTO_UDP,
-                    Ipv4Addr::UNSPECIFIED,
-                    |mutable, port| mutable.udp_ports.contains_key(&port),
-                )?
-            }
-        };
-        mutable.udp_ports.insert(bind_guard.port(), rx_queue);
+        let bind_guard = self.bind(
+            &mut mutable.last_alloced_port,
+            PROTO_IPV4 | PROTO_UDP,
+            Ipv4Addr::UNSPECIFIED,
+            port,
+            |port| udp_ports.is_bound(port),
+        )?;
+
+        udp_ports.add(bind_guard.port(), rx_queue)?;
+        if reuse_port {
+            udp_ports.share(&bind_guard);
+        }
+
         Ok(bind_guard)
     }
 
-    pub fn unbind_udp(&self, port: u16) {
-        self.mutable.lock().udp_ports.remove(&port);
+    pub fn connect_udp(
+        &self,
+        port: u16,
+        remote: Endpoint,
+        rx_queue: Arc<RxQueue>,
+    ) -> Result<(), Errno> {
+        let mut mutable = self.mutable.lock();
+        mutable.udp_ports.connect(port, remote, rx_queue)
+    }
+
+    pub fn unbind_udp(&self, port: u16, rx_queue: &RxQueue) {
+        self.mutable.lock().udp_ports.remove(port, rx_queue);
     }
 
     pub fn send_udp(
@@ -408,7 +451,8 @@ impl TcpIp {
         let mut iss = [0; 4];
         crate::random::read(&mut iss)?;
 
-        let mut mutable = self.mutable.lock();
+        let mut guard = self.mutable.lock();
+        let mutable = &mut *guard;
         let bind_guard = match bind_guard {
             Some(bind_guard) => {
                 let key = TcpConnKey::new(bind_guard.port(), remote);
@@ -420,10 +464,10 @@ impl TcpIp {
             }
             None => {
                 self.alloc_port(
-                    &mut mutable,
+                    &mut mutable.last_alloced_port,
                     PROTO_IPV4 | PROTO_TCP,
                     Ipv4Addr::UNSPECIFIED,
-                    |mutable, port| {
+                    |port| {
                         mutable
                             .tcp_conns
                             .contains_key(&TcpConnKey::new(port, remote))
@@ -445,7 +489,7 @@ impl TcpIp {
         mutable
             .tcp_conns
             .insert(TcpConnKey::new(local_port, remote), conn.clone());
-        drop(mutable);
+        drop(guard);
 
         // Start handshake.
         conn.start_active();
@@ -491,8 +535,8 @@ impl TcpIp {
         }
     }
 
-    pub fn unbind_tcp_listener(&self, port: u16) {
-        self.mutable.lock().tcp_listeners.remove(&port);
+    pub fn unbind_tcp_listener(&self, port: u16, listener: &TcpListener) {
+        self.mutable.lock().tcp_listeners.remove(port, listener);
     }
 
     pub fn handle_rx(&self) {
@@ -529,24 +573,33 @@ impl TcpIp {
         };
 
         let mutable = self.mutable.lock();
+
+        // Search for an established connection.
         let conn = mutable
             .tcp_conns
             .get(&TcpConnKey::new(pkt.local_port, remote))
             .cloned();
-        let listener = mutable
-            .tcp_listeners
-            .get(&pkt.local_port)
-            .filter(|listener| listener.accepts(pkt.local_ip))
-            .cloned();
-        drop(mutable);
 
         if let Some(conn) = conn {
+            drop(mutable);
             conn.handle_rx(&pkt, payload);
-        } else if let Some(listener) = listener {
-            listener.handle_rx(&pkt, payload);
-        } else {
-            self.send_rst(&pkt);
+            return;
         }
+
+        // This packet is not for an established connection. Try routing it to
+        // a listener.
+        let listener = mutable.tcp_listeners.route(pkt.local_port, remote);
+        drop(mutable);
+
+        if let Some(listener) = listener
+            && listener.accepts(pkt.local_ip)
+        {
+            listener.handle_rx(&pkt, payload);
+            return;
+        }
+
+        // No sockets are interested in this packet. Send a RST.
+        self.send_rst(&pkt);
     }
 
     fn handle_udp_rx(&self, header: &[u8], payload: &[u8]) {
@@ -556,7 +609,10 @@ impl TcpIp {
             return;
         };
 
-        let rx_queue = self.mutable.lock().udp_ports.get(&pkt.local_port).cloned();
+        let mutable = self.mutable.lock();
+        let rx_queue = mutable.udp_ports.route(pkt.local_port, pkt.remote);
+        drop(mutable);
+
         if let Some(rx_queue) = rx_queue {
             rx_queue.handle_rx(pkt.remote, payload);
         }

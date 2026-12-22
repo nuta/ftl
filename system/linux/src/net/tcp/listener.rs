@@ -100,6 +100,14 @@ impl TcpListener {
         self.wait_queue.notify(Some(POLLIN));
     }
 
+    pub fn shares_port_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.bind_guard, &other.bind_guard)
+    }
+
+    pub fn has_handshake(&self, remote: Endpoint) -> bool {
+        self.mutable.lock().find_handshake(remote).is_some()
+    }
+
     pub fn accepts(&self, ip: u32) -> bool {
         self.bind_guard.accepts(ip)
     }
@@ -245,6 +253,8 @@ impl TcpListener {
             let mut mutable = self.mutable.lock();
             let Some(index) = mutable.find_handshake(remote) else {
                 // No handshake with this peer.
+                drop(mutable);
+                self.tcpip.send_rst(pkt);
                 return;
             };
 
@@ -322,6 +332,6 @@ impl TcpListener {
         }
 
         // Unbind the listening port.
-        self.tcpip.unbind_tcp_listener(self.bind_guard.port());
+        self.tcpip.unbind_tcp_listener(self.bind_guard.port(), self);
     }
 }
