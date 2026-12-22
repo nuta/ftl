@@ -26,6 +26,7 @@ mod x64 {
     pub const SYS_FCHOWNAT: usize = 260;
     pub const SYS_NEWFSTATAT: usize = 262;
     pub const SYS_UNLINKAT: usize = 263;
+    pub const SYS_READLINKAT: usize = 267;
     pub const SYS_LINKAT: usize = 265;
     pub const SYS_FCHMODAT: usize = 268;
     pub const SYS_UTIMENSAT: usize = 280;
@@ -159,6 +160,7 @@ mod arm64 {
     pub const SYS_FCHOWNAT: usize = 54;
     pub const SYS_NEWFSTATAT: usize = 79;
     pub const SYS_UNLINKAT: usize = 35;
+    pub const SYS_READLINKAT: usize = 78;
     pub const SYS_LINKAT: usize = 37;
     pub const SYS_FCHMODAT: usize = 53;
     pub const SYS_UTIMENSAT: usize = 88;

@@ -82,6 +82,7 @@ mod pselect6;
 mod pwrite64;
 mod read;
 mod readlink;
+mod readlinkat;
 mod readv;
 mod recvfrom;
 mod recvmsg;
@@ -210,6 +211,7 @@ use self::pselect6::sys_pselect6;
 use self::pwrite64::sys_pwrite64;
 use self::read::sys_read;
 use self::readlink::sys_readlink;
+use self::readlinkat::sys_readlinkat;
 use self::readv::sys_readv;
 use self::recvfrom::sys_recvfrom;
 use self::recvmsg::sys_recvmsg;
@@ -350,6 +352,7 @@ use crate::types::sys::syscall::SYS_PSELECT6;
 use crate::types::sys::syscall::SYS_PWRITE64;
 use crate::types::sys::syscall::SYS_READ;
 use crate::types::sys::syscall::SYS_READLINK;
+use crate::types::sys::syscall::SYS_READLINKAT;
 use crate::types::sys::syscall::SYS_READV;
 use crate::types::sys::syscall::SYS_RECVFROM;
 use crate::types::sys::syscall::SYS_RECVMSG;
@@ -570,6 +573,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             )
         }
         SYS_READLINK => sys_readlink(current, UserCStr::new(arg0), arg1, arg2),
+        SYS_READLINKAT => {
+            sys_readlinkat(
+                current,
+                arg0 as c_int,
+                UserCStr::new(arg1),
+                arg2,
+                frame.arg3(),
+            )
+        }
         SYS_CLOSE => sys_close(current, arg0 as c_int),
         SYS_CHDIR => sys_chdir(current, UserCStr::new(arg0)),
         SYS_FCHDIR => sys_fchdir(current, arg0 as c_int),
