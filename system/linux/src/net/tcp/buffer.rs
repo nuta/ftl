@@ -50,9 +50,12 @@ impl TcpBuffer {
         self.bytes.truncate(len);
     }
 
+    pub fn peek_into(&self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+        buf.write_from_deque(&self.bytes, self.readable_len())
+    }
+
     pub fn read_into(&mut self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
-        let len = self.readable_len();
-        let n = buf.write_from_deque(&self.bytes, len)?;
+        let n = self.peek_into(buf)?;
         self.consume(n);
         Ok(n)
     }

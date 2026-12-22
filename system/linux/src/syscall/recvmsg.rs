@@ -3,14 +3,11 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
 use crate::types::errno::Errno;
-use crate::types::sys::socket::MSG_DONTWAIT;
-use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MsgHdr;
 use crate::user::UserBufMut;
 use crate::user::UserPtr;
 use crate::vfs::Context;
-
-const SUPPORTED_FLAGS: c_int = MSG_DONTWAIT | MSG_NOSIGNAL;
+use crate::vfs::RecvFlags;
 
 pub fn sys_recvmsg(
     current: &Thread,
@@ -18,10 +15,7 @@ pub fn sys_recvmsg(
     msg: UserPtr<MsgHdr>,
     flags: c_int,
 ) -> Result<SyscallResult, Errno> {
-    if flags & !SUPPORTED_FLAGS != 0 {
-        return Err(Errno::EINVAL);
-    }
-
+    let flags = RecvFlags::from_raw(flags)?;
     let mut hdr = msg.read()?;
 
     let process = current.process();

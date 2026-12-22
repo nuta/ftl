@@ -15,6 +15,9 @@ use crate::types::c_ulong;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::types::sys::socket::MSG_DONTWAIT;
+use crate::types::sys::socket::MSG_NOSIGNAL;
+use crate::types::sys::socket::MSG_PEEK;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::Stat;
 use crate::user::UserBuf;
@@ -169,6 +172,33 @@ impl<'a> Context<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct RecvFlags(c_int);
+
+impl RecvFlags {
+    const SUPPORTED: c_int = MSG_PEEK | MSG_DONTWAIT | MSG_NOSIGNAL;
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub fn from_raw(raw: c_int) -> Result<Self, Errno> {
+        if raw & !Self::SUPPORTED != 0 {
+            return Err(Errno::EINVAL);
+        }
+
+        Ok(Self(raw))
+    }
+
+    pub const fn peek(self) -> bool {
+        self.0 & MSG_PEEK != 0
+    }
+
+    pub const fn dontwait(self) -> bool {
+        self.0 & MSG_DONTWAIT != 0
+    }
+}
+
 pub trait FileLike: Send + Sync {
     fn fs(&self) -> &dyn FileSystem;
 
@@ -212,7 +242,7 @@ pub trait FileLike: Send + Sync {
         &self,
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
-        flags: c_int,
+        flags: RecvFlags,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
         let _ = (ctx, buf, flags, nonblocking);

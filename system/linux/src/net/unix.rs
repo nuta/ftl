@@ -27,6 +27,7 @@ use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
+use crate::vfs::RecvFlags;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::WaitQueue;
 
@@ -71,7 +72,7 @@ impl Buffer {
     }
 
     /// Reads from the buffer. Returns `EAGAIN` if empty.
-    fn read(&mut self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+    fn read(&mut self, buf: &mut UserBufMut<'_>, flags: RecvFlags) -> Result<usize, Errno> {
         match self {
             Self::Stream(bytes) => {
                 if bytes.is_empty() {
@@ -79,7 +80,10 @@ impl Buffer {
                 }
 
                 let n = buf.write_from_deque(bytes, bytes.len())?;
-                bytes.drain(..n);
+                if !flags.peek() {
+                    bytes.drain(..n);
+                }
+
                 Ok(n)
             }
             Self::SeqPacket {
@@ -92,8 +96,11 @@ impl Buffer {
 
                 // Discard the rest of the message if `buf` is too short.
                 let n = buf.write(message)?;
-                *total_len -= message.len();
-                messages.pop_front();
+                if !flags.peek() {
+                    *total_len -= message.len();
+                    messages.pop_front();
+                }
+
                 Ok(n)
             }
         }
@@ -159,9 +166,9 @@ impl Stream {
     }
 
     /// Reads from the stream. Returns 0 on EOF, or `EAGAIN` if empty.
-    fn try_read(&self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+    fn try_read(&self, buf: &mut UserBufMut<'_>, flags: RecvFlags) -> Result<usize, Errno> {
         let mut mutable = self.mutable.lock();
-        match mutable.buffer.read(buf) {
+        match mutable.buffer.read(buf, flags) {
             Err(Errno::EAGAIN) => {}
             result => return result,
         }
@@ -362,6 +369,7 @@ impl UnixSocket {
         &self,
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
+        flags: RecvFlags,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
         let conn = self.conn()?;
@@ -371,10 +379,13 @@ impl UnixSocket {
 
         let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
-            match conn.rx.try_read(buf) {
+            match conn.rx.try_read(buf, flags) {
                 Ok(n) => {
                     drop(sleep_guard);
-                    conn.peer_wait_queue.notify(Some(POLLOUT));
+                    if !flags.peek() {
+                        conn.peer_wait_queue.notify(Some(POLLOUT));
+                    }
+
                     return Ok(n);
                 }
                 Err(Errno::EAGAIN) => {}
@@ -687,11 +698,11 @@ impl FileLike for UnixSocket {
         &self,
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
-        _flags: c_int,
+        flags: RecvFlags,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
         let addr = self.peer_addr()?;
-        let n = self.do_read(ctx, buf, nonblocking)?;
+        let n = self.do_read(ctx, buf, flags, nonblocking)?;
         Ok((n, addr))
     }
 
@@ -720,7 +731,7 @@ impl FileLike for UnixSocket {
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        self.do_read(ctx, buf, nonblocking)
+        self.do_read(ctx, buf, RecvFlags::empty(), nonblocking)
     }
 
     fn write(

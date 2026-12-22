@@ -1,6 +1,5 @@
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
-use alloc::vec::Vec;
 
 use ftl::mutex::Mutex;
 
@@ -10,9 +9,10 @@ use crate::wait_queue::WaitQueue;
 
 const MAX_DATAGRAMS: usize = 64;
 
+#[derive(Clone)]
 pub struct Datagram {
     pub src: Endpoint,
-    pub payload: Vec<u8>,
+    pub payload: Arc<[u8]>,
 }
 
 struct Mutable {
@@ -48,7 +48,7 @@ impl RxQueue {
 
         mutable.datagrams.push_back(Datagram {
             src,
-            payload: payload.to_vec(),
+            payload: payload.into(),
         });
         drop(mutable);
 
@@ -70,6 +70,10 @@ impl RxQueue {
 
     pub fn pop(&self) -> Option<Datagram> {
         self.mutable.lock().datagrams.pop_front()
+    }
+
+    pub fn peek(&self) -> Option<Datagram> {
+        self.mutable.lock().datagrams.front().cloned()
     }
 
     pub fn is_empty(&self) -> bool {

@@ -39,6 +39,7 @@ use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
+use crate::vfs::RecvFlags;
 use crate::wait_queue::WaitQueue;
 
 // TODO: Should we make this configurable?
@@ -755,6 +756,7 @@ impl TcpConn {
         &self,
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
+        flags: RecvFlags,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
         if buf.is_empty() {
@@ -773,6 +775,10 @@ impl TcpConn {
             }
 
             if !mutable.rx_buffer.is_empty() {
+                if flags.peek() {
+                    return mutable.rx_buffer.peek_into(buf);
+                }
+
                 let was_window_small = mutable.rx_buffer.writable_len() < TCP_BUFFER_SIZE / 2;
                 let len = mutable.rx_buffer.read_into(buf)?;
 
@@ -891,11 +897,10 @@ impl FileLike for TcpConn {
         &self,
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
-        _flags: c_int,
+        flags: RecvFlags,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
-        // TODO: Implement flags
-        let n = self.recv(ctx, buf, nonblocking)?;
+        let n = self.recv(ctx, buf, flags, nonblocking)?;
         let addr = self.peer_addr()?;
         Ok((n, addr))
     }
@@ -907,7 +912,7 @@ impl FileLike for TcpConn {
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        self.recv(ctx, buf, nonblocking)
+        self.recv(ctx, buf, RecvFlags::empty(), nonblocking)
     }
 
     fn sendmsg(

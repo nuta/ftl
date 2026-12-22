@@ -29,6 +29,7 @@ use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
+use crate::vfs::RecvFlags;
 use crate::wait_queue::WaitQueue;
 
 const MAX_PAYLOAD_LEN: usize = 1500 - 20 - 8;
@@ -121,11 +122,22 @@ impl UdpSocket {
         Some(now + timeout)
     }
 
-    fn recv(&self, ctx: Context<'_>, nonblocking: bool) -> Result<Datagram, Errno> {
+    fn recv(
+        &self,
+        ctx: Context<'_>,
+        flags: RecvFlags,
+        nonblocking: bool,
+    ) -> Result<Datagram, Errno> {
         let deadline = self.get_recv_deadline(MonoTime::now());
         let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
-            if let Some(datagram) = self.rx_queue.pop() {
+            let datagram = if flags.peek() {
+                self.rx_queue.peek()
+            } else {
+                self.rx_queue.pop()
+            };
+
+            if let Some(datagram) = datagram {
                 return Ok(datagram);
             }
 
@@ -245,10 +257,10 @@ impl FileLike for UdpSocket {
         &self,
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
-        _flags: c_int,
+        flags: RecvFlags,
         nonblocking: bool,
     ) -> Result<(usize, SockAddr), Errno> {
-        let datagram = self.recv(ctx, nonblocking)?;
+        let datagram = self.recv(ctx, flags, nonblocking)?;
         let n = buf.write(&datagram.payload)?;
         let addr = SockAddr::Inet {
             ip: datagram.src.ip,
@@ -275,7 +287,7 @@ impl FileLike for UdpSocket {
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        let datagram = self.recv(ctx, nonblocking)?;
+        let datagram = self.recv(ctx, RecvFlags::empty(), nonblocking)?;
         buf.write(&datagram.payload)
     }
 

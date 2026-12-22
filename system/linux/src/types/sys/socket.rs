@@ -40,6 +40,7 @@ pub const SO_BROADCAST: c_int = 6;
 pub const SO_LINGER: c_int = 13;
 pub const SO_RCVTIMEO: c_int = 20;
 
+pub const MSG_PEEK: c_int = 0x2;
 pub const MSG_DONTWAIT: c_int = 0x40;
 pub const MSG_NOSIGNAL: c_int = 0x4000;
 
