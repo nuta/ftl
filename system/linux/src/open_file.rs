@@ -20,6 +20,7 @@ use crate::types::off_t;
 use crate::types::sys::fcntl::O_APPEND;
 use crate::types::sys::fcntl::O_NONBLOCK;
 use crate::types::sys::socket::MSG_DONTWAIT;
+use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::SockAddr;
 use crate::types::unistd::SEEK_CUR;
 use crate::types::unistd::SEEK_END;
@@ -272,7 +273,19 @@ impl OpenFile {
         flags: c_int,
     ) -> Result<usize, Errno> {
         let nonblocking = self.nonblocking() || flags & MSG_DONTWAIT != 0;
-        self.file.sendmsg(ctx, buf, dest, flags, nonblocking)
+        match self.file.sendmsg(ctx, buf, dest, flags, nonblocking) {
+            Ok(n) => Ok(n),
+            Err(Errno::EPIPE) => {
+                if flags & MSG_NOSIGNAL == 0
+                    && let Some(thread) = ctx.thread()
+                {
+                    let _ = thread.queue_signal(Signal::PIPE);
+                }
+
+                Err(Errno::EPIPE)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn connect(&self, ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
