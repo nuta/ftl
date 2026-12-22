@@ -66,7 +66,7 @@ function archQemuArgs(memory: number | undefined, accel: Accel): string[] {
                 "qemu-system-x86_64",
                 "-m", `${memory ?? 32}`,
                 "-machine", "microvm,acpi=off",
-                "-cpu", "qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp",
+                "-cpu", "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp",
                 "-kernel", "ftl.elf",
                 "-device", "isa-debug-exit,iobase=0x501,iosize=0x04",
             ];

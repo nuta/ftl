@@ -18,7 +18,7 @@ case "$ARCH" in
   x64)
     qemu=qemu-system-x86_64
     qemuflags+=(-machine microvm,acpi=off)
-    qemuflags+=(-cpu qemu64,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp)
+    qemuflags+=(-cpu qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+fsgsbase,+xsave,+xsaveopt,+smep,+smap,+rdrand,+rdtscp)
     qemuflags+=(-kernel ftl.elf -initrd system.elf)
     qemuflags+=(-device isa-debug-exit,iobase=0x501,iosize=0x04)
     ;;
