@@ -34,6 +34,7 @@ use crate::vfs::FileLockHolder;
 use crate::vfs::FileLockMode;
 use crate::vfs::INode;
 use crate::vfs::RecvFlags;
+use crate::vfs::RecvLen;
 
 enum PosLock<'a> {
     Seekable(MutexGuard<'a, usize>),
@@ -260,7 +261,7 @@ impl OpenFile {
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
-    ) -> Result<(usize, SockAddr), Errno> {
+    ) -> Result<(RecvLen, SockAddr), Errno> {
         let nonblocking = self.nonblocking() || flags.dontwait();
         self.file.recvmsg(ctx, buf, flags, nonblocking)
     }

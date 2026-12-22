@@ -60,6 +60,7 @@ use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::RecvFlags;
+use crate::vfs::RecvLen;
 use crate::wait_queue::WaitQueue;
 
 // TODO: Should we make this configurable?
@@ -910,10 +911,14 @@ impl FileLike for TcpConn {
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
         nonblocking: bool,
-    ) -> Result<(usize, SockAddr), Errno> {
+    ) -> Result<(RecvLen, SockAddr), Errno> {
         let n = self.recv(ctx, buf, flags, nonblocking)?;
+        let len = RecvLen {
+            copied_len: n,
+            message_len: n,
+        };
         let addr = self.peer_addr()?;
-        Ok((n, addr))
+        Ok((len, addr))
     }
 
     fn read(

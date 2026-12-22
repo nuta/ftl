@@ -18,6 +18,7 @@ use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::MSG_PEEK;
+use crate::types::sys::socket::MSG_TRUNC;
 use crate::types::sys::socket::SockAddr;
 use crate::types::sys::stat::Stat;
 use crate::user::UserBuf;
@@ -176,7 +177,7 @@ impl<'a> Context<'a> {
 pub struct RecvFlags(c_int);
 
 impl RecvFlags {
-    const SUPPORTED: c_int = MSG_PEEK | MSG_DONTWAIT | MSG_NOSIGNAL;
+    const SUPPORTED: c_int = MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT | MSG_NOSIGNAL;
 
     pub const fn empty() -> Self {
         Self(0)
@@ -194,9 +195,22 @@ impl RecvFlags {
         self.0 & MSG_PEEK != 0
     }
 
+    pub const fn trunc(self) -> bool {
+        self.0 & MSG_TRUNC != 0
+    }
+
     pub const fn dontwait(self) -> bool {
         self.0 & MSG_DONTWAIT != 0
     }
+}
+
+/// The lengths of a received message. `copied_len < message_len` if the
+/// message was truncated (`MSG_TRUNC`).
+pub struct RecvLen {
+    /// The number of bytes actually copied to the buffer.
+    pub copied_len: usize,
+    /// The total length of the message.
+    pub message_len: usize,
 }
 
 pub trait FileLike: Send + Sync {
@@ -244,7 +258,7 @@ pub trait FileLike: Send + Sync {
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
         nonblocking: bool,
-    ) -> Result<(usize, SockAddr), Errno> {
+    ) -> Result<(RecvLen, SockAddr), Errno> {
         let _ = (ctx, buf, flags, nonblocking);
         Err(Errno::ENOTSOCK)
     }

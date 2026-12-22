@@ -34,6 +34,7 @@ use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::RecvFlags;
+use crate::vfs::RecvLen;
 use crate::vfs::addr_as_ino;
 use crate::wait_queue::WaitQueue;
 
@@ -78,7 +79,7 @@ impl Buffer {
     }
 
     /// Reads from the buffer. Returns `EAGAIN` if empty.
-    fn read(&mut self, buf: &mut UserBufMut<'_>, flags: RecvFlags) -> Result<usize, Errno> {
+    fn read(&mut self, buf: &mut UserBufMut<'_>, flags: RecvFlags) -> Result<RecvLen, Errno> {
         match self {
             Self::Stream(bytes) => {
                 if bytes.is_empty() {
@@ -90,7 +91,10 @@ impl Buffer {
                     bytes.drain(..n);
                 }
 
-                Ok(n)
+                Ok(RecvLen {
+                    copied_len: n,
+                    message_len: n,
+                })
             }
             Self::SeqPacket {
                 messages,
@@ -101,13 +105,16 @@ impl Buffer {
                 };
 
                 // Discard the rest of the message if `buf` is too short.
-                let n = buf.write(message)?;
+                let len = RecvLen {
+                    copied_len: buf.write(message)?,
+                    message_len: message.len(),
+                };
                 if !flags.peek() {
-                    *total_len -= message.len();
+                    *total_len -= len.message_len;
                     messages.pop_front();
                 }
 
-                Ok(n)
+                Ok(len)
             }
         }
     }
@@ -172,7 +179,7 @@ impl Stream {
     }
 
     /// Reads from the stream. Returns 0 on EOF, or `EAGAIN` if empty.
-    fn try_read(&self, buf: &mut UserBufMut<'_>, flags: RecvFlags) -> Result<usize, Errno> {
+    fn try_read(&self, buf: &mut UserBufMut<'_>, flags: RecvFlags) -> Result<RecvLen, Errno> {
         let mut mutable = self.mutable.lock();
         match mutable.buffer.read(buf, flags) {
             Err(Errno::EAGAIN) => {}
@@ -180,7 +187,10 @@ impl Stream {
         }
 
         if !mutable.writer_open || !mutable.reader_open {
-            return Ok(0);
+            return Ok(RecvLen {
+                copied_len: 0,
+                message_len: 0,
+            });
         }
 
         Err(Errno::EAGAIN)
@@ -389,22 +399,18 @@ impl UnixSocket {
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
         nonblocking: bool,
-    ) -> Result<usize, Errno> {
+    ) -> Result<RecvLen, Errno> {
         let conn = self.conn()?;
-        if buf.remaining() == 0 {
-            return Ok(0);
-        }
-
         let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             match conn.rx.try_read(buf, flags) {
-                Ok(n) => {
+                Ok(len) => {
                     drop(sleep_guard);
                     if !flags.peek() {
                         conn.peer_wait_queue.notify(Some(POLLOUT));
                     }
 
-                    return Ok(n);
+                    return Ok(len);
                 }
                 Err(Errno::EAGAIN) => {}
                 Err(err) => return Err(err),
@@ -723,10 +729,10 @@ impl FileLike for UnixSocket {
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
         nonblocking: bool,
-    ) -> Result<(usize, SockAddr), Errno> {
+    ) -> Result<(RecvLen, SockAddr), Errno> {
         let addr = self.peer_addr()?;
-        let n = self.do_read(ctx, buf, flags, nonblocking)?;
-        Ok((n, addr))
+        let len = self.do_read(ctx, buf, flags, nonblocking)?;
+        Ok((len, addr))
     }
 
     fn getsockopt(&self, level: c_int, optname: c_int) -> Result<c_int, Errno> {
@@ -762,7 +768,12 @@ impl FileLike for UnixSocket {
         _pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
-        self.do_read(ctx, buf, RecvFlags::empty(), nonblocking)
+        if buf.remaining() == 0 {
+            return Ok(0);
+        }
+
+        let len = self.do_read(ctx, buf, RecvFlags::empty(), nonblocking)?;
+        Ok(len.copied_len)
     }
 
     fn write(

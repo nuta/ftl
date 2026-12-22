@@ -49,6 +49,7 @@ use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::RecvFlags;
+use crate::vfs::RecvLen;
 use crate::wait_queue::WaitQueue;
 
 enum State {
@@ -326,7 +327,7 @@ impl FileLike for TcpSocket {
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
         nonblocking: bool,
-    ) -> Result<(usize, SockAddr), Errno> {
+    ) -> Result<(RecvLen, SockAddr), Errno> {
         self.as_conn()?.recvmsg(ctx, buf, flags, nonblocking)
     }
 

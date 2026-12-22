@@ -3,6 +3,7 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
 use crate::types::errno::Errno;
+use crate::types::sys::socket::MSG_TRUNC;
 use crate::types::sys::socket::MsgHdr;
 use crate::user::UserBufMut;
 use crate::user::UserPtr;
@@ -25,16 +26,25 @@ pub fn sys_recvmsg(
     };
 
     let mut buf = UserBufMut::new_iovecs(hdr.msg_iov.addr(), hdr.msg_iovlen)?;
-    let (n, addr) = file.recvmsg(Context::from_thread(current, &process), &mut buf, flags)?;
+    let (len, addr) = file.recvmsg(Context::from_thread(current, &process), &mut buf, flags)?;
 
     if !hdr.msg_name.is_null() {
-        let len = addr.write_to(hdr.msg_name.addr(), hdr.msg_namelen as usize)?;
-        hdr.msg_namelen = len as u32;
+        let name_len = addr.write_to(hdr.msg_name.addr(), hdr.msg_namelen as usize)?;
+        hdr.msg_namelen = name_len as u32;
     }
 
     hdr.msg_controllen = 0;
-    hdr.msg_flags = 0;
+    hdr.msg_flags = if len.message_len > len.copied_len {
+        MSG_TRUNC
+    } else {
+        0
+    };
     msg.write(&hdr)?;
 
+    let n = if flags.trunc() {
+        len.message_len
+    } else {
+        len.copied_len
+    };
     Ok(SyscallResult::Done(n as c_long))
 }

@@ -28,10 +28,15 @@ pub fn sys_recvfrom(
         fd_table.get(fd)?.clone()
     };
 
-    let (n, addr) = file.recvmsg(Context::from_thread(current, &process), &mut buf, flags)?;
+    let (len, addr) = file.recvmsg(Context::from_thread(current, &process), &mut buf, flags)?;
     if !src_addr.is_null() {
         write_sockaddr(src_addr, addr_len, &addr)?;
     }
 
+    let n = if flags.trunc() {
+        len.message_len
+    } else {
+        len.copied_len
+    };
     Ok(SyscallResult::Done(n as c_long))
 }

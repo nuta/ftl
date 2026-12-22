@@ -45,6 +45,7 @@ use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::RecvFlags;
+use crate::vfs::RecvLen;
 use crate::wait_queue::WaitQueue;
 
 const MAX_PAYLOAD_LEN: usize = 1500 - 20 - 8;
@@ -287,14 +288,18 @@ impl FileLike for UdpSocket {
         buf: &mut UserBufMut<'_>,
         flags: RecvFlags,
         nonblocking: bool,
-    ) -> Result<(usize, SockAddr), Errno> {
+    ) -> Result<(RecvLen, SockAddr), Errno> {
         let datagram = self.recv(ctx, flags, nonblocking)?;
-        let n = buf.write(&datagram.payload)?;
+        let copied_len = buf.write(&datagram.payload)?;
+        let len = RecvLen {
+            copied_len,
+            message_len: datagram.payload.len(),
+        };
         let addr = SockAddr::Inet {
             ip: datagram.src.ip,
             port: datagram.src.port,
         };
-        Ok((n, addr))
+        Ok((len, addr))
     }
 
     fn sendmsg(

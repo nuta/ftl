@@ -59,6 +59,7 @@ pub const SO_PROTOCOL: c_int = 38;
 pub const SO_DOMAIN: c_int = 39;
 
 pub const MSG_PEEK: c_int = 0x2;
+pub const MSG_TRUNC: c_int = 0x20;
 pub const MSG_DONTWAIT: c_int = 0x40;
 pub const MSG_NOSIGNAL: c_int = 0x4000;
 
