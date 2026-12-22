@@ -25,6 +25,7 @@ use crate::types::sys::socket::IPPROTO_IP;
 use crate::types::sys::socket::IPPROTO_UDP;
 use crate::types::sys::socket::SO_BROADCAST;
 use crate::types::sys::socket::SO_DOMAIN;
+use crate::types::sys::socket::SO_ERROR;
 use crate::types::sys::socket::SO_PROTOCOL;
 use crate::types::sys::socket::SO_RCVBUF;
 use crate::types::sys::socket::SO_RCVTIMEO;
@@ -238,6 +239,7 @@ impl FileLike for UdpSocket {
 
     fn getsockopt(&self, level: c_int, optname: c_int) -> Result<c_int, Errno> {
         match (level, optname) {
+            (SOL_SOCKET, SO_ERROR) => Ok(0),
             (SOL_SOCKET, SO_DOMAIN) => Ok(AF_INET),
             (SOL_SOCKET, SO_TYPE) => Ok(SOCK_DGRAM),
             (SOL_SOCKET, SO_PROTOCOL) => Ok(IPPROTO_UDP),
