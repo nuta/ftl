@@ -42,10 +42,11 @@ interface QemuArgs {
     smp?: number;
     memory?: number;
     disk?: string;
+    stdio?: string;
     extra?: string[];
 }
 
-function buildCmdline(init: string, args: string[]): string {
+function buildCmdline(init: string, args: string[], stdio?: string): string {
     let cmdline = `ftl.run="${init}"`;
     for (const arg of args) {
         if (arg.includes('"')) {
@@ -53,6 +54,10 @@ function buildCmdline(init: string, args: string[]): string {
         }
 
         cmdline += ` ftl.arg="${arg}"`;
+    }
+
+    if (stdio) {
+        cmdline += ` ftl.stdio=${stdio}`;
     }
 
     return cmdline;
@@ -92,6 +97,7 @@ export function buildQemuArgs({
     smp = 1,
     memory,
     disk = "disk.img",
+    stdio,
     extra = [],
 }: QemuArgs) {
     return [
@@ -99,7 +105,7 @@ export function buildQemuArgs({
         "-accel", accel,
         "-smp", `${smp}`,
         "-initrd", "system.elf",
-        "-append", buildCmdline(init, args),
+        "-append", buildCmdline(init, args, stdio),
         "-nographic",
         "-serial", "mon:stdio",
         "--no-reboot",
@@ -119,6 +125,8 @@ export interface BootParams {
     smp?: number;
     memory?: number;
     disk?: string;
+    /** The `ip:port` to send stdout/stderr/exit status to (ftl.stdio). */
+    stdio?: string;
 }
 
 export async function boot(params: BootParams) {
@@ -143,6 +151,9 @@ export async function boot(params: BootParams) {
     qemu.exited.then(() => events.emit("update"));
 
     return {
+        get log() {
+            return output;
+        },
         async waitForLog(text: string) {
             while (!output.includes(text)) {
                 if (qemu.exitCode !== null) {
