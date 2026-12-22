@@ -205,9 +205,10 @@ impl Process {
         // Wake up the parent process blocked in vfork.
         mutable.has_execed = true;
         if let Some(parent) = &mutable.parent
-            && let Some(parent) = parent.upgrade() {
-                parent.child_exit.notify(None);
-            }
+            && let Some(parent) = parent.upgrade()
+        {
+            parent.child_exit.notify(None);
+        }
 
         Ok(())
     }

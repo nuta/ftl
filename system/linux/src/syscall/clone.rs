@@ -136,9 +136,10 @@ fn clone_process(
     let child = process.fork(current, frame, vm, stack, set_child_tid, clear_child_tid)?;
 
     if flags & CLONE_VFORK != 0
-        && let Err(err) = process.wait_for_vfork(current, &child) {
-            trace!("clone: failed to wait for vfork: {:?}", err);
-        }
+        && let Err(err) = process.wait_for_vfork(current, &child)
+    {
+        trace!("clone: failed to wait for vfork: {:?}", err);
+    }
 
     Ok(child.id())
 }
