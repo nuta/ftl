@@ -78,7 +78,7 @@ pub fn boot(mut bootinfo: BootInfo) {
 
     let now = crate::arch::monotime_read();
     let uptime = Duration::from_nanos(now.as_nanos());
-    trace!("kernel is ready ({} ms)", uptime.as_millis());
+    info!("kernel is ready ({} ms)", uptime.as_millis());
 }
 
 /// The entry point for secondary CPUs.

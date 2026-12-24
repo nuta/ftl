@@ -3,6 +3,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 pub fn main(_args: &[String]) -> ExitCode {
+    println!("\nWelcome to FTL (system/linux)\n");
+
     let stdin = std::io::stdin();
     let mut line = String::new();
     loop {
@@ -44,7 +46,7 @@ fn print_prompt() {
         Err(_) => "?".to_string(),
     };
 
-    print!("\x1b[1m[\x1b[34m{cwd}\x1b[39m]$\x1b[0m ");
+    print!("\x1b[1;34m{cwd}\x1b[39m $\x1b[0m ");
     let _ = std::io::stdout().flush();
 }
 
