@@ -110,6 +110,8 @@ mod socket;
 mod socketpair;
 mod stat;
 mod statx;
+mod symlink;
+mod symlinkat;
 mod sync;
 mod sysinfo;
 mod tgkill;
@@ -240,6 +242,8 @@ use self::socket::sys_socket;
 use self::socketpair::sys_socketpair;
 use self::stat::sys_stat;
 use self::statx::sys_statx;
+use self::symlink::sys_symlink;
+use self::symlinkat::sys_symlinkat;
 use self::sync::sys_sync;
 use self::sysinfo::sys_sysinfo;
 use self::tgkill::sys_tgkill;
@@ -382,6 +386,8 @@ use crate::types::sys::syscall::SYS_SOCKET;
 use crate::types::sys::syscall::SYS_SOCKETPAIR;
 use crate::types::sys::syscall::SYS_STAT;
 use crate::types::sys::syscall::SYS_STATX;
+use crate::types::sys::syscall::SYS_SYMLINK;
+use crate::types::sys::syscall::SYS_SYMLINKAT;
 use crate::types::sys::syscall::SYS_SYNC;
 use crate::types::sys::syscall::SYS_SYSINFO;
 use crate::types::sys::syscall::SYS_TGKILL;
@@ -508,6 +514,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_UNLINK => sys_unlink(current, UserCStr::new(arg0)),
         SYS_UNLINKAT => sys_unlinkat(current, arg0 as c_int, UserCStr::new(arg1), arg2 as c_int),
         SYS_LINK => sys_link(current, UserCStr::new(arg0), UserCStr::new(arg1)),
+        SYS_SYMLINK => sys_symlink(current, UserCStr::new(arg0), UserCStr::new(arg1)),
+        SYS_SYMLINKAT => {
+            sys_symlinkat(
+                current,
+                UserCStr::new(arg0),
+                arg1 as c_int,
+                UserCStr::new(arg2),
+            )
+        }
         SYS_RENAME => sys_rename(current, UserCStr::new(arg0), UserCStr::new(arg1)),
         SYS_RENAMEAT => {
             sys_renameat(

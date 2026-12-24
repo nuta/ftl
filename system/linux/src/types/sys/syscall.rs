@@ -28,6 +28,7 @@ mod x64 {
     pub const SYS_UNLINKAT: usize = 263;
     pub const SYS_READLINKAT: usize = 267;
     pub const SYS_LINKAT: usize = 265;
+    pub const SYS_SYMLINKAT: usize = 266;
     pub const SYS_FCHMODAT: usize = 268;
     pub const SYS_UTIMENSAT: usize = 280;
     pub const SYS_STATX: usize = 332;
@@ -90,6 +91,7 @@ mod x64 {
     pub const SYS_CREAT: usize = 85;
     pub const SYS_LINK: usize = 86;
     pub const SYS_UNLINK: usize = 87;
+    pub const SYS_SYMLINK: usize = 88;
     pub const SYS_RENAME: usize = 82;
     pub const SYS_RENAMEAT: usize = 264;
     pub const SYS_RENAMEAT2: usize = 316;
@@ -163,6 +165,7 @@ mod arm64 {
     pub const SYS_UNLINKAT: usize = 35;
     pub const SYS_READLINKAT: usize = 78;
     pub const SYS_LINKAT: usize = 37;
+    pub const SYS_SYMLINKAT: usize = 36;
     pub const SYS_FCHMODAT: usize = 53;
     pub const SYS_UTIMENSAT: usize = 88;
     pub const SYS_STATX: usize = 291;
@@ -257,6 +260,7 @@ mod arm64 {
     pub const SYS_CREAT: usize = LEGACY_BASE + 85;
     pub const SYS_LINK: usize = LEGACY_BASE + 86;
     pub const SYS_UNLINK: usize = LEGACY_BASE + 87;
+    pub const SYS_SYMLINK: usize = LEGACY_BASE + 88;
     pub const SYS_CHMOD: usize = LEGACY_BASE + 90;
     pub const SYS_CHOWN: usize = LEGACY_BASE + 92;
     pub const SYS_LCHOWN: usize = LEGACY_BASE + 94;
