@@ -64,6 +64,11 @@ impl FileLike for Null {
         Ok(buf.remaining())
     }
 
+    fn truncate(&self, _len: usize) -> Result<(), Errno> {
+        // Ignore `O_TRUNC`.
+        Ok(())
+    }
+
     fn is_seekable(&self) -> bool {
         true
     }
@@ -117,6 +122,11 @@ impl FileLike for Zero {
         Ok(buf.remaining())
     }
 
+    fn truncate(&self, _len: usize) -> Result<(), Errno> {
+        // Ignore `O_TRUNC`.
+        Ok(())
+    }
+
     fn is_seekable(&self) -> bool {
         true
     }
@@ -164,6 +174,11 @@ impl FileLike for URandom {
         Ok(buf.remaining())
     }
 
+    fn truncate(&self, _len: usize) -> Result<(), Errno> {
+        // Ignore `O_TRUNC`.
+        Ok(())
+    }
+
     fn is_seekable(&self) -> bool {
         true
     }
@@ -206,6 +221,11 @@ impl FileLike for FdFile {
         let fd_table = process.fd_table().lock();
         let open_file = fd_table.get(self.fd)?;
         Ok(Some(open_file.file().clone()))
+    }
+
+    fn truncate(&self, _len: usize) -> Result<(), Errno> {
+        // Ignore `O_TRUNC`.
+        Ok(())
     }
 
     fn stat(&self) -> Result<Stat, Errno> {
@@ -264,6 +284,11 @@ pub struct BlkDevice {
 impl FileLike for BlkDevice {
     fn fs(&self) -> &dyn FileSystem {
         &DEV_FS
+    }
+
+    fn truncate(&self, _len: usize) -> Result<(), Errno> {
+        // Ignore `O_TRUNC`.
+        Ok(())
     }
 
     fn stat(&self) -> Result<Stat, Errno> {
