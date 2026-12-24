@@ -37,6 +37,7 @@ mod fcntl;
 mod flock;
 mod fork;
 mod fstat;
+mod fstatfs;
 mod fsync;
 mod ftruncate;
 mod futex;
@@ -109,6 +110,7 @@ mod sigaltstack;
 mod socket;
 mod socketpair;
 mod stat;
+mod statfs;
 mod statx;
 mod symlink;
 mod symlinkat;
@@ -169,6 +171,7 @@ use self::flock::sys_flock;
 use self::fork::sys_fork;
 use self::fork::sys_vfork;
 use self::fstat::sys_fstat;
+use self::fstatfs::sys_fstatfs;
 use self::fsync::sys_fsync;
 use self::ftruncate::sys_ftruncate;
 use self::futex::sys_futex;
@@ -241,6 +244,7 @@ use self::sigaltstack::sys_sigaltstack;
 use self::socket::sys_socket;
 use self::socketpair::sys_socketpair;
 use self::stat::sys_stat;
+use self::statfs::sys_statfs;
 use self::statx::sys_statx;
 use self::symlink::sys_symlink;
 use self::symlinkat::sys_symlinkat;
@@ -310,6 +314,7 @@ use crate::types::sys::syscall::SYS_FDATASYNC;
 use crate::types::sys::syscall::SYS_FLOCK;
 use crate::types::sys::syscall::SYS_FORK;
 use crate::types::sys::syscall::SYS_FSTAT;
+use crate::types::sys::syscall::SYS_FSTATFS;
 use crate::types::sys::syscall::SYS_FSYNC;
 use crate::types::sys::syscall::SYS_FTRUNCATE;
 use crate::types::sys::syscall::SYS_FUTEX;
@@ -385,6 +390,7 @@ use crate::types::sys::syscall::SYS_SIGALTSTACK;
 use crate::types::sys::syscall::SYS_SOCKET;
 use crate::types::sys::syscall::SYS_SOCKETPAIR;
 use crate::types::sys::syscall::SYS_STAT;
+use crate::types::sys::syscall::SYS_STATFS;
 use crate::types::sys::syscall::SYS_STATX;
 use crate::types::sys::syscall::SYS_SYMLINK;
 use crate::types::sys::syscall::SYS_SYMLINKAT;
@@ -580,6 +586,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_STAT => sys_stat(current, UserCStr::new(arg0), UserPtr::new(arg1)),
         SYS_FSTAT => sys_fstat(current, arg0 as c_int, UserPtr::new(arg1)),
+        SYS_STATFS => sys_statfs(current, UserCStr::new(arg0), UserPtr::new(arg1)),
+        SYS_FSTATFS => sys_fstatfs(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_LSTAT => sys_lstat(current, UserCStr::new(arg0), UserPtr::new(arg1)),
         SYS_NEWFSTATAT => {
             sys_newfstatat(

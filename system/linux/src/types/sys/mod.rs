@@ -12,6 +12,7 @@ pub mod resource;
 pub mod sched;
 pub mod socket;
 pub mod stat;
+pub mod statfs;
 pub mod syscall;
 pub mod sysinfo;
 pub mod time;

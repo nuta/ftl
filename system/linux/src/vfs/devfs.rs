@@ -11,6 +11,8 @@ use crate::types::sys::poll::POLLOUT;
 use crate::types::sys::stat::S_IFBLK;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
+use crate::types::sys::statfs::Statfs;
+use crate::types::sys::statfs::TMPFS_TYPE;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
 use crate::vfs::Context;
@@ -306,7 +308,11 @@ pub struct DevFs {
     _private: (),
 }
 
-impl FileSystem for DevFs {}
+impl FileSystem for DevFs {
+    fn statfs(&self) -> Statfs {
+        Statfs::new(TMPFS_TYPE)
+    }
+}
 
 pub static DEV_FS: DevFs = DevFs { _private: () };
 

@@ -14,6 +14,8 @@ use crate::types::sys::stat::S_IFDIR;
 use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::types::sys::statfs::Statfs;
+use crate::types::sys::statfs::TMPFS_TYPE;
 use crate::types::sys::time::TimeSpec;
 use crate::user::Copied;
 use crate::user::UserBuf;
@@ -551,7 +553,11 @@ pub struct TmpFs {
     rename_lock: RenameLock,
 }
 
-impl FileSystem for TmpFs {}
+impl FileSystem for TmpFs {
+    fn statfs(&self) -> Statfs {
+        Statfs::new(TMPFS_TYPE)
+    }
+}
 
 pub struct TmpDir {
     fs: Arc<TmpFs>,

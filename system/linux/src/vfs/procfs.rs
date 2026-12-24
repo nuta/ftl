@@ -7,6 +7,8 @@ use crate::types::limits::PATH_MAX;
 use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::types::sys::statfs::PROCFS_TYPE;
+use crate::types::sys::statfs::Statfs;
 use crate::user::UserBufMut;
 use crate::vfs::Context;
 use crate::vfs::DirEntry;
@@ -31,7 +33,11 @@ pub struct ProcFs {
     _private: (),
 }
 
-impl FileSystem for ProcFs {}
+impl FileSystem for ProcFs {
+    fn statfs(&self) -> Statfs {
+        Statfs::new(PROCFS_TYPE)
+    }
+}
 
 static PROC_FS: ProcFs = ProcFs { _private: () };
 

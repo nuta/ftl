@@ -12,6 +12,8 @@ use crate::types::sys::stat::S_IFLNK;
 use crate::types::sys::stat::S_IFMT;
 use crate::types::sys::stat::S_IFREG;
 use crate::types::sys::stat::Stat;
+use crate::types::sys::statfs::ST_RDONLY;
+use crate::types::sys::statfs::Statfs;
 use crate::user::UserBufMut;
 use crate::vfs::Directory;
 use crate::vfs::FileSystem;
@@ -22,6 +24,7 @@ use crate::vfs::imagefs::format::Inode;
 use crate::vfs::imagefs::format::MAGIC;
 use crate::vfs::imagefs::format::VERSION;
 use crate::vfs::imagefs::format::from_bytes;
+use crate::vm::PAGE_SIZE;
 
 mod dir;
 mod disk;
@@ -35,13 +38,24 @@ use disk::Disk;
 use file::ImageFile;
 use symlink::ImageSymlink;
 
+const FS_TYPE: i64 = 0x494d4746; // "IMGF"
+
 pub struct ImageFs {
     disk: Mutex<Box<dyn Disk>>,
     num_inodes: u32,
     inode_table_off: usize,
 }
 
-impl FileSystem for ImageFs {}
+impl FileSystem for ImageFs {
+    fn statfs(&self) -> Statfs {
+        let capacity = self.disk().capacity();
+        let mut statfs = Statfs::new(FS_TYPE);
+        statfs.f_blocks = capacity.div_ceil(PAGE_SIZE as u64);
+        statfs.f_files = self.num_inodes as u64;
+        statfs.f_flags |= ST_RDONLY;
+        statfs
+    }
+}
 
 impl ImageFs {
     pub fn mount(quota: &Quota, blk: Blk) -> Result<Arc<dyn Directory>, Errno> {

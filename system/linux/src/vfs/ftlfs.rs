@@ -5,17 +5,24 @@ use ftl::vmo::Vmo;
 
 use crate::container::Fork;
 use crate::net::TcpIp;
+use crate::types::sys::statfs::Statfs;
 use crate::vfs::DirEntry;
 use crate::vfs::Directory;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
 
+const FS_TYPE: i64 = 0x46544c46; // "FTLF"
+
 pub struct FtlFs {
     _private: (),
 }
 
-impl FileSystem for FtlFs {}
+impl FileSystem for FtlFs {
+    fn statfs(&self) -> Statfs {
+        Statfs::new(FS_TYPE)
+    }
+}
 
 pub static FTL_FS: FtlFs = FtlFs { _private: () };
 

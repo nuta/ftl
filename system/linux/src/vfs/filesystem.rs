@@ -1,13 +1,22 @@
 use core::any::Any;
 use core::ptr;
 
-pub trait FileSystem: Any + Send + Sync {}
+use crate::types::sys::statfs::ANONFS_TYPE;
+use crate::types::sys::statfs::Statfs;
+
+pub trait FileSystem: Any + Send + Sync {
+    fn statfs(&self) -> Statfs;
+}
 
 pub struct AnonFs {
     _private: (),
 }
 
-impl FileSystem for AnonFs {}
+impl FileSystem for AnonFs {
+    fn statfs(&self) -> Statfs {
+        Statfs::new(ANONFS_TYPE)
+    }
+}
 
 pub static ANON_FS: AnonFs = AnonFs { _private: () };
 
