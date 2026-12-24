@@ -19,6 +19,7 @@
             --diagram-bg: #f8f8f8;
             --red: #9b0707;
             --green: #006e00;
+            --yellow: #8a6100;
             --link: #4169e1;
             --link-visited: #8b008b;
         }
@@ -33,6 +34,7 @@
                 --diagram-bg: #1c1c1c;
                 --red: #ff7878;
                 --green: #6ed26e;
+                --yellow: #e0b84c;
                 --link: #7da2ff;
                 --link-visited: #d48bd4;
             }
@@ -185,6 +187,22 @@
             color: var(--green);
         }
 
+        .yellow {
+            color: var(--yellow);
+        }
+
+        .hit {
+            color: var(--red);
+            background: color-mix(in srgb, var(--red) 12%, var(--diagram-bg));
+            padding: 0.1em 0;
+        }
+
+        .safe {
+            color: var(--green);
+            background: color-mix(in srgb, var(--green) 12%, var(--diagram-bg));
+            padding: 0.1em 0;
+        }
+
         .highlight {
             font-weight: 700;
         }
@@ -207,7 +225,7 @@
   <div class="wallpaper">
     <header>
       <h1 class="logo">FTL</h1>
-      <p class="headline">A new operating system for clouds.</p>
+      <p class="headline">A Linux-compatible operating system for clouds, with an “OS as a userspace library” design.</p>
     </header>
     <nav>
       <ul>
@@ -230,24 +248,23 @@
         </ul>
       </section>
         <section>
-        <h2>How it works</h2>
+        <h2>How It Works</h2>
         <p>Each container runs a userspace OS. It is a shared library which implements most of OS concepts such as Linux process, VFS, and TCP/IP. FTL kernel provides a minimal interface to implement Linux system calls in userspace, just like a hypervisor.</p>
 
         <p>FTL combines the best of microkernels (flexible & secure) and monolithic kernels (performant & simple). Our goal is to <span class="highlight">make lightweight containers as secure as VMs, and unlock new OS-level abilities in applications</span>, without sacrificing performance:</p>
 
 <pre class="ascii-diagram" role="img" aria-label="A diagram comparing FTL and Linux">
 FTL                                   Linux
-┌────────────────────────────────┐    ┌────────────────────────────────┐
+┌──────────────────── Container ─┐    ┌──────────────────── Container ─┐
 │┏━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━┓│    │┏━━━━━━━━━━━━━┓  ┏━━━━━━━━━━━━━┓│
 │┃             ┃  ┃             ┃│    │┃             ┃  ┃             ┃│
 │┃    Linux    ┃  ┃    Linux    ┃│    │┃    Linux    ┃  ┃    Linux    ┃│
 │┃   Process   ┃  ┃   Process   ┃│    │┃   Process   ┃  ┃   Process   ┃│
 │┃             ┃  ┃             ┃│    │┃             ┃  ┃             ┃│
-│┃╌╌╌╌╌ Linux system calls ╌╌╌╌╌┃│    │┗━━━━━━━━━━━━━┛  ┗━━━━━━━━━━━━━┛│
-│┃                              ┃│    └────────────────────────────────┘
-│┃         Userspace OS         ┃│    <span class="red">╌╌╌╌╌╌╌╌ <b>Linux's interface</b> ╌╌╌╌╌╌╌</span>
-│┃   (Process, VFS, TCP, ...)   ┃│    ╔════════════════════════════════╗
-│┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│    ║                                ║
+│┣<span class="yellow">━━━━━ <b>Linux system calls</b> ━━━━━</span>┫│    │┗━━━━━━━━━━━━━┛  ┗━━━━━━━━━━━━━┛│
+│┃         Userspace OS         ┃│    └────────────────────────────────┘
+│┃   (Process, VFS, TCP, ...)   ┃│    <span class="red">╌╌╌╌╌╌╌╌ <b>Linux's interface</b> ╌╌╌╌╌╌╌</span>
+│┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛│    ╔════════════════════════════════╗
 └────────────────────────────────┘    ║          Linux Kernel          ║
 <span class="green">╌╌╌╌╌╌╌ <b>minimal interface</b> ╌╌╌╌╌╌╌╌</span>    ║                                ║
 ╔════════════════════════════════╗    ║   process, fork/exec, memory,  ║
@@ -259,13 +276,68 @@ FTL                                   Linux
         <p>Userspace OS design also enables you to extend most of Linux kernel features without kernel/eBPF programming. You can add printfs, apply security updates, and add new features quickly and safely. In FTL, <span class="highlight">OS is just a library</span>. <a href="https://seiya.me/blog/introducing-ftl">Read more</a>.</p>
       </section>
       <section>
+        <h2>Small and Fast</h2>
+        <p>The userspace OS for Linux applications is only <span class="highlight">31% of the size of glibc</span> (GNU C Library):</p>
+
+<pre class="ascii-diagram" role="img" aria-label="Binary sizes: userspace OS 0.5 MB, glibc 1.7 MB, OpenSSL 4.5 MB">
+<span class="green highlight">Userspace OS  █████  0.5 MB wow!</span></span>
+glibc         █████████████████  1.7 MB
+OpenSSL       █████████████████████████████████████████████  4.5 MB
+</pre>
+
+        <p>The kernel and the userspace OS <span class="highlight">boots in 2 ms</span>, or 20 ms including HVF-accelerated QEMU (Apple M6). The minimum memory requirement is only  <span class="highlight">4 MB</span>.</p>
+      </section>
+      <section>
+        <h2>Applications Can Customize the OS</h2>
+        <p>In Linux, processes, file systems, and TCP/IP are implemented in the monolithic kernel. Customizing them requires kernel or eBPF programming. In FTL, they are implemented in a userspace library which can be customized easily, and each container can have their own OS:</p>
+
+<pre class="ascii-diagram" role="img" aria-label="Three containers running different userspace OSes on the same FTL kernel">
+┌─ container A ─────┐  ┌─ container B ─────┐  ┌─ container C ────────┐
+│      Node.js      │  │      Database     │  │ Your Rewrite in Rust │
+│╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│  │╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│  │╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+│    <b>Linux libOS</b>    │  │    <b>Linux libOS</b>    │  │      <b>Custom OS</b>       │
+│ Process, VFS, ... │  │ Process, TCP, ... │  │<span class="yellow">   <b>High-performance</b>   </span>│
+│<span class="green">  <b>+ custom TCP/IP</b>  </span>│  │<span class="green"> <b>+ custom disk API</b> </span>│  │<span class="yellow">   <b>specialized API</b>    </span>│
+└───────────────────┘  └───────────────────┘  └──────────────────────┘
+╔════════════════════════════════════════════════════════════════════╗
+║                         Lightweight Kernel                         ║
+╚════════════════════════════════════════════════════════════════════╝
+</pre>
+
+        <p>You can also build a specialized OS for your application, or eliminate the OS abstraction completely and optimize for the best performance. Building a specialized OS is now feasible thanks to LLMs.
+          
+        <p>Just as you can rewrite dependencies with LLM nowadays, you can build your own library OS. FTL runs the LLM-generated userspace library securely, with a minimal interface and an isolation stronger than Linux containers.
+      </section>
+      <section>
+        <h2>Stronger Container Isolation</h2>
+        <p>In FTL, most of OS features such as the process management, file systems, and TCP/IP are implemented in the userspace OS, and each container has its own instance:</p>
+
+<pre class="ascii-diagram" role="img" aria-label="A bug in TCP/IP affects a single container in FTL, but every container in Linux">
+FTL                    <span class="green"><b>Isolated</b></span>    Linux              <span class="red"><b>All affected</b></span>
+
+<span class="hit">┌───────┐</span>  <span class="safe">┌───────┐</span>  <span class="safe">┌───────┐</span>    <span class="hit">┌───────┐</span>  <span class="hit">┌───────┐</span>  <span class="hit">┌───────┐</span>
+<span class="hit">│ App A │</span>  <span class="safe">│ App B │</span>  <span class="safe">│ App C │</span>    <span class="hit">│ App A │</span>  <span class="hit">│ App B │</span>  <span class="hit">│ App C │</span>
+<span class="hit">│╌╌╌╌╌╌╌│</span>  <span class="safe">│╌╌╌╌╌╌╌│</span>  <span class="safe">│╌╌╌╌╌╌╌│</span>    <span class="hit">└───────┘</span>  <span class="hit">└───────┘</span>  <span class="hit">└───────┘</span>
+<span class="hit">│Process│</span>  <span class="safe">│Process│</span>  <span class="safe">│Process│</span>
+<span class="hit">│  VFS  │</span>  <span class="safe">│  VFS  │</span>  <span class="safe">│  VFS  │</span>    <span class="hit">╔═════════════════════════════╗</span>
+<span class="hit">│ ✗ TCP │</span>  <span class="safe">│  TCP  │</span>  <span class="safe">│  TCP  │</span>    <span class="hit">║                             ║</span>
+<span class="hit">└───────┘</span>  <span class="safe">└───────┘</span>  <span class="safe">└───────┘</span>    <span class="hit">║    Process   VFS   ✗ TCP    ║</span>
+                                   <span class="hit">║                             ║</span>
+<span class="safe">╔═════════════════════════════╗</span>    <span class="hit">║     CPU, memory, drivers    ║</span>
+<span class="safe">║     Lightweight Kernel      ║</span>    <span class="hit">║                             ║</span>
+<span class="safe">╚═════════════════════════════╝</span>    <span class="hit">╚═════════════════════════════╝</span>
+</pre>
+
+        <p>FTL's lightweight kernel provides a <span class="highlight">hypervisor-like interface</span> (nested virtualization is unnecessary) to minimize the attack surface. Security updates and bug fixes can be applied by restarting the container, without rebooting the machine.</p>
+      </section>
+      <section>
         <h2>Roadmap</h2>
         <ul>
           <li><span class="highlight">September 2026</span>: Run a simple Linux HTTP server on FTL <span class="highlight">(released in <a href="https://seiya.me/blog/introducing-ftl">v0.0.1</a> ✅)</span></li>
           <li><span class="highlight">October 2026</span>: Async Rust apps support - Linux threads, epoll, ... <span class="highlight">(released in <a href="https://seiya.me/blog/ftl-v0.1.0">v0.1.0</a> ✅)</span></li>
           <li><span class="highlight">November 2026</span>: Node.js / Go support <span class="highlight">(released in <a href="https://seiya.me/blog/ftl-v0.3.0">v0.3.0</a> ✅)</span></li>
-          <li><span class="highlight">December 2026</span>: Filesystem</li>
-          <li><span class="highlight">January 2027</span>: SMP, container images, 64-bit Arm support</li>
+          <li><span class="highlight">December 2026</span>: Linux container images, SMP, 64-bit Arm support <span class="highlight">(released in <a href="https://seiya.me/blog/ftl-v0.4.0">v0.4.0</a> ✅)</span></li>
+          <li><span class="highlight">January 2027</span>: High-performance network/disk I/O</li>
         </ul>
       </section>
       <section>
