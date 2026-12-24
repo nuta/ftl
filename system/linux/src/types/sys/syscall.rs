@@ -85,6 +85,7 @@ mod x64 {
     pub const SYS_FDATASYNC: usize = 75;
     pub const SYS_TRUNCATE: usize = 76;
     pub const SYS_FTRUNCATE: usize = 77;
+    pub const SYS_FALLOCATE: usize = 285;
     pub const SYS_GETCWD: usize = 79;
     pub const SYS_CHDIR: usize = 80;
     pub const SYS_FCHDIR: usize = 81;
@@ -212,6 +213,7 @@ mod arm64 {
     pub const SYS_FDATASYNC: usize = 83;
     pub const SYS_TRUNCATE: usize = 45;
     pub const SYS_FTRUNCATE: usize = 46;
+    pub const SYS_FALLOCATE: usize = 47;
     pub const SYS_GETCWD: usize = 17;
     pub const SYS_CHDIR: usize = 49;
     pub const SYS_FCHMOD: usize = 52;

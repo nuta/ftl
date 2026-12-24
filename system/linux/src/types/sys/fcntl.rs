@@ -40,3 +40,4 @@ pub const AT_EMPTY_PATH: c_int = 0x1000;
 pub const AT_STATX_SYNC_TYPE: c_int = 0x6000;
 pub const RENAME_NOREPLACE: c_unsigned = 1;
 pub const RENAME_EXCHANGE: c_unsigned = 2;
+pub const FALLOC_FL_KEEP_SIZE: c_int = 1;

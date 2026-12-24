@@ -7,6 +7,7 @@ use crate::user::Copied;
 use crate::user::UserBuf;
 use crate::user::UserBufMut;
 use crate::vfs::Context;
+use crate::vfs::FallocateMode;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::imagefs::ImageFs;
@@ -73,6 +74,10 @@ impl FileLike for ImageFile {
     }
 
     fn truncate(&self, _len: usize) -> Result<(), Errno> {
+        Err(Errno::EROFS)
+    }
+
+    fn fallocate(&self, _end: usize, _mode: FallocateMode) -> Result<(), Errno> {
         Err(Errno::EROFS)
     }
 

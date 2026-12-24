@@ -24,6 +24,7 @@ use crate::vfs::Context;
 use crate::vfs::DirEntry;
 use crate::vfs::DirOffset;
 use crate::vfs::Directory;
+use crate::vfs::FallocateMode;
 use crate::vfs::FileLike;
 use crate::vfs::FileLock;
 use crate::vfs::FileLockHolder;
@@ -247,6 +248,27 @@ impl FileLike for TmpFile {
         }
 
         inner.data.resize(len, 0);
+        inner.times.update_mtime();
+        Ok(())
+    }
+
+    fn fallocate(&self, end: usize, mode: FallocateMode) -> Result<(), Errno> {
+        let _write_guard = self.write_lock.lock();
+        let mut inner = self.inner.lock();
+
+        // Reserve memory first to `resize` without panicking.
+        let old_len = inner.data.len();
+        if old_len < end {
+            inner
+                .data
+                .try_reserve(end - old_len)
+                .map_err(|_| Errno::ENOMEM)?;
+
+            if mode == FallocateMode::ExtendSize {
+                inner.data.resize(end, 0);
+            }
+        }
+
         inner.times.update_mtime();
         Ok(())
     }

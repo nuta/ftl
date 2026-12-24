@@ -28,6 +28,7 @@ mod exit;
 mod exit_group;
 mod faccessat;
 mod faccessat2;
+mod fallocate;
 mod fchdir;
 mod fchmod;
 mod fchmodat;
@@ -161,6 +162,7 @@ use self::exit::sys_exit;
 use self::exit_group::sys_exit_group;
 use self::faccessat::sys_faccessat;
 use self::faccessat2::sys_faccessat2;
+use self::fallocate::sys_fallocate;
 use self::fchdir::sys_fchdir;
 use self::fchmod::sys_fchmod;
 use self::fchmodat::sys_fchmodat;
@@ -304,6 +306,7 @@ use crate::types::sys::syscall::SYS_EXIT;
 use crate::types::sys::syscall::SYS_EXIT_GROUP;
 use crate::types::sys::syscall::SYS_FACCESSAT;
 use crate::types::sys::syscall::SYS_FACCESSAT2;
+use crate::types::sys::syscall::SYS_FALLOCATE;
 use crate::types::sys::syscall::SYS_FCHDIR;
 use crate::types::sys::syscall::SYS_FCHMOD;
 use crate::types::sys::syscall::SYS_FCHMODAT;
@@ -444,6 +447,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_LSEEK => sys_lseek(current, arg0 as c_int, arg1 as off_t, arg2 as c_int),
         SYS_TRUNCATE => sys_truncate(current, UserCStr::new(arg0), arg1 as off_t),
         SYS_FTRUNCATE => sys_ftruncate(current, arg0 as c_int, arg1 as off_t),
+        SYS_FALLOCATE => {
+            sys_fallocate(
+                current,
+                arg0 as c_int,
+                arg1 as c_int,
+                arg2 as off_t,
+                frame.arg3() as off_t,
+            )
+        }
         SYS_FSYNC => sys_fsync(current, arg0 as c_int),
         SYS_FDATASYNC => sys_fsync(current, arg0 as c_int),
         SYS_FLOCK => sys_flock(current, arg0 as c_int, arg1 as c_int),

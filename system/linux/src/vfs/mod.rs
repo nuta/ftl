@@ -213,6 +213,12 @@ pub struct RecvLen {
     pub message_len: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FallocateMode {
+    ExtendSize,
+    KeepSize,
+}
+
 pub trait FileLike: Send + Sync {
     fn fs(&self) -> &dyn FileSystem;
 
@@ -333,6 +339,11 @@ pub trait FileLike: Send + Sync {
     fn truncate(&self, len: usize) -> Result<(), Errno> {
         let _ = len;
         Err(Errno::EINVAL)
+    }
+
+    fn fallocate(&self, end: usize, mode: FallocateMode) -> Result<(), Errno> {
+        let _ = (end, mode);
+        Err(Errno::ENODEV)
     }
 
     fn pnode(&self) -> Option<Arc<PathNode>> {
