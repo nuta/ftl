@@ -21,6 +21,7 @@ use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
 use crate::vfs::INode;
 use crate::vfs::MemDir;
+use crate::vfs::TmpDir;
 use crate::vfs::addr_as_ino;
 
 const DEV_CHUNK_SIZE: usize = 256;
@@ -317,6 +318,7 @@ impl DevFs {
             DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
             DirEntry::new(b"random", INode::File(Arc::new(URandom))),
             DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
+            DirEntry::new(b"shm", INode::Dir(Arc::new(TmpDir::new_root(0o1777)))),
             DirEntry::new(b"fd", INode::Dir(Arc::new(FdDir))),
             DirEntry::new(b"stdin", INode::File(Arc::new(FdFile::new(0)))),
             DirEntry::new(b"stdout", INode::File(Arc::new(FdFile::new(1)))),
