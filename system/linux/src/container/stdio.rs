@@ -6,11 +6,14 @@ use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLOUT;
+use crate::types::sys::stat::S_IFIFO;
+use crate::types::sys::stat::Stat;
 use crate::user::UserBuf;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
 use crate::vfs::FileSystem;
+use crate::vfs::addr_as_ino;
 
 const FRAME_PAYLOAD_MAX: usize = 2048;
 
@@ -88,5 +91,9 @@ impl FileLike for StdioStream {
 
     fn poll(&self) -> Result<c_short, Errno> {
         Ok(POLLOUT)
+    }
+
+    fn stat(&self) -> Result<Stat, Errno> {
+        Ok(Stat::new(addr_as_ino(self), S_IFIFO | 0o600, 0))
     }
 }
