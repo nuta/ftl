@@ -144,7 +144,7 @@ impl FileLike for Zero {
     }
 }
 
-/// `/dev/urandom`.
+/// `/dev/random` and `/dev/urandom`.
 struct URandom;
 
 impl FileLike for URandom {
@@ -315,6 +315,7 @@ impl DevFs {
         let mut entries = Vec::from([
             DirEntry::new(b"null", INode::File(Arc::new(null))),
             DirEntry::new(b"zero", INode::File(Arc::new(Zero))),
+            DirEntry::new(b"random", INode::File(Arc::new(URandom))),
             DirEntry::new(b"urandom", INode::File(Arc::new(URandom))),
             DirEntry::new(b"fd", INode::Dir(Arc::new(FdDir))),
             DirEntry::new(b"stdin", INode::File(Arc::new(FdFile::new(0)))),
