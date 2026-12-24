@@ -1,4 +1,5 @@
 use alloc::sync::Arc;
+use core::net::Ipv4Addr;
 
 use ftl::mutex::Mutex;
 use ftl::time::MonoTime;
@@ -81,15 +82,15 @@ impl UdpSocket {
         }))
     }
 
-    fn do_bind(&self, port: u16) -> Result<(), Errno> {
+    fn do_bind(&self, ip: Ipv4Addr, port: u16) -> Result<(), Errno> {
         let mut mutable = self.mutable.lock();
         if mutable.bind_guard.is_some() {
             return Err(Errno::EINVAL);
         }
 
-        let bind_guard = self
-            .tcpip
-            .bind_udp(port, mutable.reuse_port, self.rx_queue.clone())?;
+        let bind_guard =
+            self.tcpip
+                .bind_udp(ip, port, mutable.reuse_port, self.rx_queue.clone())?;
         mutable.bind_guard = Some(bind_guard);
         Ok(())
     }
@@ -104,9 +105,12 @@ impl UdpSocket {
             return Ok(bind_guard.port());
         }
 
-        let bind_guard = self
-            .tcpip
-            .bind_udp(0, mutable.reuse_port, self.rx_queue.clone())?;
+        let bind_guard = self.tcpip.bind_udp(
+            Ipv4Addr::UNSPECIFIED,
+            0,
+            mutable.reuse_port,
+            self.rx_queue.clone(),
+        )?;
         let port = bind_guard.port();
         mutable.bind_guard = Some(bind_guard);
         Ok(port)
@@ -203,10 +207,7 @@ impl FileLike for UdpSocket {
 
     fn bind(self: Arc<Self>, _ctx: Context<'_>, addr: SockAddr) -> Result<(), Errno> {
         match addr {
-            SockAddr::Inet { ip, port } => {
-                let _ = ip;
-                self.do_bind(port)
-            }
+            SockAddr::Inet { ip, port } => self.do_bind(Ipv4Addr::from_bits(ip), port),
             SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
     }

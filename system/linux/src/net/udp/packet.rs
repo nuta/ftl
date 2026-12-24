@@ -21,6 +21,7 @@ const UDP_HEADER_LEN: usize = size_of::<UdpHeader>();
 
 pub struct UdpPacketInfo {
     pub remote: Endpoint,
+    pub local_ip: u32,
     pub local_port: u16,
     pub payload_len: usize,
 }
@@ -30,6 +31,7 @@ impl UdpPacketInfo {
         let version_ihl = header[offset_of!(Ipv4Header, version_ihl)];
         let ip_header_len = (version_ihl & 0x0f) as usize * 4;
         let remote_ip = read_u32_be(header, offset_of!(Ipv4Header, src_ip));
+        let local_ip = read_u32_be(header, offset_of!(Ipv4Header, dst_ip));
 
         let udp_header = &header[ip_header_len..ip_header_len + UDP_HEADER_LEN];
         let local_port = read_u16_be(udp_header, offset_of!(UdpHeader, dst_port));
@@ -41,6 +43,7 @@ impl UdpPacketInfo {
                 ip: remote_ip,
                 port: remote_port,
             },
+            local_ip,
             local_port,
             payload_len: len - UDP_HEADER_LEN,
         }

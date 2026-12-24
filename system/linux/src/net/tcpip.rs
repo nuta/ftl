@@ -386,26 +386,27 @@ impl TcpIp {
 
     pub fn bind_udp(
         &self,
+        ip: Ipv4Addr,
         port: u16,
         reuse_port: bool,
         rx_queue: Arc<RxQueue>,
     ) -> Result<Arc<BindGuard>, Errno> {
         let mutable = &mut *self.mutable.lock();
         let udp_ports = &mut mutable.udp_ports;
-        if reuse_port && let Some(bind_guard) = udp_ports.find_shared(port) {
-            udp_ports.add(port, rx_queue)?;
+        if reuse_port && let Some(bind_guard) = udp_ports.find_shared(ip, port) {
+            udp_ports.add(&bind_guard, rx_queue)?;
             return Ok(bind_guard);
         }
 
         let bind_guard = self.bind(
             &mut mutable.last_alloced_port,
             PROTO_IPV4 | PROTO_UDP,
-            Ipv4Addr::UNSPECIFIED,
+            ip,
             port,
             |port| udp_ports.is_bound(port),
         )?;
 
-        udp_ports.add(bind_guard.port(), rx_queue)?;
+        udp_ports.add(&bind_guard, rx_queue)?;
         if reuse_port {
             udp_ports.share(&bind_guard);
         }
@@ -610,7 +611,9 @@ impl TcpIp {
         };
 
         let mutable = self.mutable.lock();
-        let rx_queue = mutable.udp_ports.route(pkt.local_port, pkt.remote);
+        let rx_queue = mutable
+            .udp_ports
+            .route(pkt.local_ip, pkt.local_port, pkt.remote);
         drop(mutable);
 
         if let Some(rx_queue) = rx_queue {

@@ -2,6 +2,7 @@ use alloc::sync::Arc;
 use alloc::sync::Weak;
 use alloc::vec::Vec;
 use core::hash::BuildHasher;
+use core::net::Ipv4Addr;
 
 use ftl_types::error::ErrorCode;
 use hashbrown::HashMap;
@@ -12,6 +13,7 @@ use crate::net::tcpip::BindGuard;
 use crate::types::errno::Errno;
 
 struct Entry {
+    bind_guard: Arc<BindGuard>,
     /// Sockets connected to a remote. They only receive packets from it.
     connected: HashMap<Endpoint, Arc<RxQueue>>,
     /// Sockets which receive packets from any other remotes.
@@ -19,8 +21,9 @@ struct Entry {
 }
 
 impl Entry {
-    fn new() -> Self {
+    fn new(bind_guard: Arc<BindGuard>) -> Self {
         Self {
+            bind_guard,
             connected: HashMap::new(),
             unconnected: Vec::new(),
         }
@@ -78,8 +81,13 @@ impl UdpPortMap {
     }
 
     /// Returns the port if it's already bound with `SO_REUSEPORT`.
-    pub fn find_shared(&self, port: u16) -> Option<Arc<BindGuard>> {
-        self.shared_ports.get(&port)?.upgrade()
+    pub fn find_shared(&self, ip: Ipv4Addr, port: u16) -> Option<Arc<BindGuard>> {
+        let bind_guard = self.shared_ports.get(&port)?.upgrade()?;
+        if bind_guard.ip() != ip {
+            return None;
+        }
+
+        Some(bind_guard)
     }
 
     /// Allows other `SO_REUSEPORT` sockets to bind the same port.
@@ -89,11 +97,23 @@ impl UdpPortMap {
     }
 
     /// Adds an unconnected socket.
-    pub fn add(&mut self, port: u16, rx_queue: Arc<RxQueue>) -> Result<(), ErrorCode> {
-        self.ports
+    pub fn add(
+        &mut self,
+        bind_guard: &Arc<BindGuard>,
+        rx_queue: Arc<RxQueue>,
+    ) -> Result<(), ErrorCode> {
+        let port = bind_guard.port();
+        let udp_port = self
+            .ports
             .entry(port)
-            .or_insert_with(Entry::new)
-            .add(rx_queue)
+            .or_insert_with(|| Entry::new(bind_guard.clone()));
+
+        let result = udp_port.add(rx_queue);
+        if udp_port.is_empty() {
+            self.ports.remove(&port);
+        }
+
+        result
     }
 
     /// Connects a socket to `remote`.
@@ -141,8 +161,11 @@ impl UdpPortMap {
     }
 
     /// Routes a packet from `remote` to a socket.
-    pub fn route(&self, port: u16, remote: Endpoint) -> Option<Arc<RxQueue>> {
+    pub fn route(&self, local_ip: u32, port: u16, remote: Endpoint) -> Option<Arc<RxQueue>> {
         let udp_port = self.ports.get(&port)?;
+        if !udp_port.bind_guard.accepts(local_ip) {
+            return None;
+        }
 
         // Search for a socket that is connected to the remote.
         if let Some(rx_queue) = udp_port.connected.get(&remote) {
