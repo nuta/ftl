@@ -1,21 +1,13 @@
 import { EventEmitter, once } from "node:events";
 import path from "node:path";
-import * as net from "node:net";
 
-export async function getAvailablePort(): Promise<number> {
-    const server = net.createServer();
-    await new Promise<void>((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
+export function getAvailablePort(): number {
+    using server = Bun.listen({
+        hostname: "127.0.0.1",
+        port: 0,
+        socket: { data() { } },
     });
-
-    const address = server.address();
-    if (!address || typeof address === "string") {
-        throw new Error("failed to allocate a port");
-    }
-
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    return address.port;
+    return server.port;
 }
 
 type Accel = "tcg" | "hvf";

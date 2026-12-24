@@ -11,7 +11,7 @@ beforeAll(async () => {
 }, IMAGE_BUILD_TIMEOUT);
 
 test("set and get a key", async () => {
-    const hostPort = await getAvailablePort();
+    const hostPort = getAvailablePort();
     using vm = await boot({
         disk,
         hostPort,

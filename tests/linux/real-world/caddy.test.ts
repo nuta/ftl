@@ -10,7 +10,7 @@ beforeAll(async () => {
 }, IMAGE_BUILD_TIMEOUT);
 
 test("serves the default page", async () => {
-    const hostPort = await getAvailablePort();
+    const hostPort = getAvailablePort();
     using vm = await boot({
         disk,
         hostPort,
