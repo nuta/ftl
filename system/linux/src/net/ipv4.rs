@@ -1,4 +1,5 @@
 use core::mem::size_of;
+use core::net::Ipv4Addr;
 
 #[repr(C, packed)]
 pub struct Ipv4Header {
@@ -20,4 +21,17 @@ pub const IPV4_HEADER_LEN: usize = size_of::<Ipv4Header>();
 pub struct Endpoint {
     pub ip: u32,
     pub port: u16,
+}
+
+impl Endpoint {
+    pub fn new_remote(ip: u32, port: u16) -> Self {
+        // Linux treats 0.0.0.0 as localhost.
+        let ip = if ip == Ipv4Addr::UNSPECIFIED.to_bits() {
+            Ipv4Addr::LOCALHOST.to_bits()
+        } else {
+            ip
+        };
+
+        Self { ip, port }
+    }
 }

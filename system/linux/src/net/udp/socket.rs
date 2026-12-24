@@ -115,7 +115,7 @@ impl UdpSocket {
     fn send(&self, buf: &mut UserBuf<'_>, dest: Option<SockAddr>) -> Result<usize, Errno> {
         let remote = match (dest, self.rx_queue.peer()) {
             // The peer address is explicitly provided.
-            (Some(SockAddr::Inet { ip, port }), _) => Endpoint { ip, port },
+            (Some(SockAddr::Inet { ip, port }), _) => Endpoint::new_remote(ip, port),
             (Some(SockAddr::Unix { .. }), _) => return Err(Errno::EAFNOSUPPORT),
             // The peer address is implicitly set by connect(2).
             (None, Some(peer)) => peer,
@@ -123,7 +123,7 @@ impl UdpSocket {
             (None, None) => return Err(Errno::EDESTADDRREQ),
         };
 
-        if remote.ip == 0 || remote.port == 0 {
+        if remote.port == 0 {
             return Err(Errno::EINVAL);
         }
 
@@ -215,14 +215,14 @@ impl FileLike for UdpSocket {
     fn connect(&self, _ctx: Context<'_>, addr: SockAddr, _nonblocking: bool) -> Result<(), Errno> {
         match addr {
             SockAddr::Inet { ip, port } => {
-                if ip == 0 || port == 0 {
+                if port == 0 {
                     return Err(Errno::EINVAL);
                 }
 
                 // Assign a local port if not already bound.
                 let local_port = self.ensure_bound()?;
 
-                let remote = Endpoint { ip, port };
+                let remote = Endpoint::new_remote(ip, port);
                 self.tcpip
                     .connect_udp(local_port, remote, self.rx_queue.clone())
             }

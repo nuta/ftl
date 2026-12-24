@@ -207,7 +207,10 @@ impl FileLike for TcpSocket {
 
     fn connect(&self, ctx: Context<'_>, addr: SockAddr, nonblocking: bool) -> Result<(), Errno> {
         match addr {
-            SockAddr::Inet { ip, port } => self.do_connect(ctx, Endpoint { ip, port }, nonblocking),
+            SockAddr::Inet { ip, port } => {
+                let remote = Endpoint::new_remote(ip, port);
+                self.do_connect(ctx, remote, nonblocking)
+            }
             SockAddr::Unix { .. } => Err(Errno::EAFNOSUPPORT),
         }
     }
