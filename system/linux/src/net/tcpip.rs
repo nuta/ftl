@@ -239,7 +239,7 @@ impl TcpIp {
 
     fn bind_port(&self, protocols: u8, ip: Ipv4Addr, port: u16) -> Result<Arc<BindGuard>, Errno> {
         let rule = RouteRule::new(protocols, port, port);
-        if !ip.is_unspecified() || self.owns_port(port) {
+        if ip.is_loopback() || self.owns_port(port) {
             return Ok(Arc::new(BindGuard {
                 ip,
                 pnic: None,
