@@ -15,6 +15,7 @@ mod clone;
 mod close;
 mod connect;
 mod creat;
+mod dup;
 mod dup2;
 mod dup3;
 mod epoll_create1;
@@ -150,6 +151,7 @@ use self::clone::sys_clone;
 use self::close::sys_close;
 use self::connect::sys_connect;
 use self::creat::sys_creat;
+use self::dup::sys_dup;
 use self::dup2::sys_dup2;
 use self::dup3::sys_dup3;
 use self::epoll_create1::sys_epoll_create1;
@@ -295,6 +297,7 @@ use crate::types::sys::syscall::SYS_CLONE;
 use crate::types::sys::syscall::SYS_CLOSE;
 use crate::types::sys::syscall::SYS_CONNECT;
 use crate::types::sys::syscall::SYS_CREAT;
+use crate::types::sys::syscall::SYS_DUP;
 use crate::types::sys::syscall::SYS_DUP2;
 use crate::types::sys::syscall::SYS_DUP3;
 use crate::types::sys::syscall::SYS_EPOLL_CREATE1;
@@ -637,6 +640,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_FCHDIR => sys_fchdir(current, arg0 as c_int),
         SYS_GETCWD => sys_getcwd(current, arg0, arg1),
         SYS_GETDENTS64 => sys_getdents64(current, arg0 as c_int, arg1, arg2),
+        SYS_DUP => sys_dup(current, arg0 as c_int),
         SYS_DUP2 => sys_dup2(current, arg0 as c_int, arg1 as c_int),
         SYS_DUP3 => sys_dup3(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_EPOLL_CREATE1 => sys_epoll_create1(current, arg0 as c_int),

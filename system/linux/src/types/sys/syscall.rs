@@ -39,6 +39,7 @@ mod x64 {
     pub const SYS_FACCESSAT: usize = 269;
     pub const SYS_FACCESSAT2: usize = 439;
     pub const SYS_CLOSE: usize = 3;
+    pub const SYS_DUP: usize = 32;
     pub const SYS_DUP2: usize = 33;
     pub const SYS_NANOSLEEP: usize = 35;
     pub const SYS_POLL: usize = 7;
@@ -248,6 +249,7 @@ mod arm64 {
     pub const SYS_EPOLL_PWAIT: usize = 22;
     pub const SYS_EVENTFD2: usize = 19;
     pub const SYS_EPOLL_CREATE1: usize = 20;
+    pub const SYS_DUP: usize = 23;
     pub const SYS_DUP3: usize = 24;
     pub const SYS_PIPE2: usize = 59;
     pub const SYS_PRLIMIT64: usize = 261;
