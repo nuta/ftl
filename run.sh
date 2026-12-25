@@ -41,7 +41,7 @@ case "$ARCH" in
     ;;
 esac
 
-qemuflags+=(-m "${MEMORY:-128}" -smp "${SMP:-1}" -append "$cmdline")
+qemuflags+=(-m "${MEMORY:-256}" -smp "${SMP:-1}" -append "$cmdline")
 qemuflags+=(--no-reboot -gdb tcp::7778)
 qemuflags+=(-d cpu_reset,unimp,guest_errors -D qemu.log)
 qemuflags+=(-netdev user,id=net0,hostfwd=tcp:127.0.0.1:30080-:80)
