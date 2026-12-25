@@ -44,12 +44,20 @@ function formatElapsed(ms: number): string {
     return `${(ms / 1000).toFixed(3)}s`;
 }
 
-async function timedSubStep<T>(message: string, fn: () => Promise<T>): Promise<T> {
+function formatSize(bytes: number): string {
+    if (bytes < 100_000) {
+        return `${(bytes / 1_000).toFixed(1)} KB`;
+    }
+
+    return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+async function timedSubStep<T>(message: string, fn: () => Promise<T>, status = (elapsed: string) => elapsed): Promise<T> {
     const start = performance.now();
     const render = (end: string) => {
         const elapsed = formatElapsed(performance.now() - start);
         const clearLine = IS_TTY ? "\r\x1b[K" : "";
-        process.stdout.write(`${clearLine}    ${message} ${dim(`(${elapsed})`)}${end}`);
+        process.stdout.write(`${clearLine}    ${message} ${dim(`(${status(elapsed)})`)}${end}`);
     };
 
     const timer = IS_TTY ? setInterval(() => render(""), 31) : undefined;
@@ -95,9 +103,17 @@ class DockerHub {
         return await res.json();
     }
 
-    async blob(digest: string): Promise<Uint8Array<ArrayBuffer>> {
+    async blob(digest: string, onProgress: (received: number) => void): Promise<Uint8Array<ArrayBuffer>> {
         const res = await this.get(`blobs/${digest}`);
-        return await res.bytes();
+        const chunks: Uint8Array<ArrayBuffer>[] = [];
+        let received = 0;
+        for await (const chunk of res.body!) {
+            chunks.push(chunk);
+            received += chunk.length;
+            onProgress(received);
+        }
+
+        return await new Blob(chunks).bytes();
     }
 
     async authenticate(): Promise<string> {
@@ -183,8 +199,17 @@ async function fetchLayer(registry: DockerHub, layer: Descriptor, destPath: stri
         return;
     }
 
+    let received = 0;
     const blob = await timedSubStep(`${label} ${bold("Downloading")}`, () => {
-        return registry.blob(layer.digest);
+        return registry.blob(layer.digest, (bytes) => {
+            received = bytes;
+        });
+    }, (elapsed) => {
+        if (received < layer.size) {
+            return `${formatSize(received)} / ${formatSize(layer.size)}`;
+        }
+
+        return `${formatSize(received)} in ${elapsed}`;
     });
 
     // Verify the digest.
