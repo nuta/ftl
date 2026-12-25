@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (Dec 25, 2026)
+
+- 64-bit Arm support
+- SMP support
+- Image FS, a read-only file system
+- Image FS builder (from Linux container images)
+- Block device I/O
+- Virtio-blk device driver
+- Virtio-scsi device driver
+- Bunch of Linux compatibility improvements
+- Tickless kernel
+
 ## 0.3.0 (Nov 21, 2026)
 
 - linux: Renamed from LX.
