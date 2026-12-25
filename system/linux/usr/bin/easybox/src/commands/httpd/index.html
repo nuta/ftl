@@ -20,6 +20,10 @@
             --red: #9b0707;
             --green: #006e00;
             --yellow: #8a6100;
+            --hit-fg: #9b0707;
+            --hit-bg: #eddbdb;
+            --safe-fg: #006e00;
+            --safe-bg: #dae7da;
             --link: #4169e1;
             --link-visited: #8b008b;
         }
@@ -35,6 +39,10 @@
                 --red: #ff7878;
                 --green: #6ed26e;
                 --yellow: #e0b84c;
+                --hit-fg: #f2c4c4;
+                --hit-bg: #571c1c;
+                --safe-fg: #c0dfc0;
+                --safe-bg: #1c4420;
                 --link: #7da2ff;
                 --link-visited: #d48bd4;
             }
@@ -192,14 +200,14 @@
         }
 
         .hit {
-            color: var(--red);
-            background: color-mix(in srgb, var(--red) 12%, var(--diagram-bg));
+            color: var(--hit-fg);
+            background: var(--hit-bg);
             padding: 0.1em 0;
         }
 
         .safe {
-            color: var(--green);
-            background: color-mix(in srgb, var(--green) 12%, var(--diagram-bg));
+            color: var(--safe-fg);
+            background: var(--safe-bg);
             padding: 0.1em 0;
         }
 
@@ -283,6 +291,19 @@ FTL                                   Linux
 <span class="green highlight">Userspace OS  █████  0.5 MB wow!</span></span>
 glibc         █████████████████  1.7 MB
 OpenSSL       █████████████████████████████████████████████  4.5 MB
+</pre>
+
+        <p>Since most of the OS lives in userspace, the kernel image size is on par with microkernels and small hypervisors in size:</p>
+
+<pre class="ascii-diagram" aria-label="Kernel sizes: seL4 0.13 MB, FTL kernel 0.26 MB, GNU Mach (Hurd) 0.55 MB, Linux (allnoconfig) 3.8 MB, Linux (Firecracker) 18.3 MB">
+seL4                 ▎  0.13 MB
+<span class="green highlight">FTL kernel           ▋  0.26 MB</span>
+BitVisor             ▉  0.38 MB
+GNU Mach (Hurd)      █▎  0.55 MB
+Redox OS             ██  0.88 MB
+Zircon (Fuchsia)     ████▎  1.9 MB
+Linux (allnoconfig)  ████████▋  3.8 MB
+Linux (<a href="https://github.com/firecracker-microvm/firecracker/blob/b7cee793f541e8c1dad1178fbf9e9408302a2d8e/resources/guest_configs/microvm-kernel-ci-x86_64-6.18.config">Firecracker</a>)  ██████████████████████████████████████████  18.3 MB
 </pre>
 
         <p>The kernel and the userspace OS <span class="highlight">boots in 2 ms</span>, or 20 ms including HVF-accelerated QEMU (Apple M6). The minimum memory requirement is only  <span class="highlight">4 MB</span>.</p>
