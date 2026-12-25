@@ -82,6 +82,7 @@ mod pread64;
 mod prlimit64;
 mod pselect6;
 mod pwrite64;
+mod pwritev;
 mod read;
 mod readlink;
 mod readlinkat;
@@ -217,6 +218,7 @@ use self::pread64::sys_pread64;
 use self::prlimit64::sys_prlimit64;
 use self::pselect6::sys_pselect6;
 use self::pwrite64::sys_pwrite64;
+use self::pwritev::sys_pwritev;
 use self::read::sys_read;
 use self::readlink::sys_readlink;
 use self::readlinkat::sys_readlinkat;
@@ -364,6 +366,7 @@ use crate::types::sys::syscall::SYS_PREAD64;
 use crate::types::sys::syscall::SYS_PRLIMIT64;
 use crate::types::sys::syscall::SYS_PSELECT6;
 use crate::types::sys::syscall::SYS_PWRITE64;
+use crate::types::sys::syscall::SYS_PWRITEV;
 use crate::types::sys::syscall::SYS_READ;
 use crate::types::sys::syscall::SYS_READLINK;
 use crate::types::sys::syscall::SYS_READLINKAT;
@@ -708,6 +711,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_READV => sys_readv(current, arg0 as c_int, arg1, arg2 as c_int),
         SYS_WRITEV => sys_writev(current, arg0 as c_int, arg1, arg2 as c_int),
+        SYS_PWRITEV => {
+            sys_pwritev(
+                current,
+                arg0 as c_int,
+                arg1,
+                arg2 as c_int,
+                frame.arg3() as off_t,
+            )
+        }
         SYS_CLONE => {
             // The order is arch-dependent for historical reasons. Fun trivia!
             #[cfg(target_arch = "x86_64")]
