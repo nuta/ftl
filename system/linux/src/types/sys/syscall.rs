@@ -33,6 +33,7 @@ mod x64 {
     pub const SYS_UTIMENSAT: usize = 280;
     pub const SYS_STATX: usize = 332;
     pub const SYS_STATFS: usize = 137;
+    pub const SYS_SETSID: usize = 112;
     pub const SYS_FSTATFS: usize = 138;
     pub const SYS_READLINK: usize = 89;
     pub const SYS_ACCESS: usize = 21;
@@ -175,6 +176,7 @@ mod arm64 {
     pub const SYS_UTIMENSAT: usize = 88;
     pub const SYS_STATX: usize = 291;
     pub const SYS_STATFS: usize = 43;
+    pub const SYS_SETSID: usize = 157;
     pub const SYS_FSTATFS: usize = 44;
     pub const SYS_FACCESSAT: usize = 48;
     pub const SYS_FACCESSAT2: usize = 439;

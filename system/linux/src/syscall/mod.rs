@@ -107,6 +107,7 @@ mod sendmsg;
 mod sendto;
 mod set_robust_list;
 mod set_tid_address;
+mod setsid;
 mod setsockopt;
 mod shutdown;
 mod sigaltstack;
@@ -244,6 +245,7 @@ use self::sendmsg::sys_sendmsg;
 use self::sendto::sys_sendto;
 use self::set_robust_list::sys_set_robust_list;
 use self::set_tid_address::sys_set_tid_address;
+use self::setsid::sys_setsid;
 use self::setsockopt::sys_setsockopt;
 use self::shutdown::sys_shutdown;
 use self::sigaltstack::sys_sigaltstack;
@@ -393,6 +395,7 @@ use crate::types::sys::syscall::SYS_SENDMSG;
 use crate::types::sys::syscall::SYS_SENDTO;
 use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
 use crate::types::sys::syscall::SYS_SET_TID_ADDRESS;
+use crate::types::sys::syscall::SYS_SETSID;
 use crate::types::sys::syscall::SYS_SETSOCKOPT;
 use crate::types::sys::syscall::SYS_SHUTDOWN;
 use crate::types::sys::syscall::SYS_SIGALTSTACK;
@@ -747,6 +750,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_GETPPID => sys_getppid(current),
         SYS_GETTID => sys_gettid(current),
         SYS_GETUID | SYS_GETEUID | SYS_GETGID | SYS_GETEGID => sys_getuid(current),
+        SYS_SETSID => sys_setsid(current),
         SYS_GETGROUPS => sys_getgroups(current, arg0 as c_int),
         SYS_GETPRIORITY => sys_getpriority(current, arg0 as c_int, arg1 as c_int),
         SYS_CAPGET => sys_capget(current, UserPtr::new(arg0), UserPtr::new(arg1)),
