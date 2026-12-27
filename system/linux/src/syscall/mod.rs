@@ -321,8 +321,12 @@ use crate::types::sys::syscall::SYS_FCHOWN;
 use crate::types::sys::syscall::SYS_FCHOWNAT;
 use crate::types::sys::syscall::SYS_FCNTL;
 use crate::types::sys::syscall::SYS_FDATASYNC;
+use crate::types::sys::syscall::SYS_FGETXATTR;
+use crate::types::sys::syscall::SYS_FLISTXATTR;
 use crate::types::sys::syscall::SYS_FLOCK;
 use crate::types::sys::syscall::SYS_FORK;
+use crate::types::sys::syscall::SYS_FREMOVEXATTR;
+use crate::types::sys::syscall::SYS_FSETXATTR;
 use crate::types::sys::syscall::SYS_FSTAT;
 use crate::types::sys::syscall::SYS_FSTATFS;
 use crate::types::sys::syscall::SYS_FSYNC;
@@ -344,13 +348,19 @@ use crate::types::sys::syscall::SYS_GETSOCKOPT;
 use crate::types::sys::syscall::SYS_GETTID;
 use crate::types::sys::syscall::SYS_GETTIMEOFDAY;
 use crate::types::sys::syscall::SYS_GETUID;
+use crate::types::sys::syscall::SYS_GETXATTR;
 use crate::types::sys::syscall::SYS_IOCTL;
 use crate::types::sys::syscall::SYS_KILL;
 use crate::types::sys::syscall::SYS_LCHOWN;
+use crate::types::sys::syscall::SYS_LGETXATTR;
 use crate::types::sys::syscall::SYS_LINK;
 use crate::types::sys::syscall::SYS_LINKAT;
 use crate::types::sys::syscall::SYS_LISTEN;
+use crate::types::sys::syscall::SYS_LISTXATTR;
+use crate::types::sys::syscall::SYS_LLISTXATTR;
+use crate::types::sys::syscall::SYS_LREMOVEXATTR;
 use crate::types::sys::syscall::SYS_LSEEK;
+use crate::types::sys::syscall::SYS_LSETXATTR;
 use crate::types::sys::syscall::SYS_LSTAT;
 use crate::types::sys::syscall::SYS_MADVISE;
 use crate::types::sys::syscall::SYS_MKDIR;
@@ -378,6 +388,7 @@ use crate::types::sys::syscall::SYS_READLINKAT;
 use crate::types::sys::syscall::SYS_READV;
 use crate::types::sys::syscall::SYS_RECVFROM;
 use crate::types::sys::syscall::SYS_RECVMSG;
+use crate::types::sys::syscall::SYS_REMOVEXATTR;
 use crate::types::sys::syscall::SYS_RENAME;
 use crate::types::sys::syscall::SYS_RENAMEAT;
 use crate::types::sys::syscall::SYS_RENAMEAT2;
@@ -397,6 +408,7 @@ use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
 use crate::types::sys::syscall::SYS_SET_TID_ADDRESS;
 use crate::types::sys::syscall::SYS_SETSID;
 use crate::types::sys::syscall::SYS_SETSOCKOPT;
+use crate::types::sys::syscall::SYS_SETXATTR;
 use crate::types::sys::syscall::SYS_SHUTDOWN;
 use crate::types::sys::syscall::SYS_SIGALTSTACK;
 use crate::types::sys::syscall::SYS_SOCKET;
@@ -910,6 +922,9 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_EXIT => sys_exit(current, arg0 as c_int),
         SYS_EXIT_GROUP => sys_exit_group(current, arg0 as c_int),
+        SYS_SETXATTR | SYS_LSETXATTR | SYS_FSETXATTR | SYS_GETXATTR | SYS_LGETXATTR
+        | SYS_FGETXATTR | SYS_LISTXATTR | SYS_LLISTXATTR | SYS_FLISTXATTR | SYS_REMOVEXATTR
+        | SYS_LREMOVEXATTR | SYS_FREMOVEXATTR => Err(Errno::ENOTSUP),
         _ => Err(Errno::ENOSYS),
     };
 
