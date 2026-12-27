@@ -19,7 +19,7 @@ use crate::shared_ref::SharedRef;
 use crate::syscall::SyscallOutput;
 use crate::thread::Thread;
 
-const NUM_HANDLES_MAX: usize = 1024;
+const NUM_HANDLES_MAX: usize = 8192;
 const MAX_DEPTH: usize = 4;
 
 static_assert!(NUM_HANDLES_MAX <= HANDLE_ID_MAX);
