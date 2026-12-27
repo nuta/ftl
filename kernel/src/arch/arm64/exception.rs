@@ -36,6 +36,7 @@ const EC_ILLEGAL_STATE: u64 = 0x0e;
 const EC_SVC64: u64 = 0x15;
 const EC_SYSREG: u64 = 0x18;
 const EC_SVE: u64 = 0x19;
+const EC_SME: u64 = 0x1d;
 const EC_INST_ABORT_LOWER: u64 = 0x20;
 const EC_PC_ALIGNMENT: u64 = 0x22;
 const EC_DATA_ABORT_LOWER: u64 = 0x24;
@@ -488,7 +489,7 @@ fn do_handle_user_exception(kind: ExceptionKind) -> Resched {
             handle_page_fault(esr);
             return Resched::Runnable;
         }
-        EC_UNKNOWN | EC_SYSREG | EC_SVE => Fault::InvalidOpcode,
+        EC_UNKNOWN | EC_SYSREG | EC_SVE | EC_SME => Fault::InvalidOpcode,
         EC_BRK => Fault::Breakpoint,
         EC_BREAKPOINT_LOWER | EC_SOFTWARE_STEP_LOWER | EC_WATCHPOINT_LOWER => Fault::Debug,
         EC_PC_ALIGNMENT | EC_SP_ALIGNMENT => Fault::AlignmentCheck,
