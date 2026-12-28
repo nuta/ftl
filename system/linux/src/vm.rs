@@ -608,20 +608,32 @@ impl Vm {
         }
 
         // Align the address to the page boundary.
-        let current_aligned = align_up(addr, PAGE_SIZE);
-        if current_aligned <= brk.current_aligned {
+        let new_aligned = align_up(addr, PAGE_SIZE);
+
+        if new_aligned < brk.current_aligned {
+            // Free the pages. malloc(3) expects them to be zero-filled when the
+            // heap grows again.
+            if self
+                .unmap_locked(&mut mutable, new_aligned, brk.current_aligned)
+                .is_err()
+            {
+                return brk.current;
+            }
+
+            mutable.brk.current = addr;
+            mutable.brk.current_aligned = new_aligned;
+            return addr;
+        }
+
+        if new_aligned == brk.current_aligned {
             // The page is already allocated. Advance the break address and
             // return immediately.
             mutable.brk.current = addr;
             return addr;
         }
 
-        // We'll do system calls might schedule to another thread in the same
-        // process. Release the lock.
-        drop(mutable);
-
         // Allocate pages for the new area.
-        let len = current_aligned - brk.current_aligned;
+        let len = new_aligned - brk.current_aligned;
         let attrs = PageAttrs::READ | PageAttrs::WRITE;
         let Ok(vmo) = Vmo::create_zeroed(&self.quota, len) else {
             return brk.current;
@@ -633,19 +645,15 @@ impl Vm {
             .map(&vmo, brk.current_aligned, 0, len, attrs)
             .is_err()
         {
-            // This may fail if there are concurrent brk calls, and we've lost
-            // the race. Return the latest break address.
-            let mutable = self.mutable.lock();
-            return mutable.brk.current;
+            return brk.current;
         }
 
         // Record the mapping.
-        let mut mutable = self.mutable.lock();
         let mapping = Mapping::new(brk.current_aligned, len, attrs, vmo);
         insert_mapping(&mut mutable.mappings, mapping);
 
         mutable.brk.current = addr;
-        mutable.brk.current_aligned = current_aligned;
+        mutable.brk.current_aligned = new_aligned;
         addr
     }
 
