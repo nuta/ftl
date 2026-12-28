@@ -18,7 +18,7 @@ use crate::user::UserBufMut;
 use crate::user::UserPtr;
 use crate::vfs::Context;
 
-const CHUNK_SIZE: usize = 4096;
+const CHUNK_SIZE: usize = 16 * 1024;
 
 pub fn sys_sendfile(
     current: &Thread,
