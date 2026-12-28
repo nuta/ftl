@@ -36,6 +36,10 @@ pub fn sys_sendfile(
     };
 
     let start = if offset.is_null() {
+        if !in_file.is_seekable() {
+            return Err(Errno::EINVAL);
+        }
+
         // Behave like read(2): start from the current position, and advance it
         // when the operation completes.
         in_file.seek(0, SEEK_CUR)?
