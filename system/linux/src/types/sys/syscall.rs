@@ -126,6 +126,7 @@ mod x64 {
     pub const SYS_GETEUID: usize = 107;
     pub const SYS_GETEGID: usize = 108;
     pub const SYS_GETPPID: usize = 110;
+    pub const SYS_GETPGID: usize = 121;
     pub const SYS_GETGROUPS: usize = 115;
     pub const SYS_CAPGET: usize = 125;
     pub const SYS_GETPRIORITY: usize = 140;
@@ -255,6 +256,7 @@ mod arm64 {
     pub const SYS_GETEUID: usize = 175;
     pub const SYS_GETEGID: usize = 177;
     pub const SYS_GETPPID: usize = 173;
+    pub const SYS_GETPGID: usize = 155;
     pub const SYS_GETGROUPS: usize = 158;
     pub const SYS_CAPGET: usize = 90;
     pub const SYS_GETPRIORITY: usize = 141;

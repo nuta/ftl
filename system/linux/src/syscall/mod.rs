@@ -47,6 +47,7 @@ mod getcwd;
 mod getdents64;
 mod getgroups;
 mod getpeername;
+mod getpgid;
 mod getpid;
 mod getppid;
 mod getpriority;
@@ -185,6 +186,7 @@ use self::getcwd::sys_getcwd;
 use self::getdents64::sys_getdents64;
 use self::getgroups::sys_getgroups;
 use self::getpeername::sys_getpeername;
+use self::getpgid::sys_getpgid;
 use self::getpid::sys_getpid;
 use self::getppid::sys_getppid;
 use self::getpriority::sys_getpriority;
@@ -339,6 +341,7 @@ use crate::types::sys::syscall::SYS_GETEUID;
 use crate::types::sys::syscall::SYS_GETGID;
 use crate::types::sys::syscall::SYS_GETGROUPS;
 use crate::types::sys::syscall::SYS_GETPEERNAME;
+use crate::types::sys::syscall::SYS_GETPGID;
 use crate::types::sys::syscall::SYS_GETPID;
 use crate::types::sys::syscall::SYS_GETPPID;
 use crate::types::sys::syscall::SYS_GETPRIORITY;
@@ -763,6 +766,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_GETTID => sys_gettid(current),
         SYS_GETUID | SYS_GETEUID | SYS_GETGID | SYS_GETEGID => sys_getuid(current),
         SYS_SETSID => sys_setsid(current),
+        SYS_GETPGID => sys_getpgid(current, arg0 as c_int),
         SYS_GETGROUPS => sys_getgroups(current, arg0 as c_int),
         SYS_GETPRIORITY => sys_getpriority(current, arg0 as c_int, arg1 as c_int),
         SYS_CAPGET => sys_capget(current, UserPtr::new(arg0), UserPtr::new(arg1)),
