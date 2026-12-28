@@ -305,12 +305,19 @@ enum State {
     Closed,
 }
 
+struct Attrs {
+    mode: u32,
+    uid: u32,
+    gid: u32,
+}
+
 pub struct UnixSocket {
     kind: UnixSocketKind,
     wait_queue: Arc<WaitQueue>,
     state: Mutex<State>,
     /// The bound path. `None` if unnamed.
     path: Mutex<Option<Arc<[u8]>>>,
+    attrs: Mutex<Attrs>,
 }
 
 impl UnixSocket {
@@ -352,6 +359,11 @@ impl UnixSocket {
             wait_queue,
             state: Mutex::new(state),
             path: Mutex::new(path),
+            attrs: Mutex::new(Attrs {
+                mode: 0o777,
+                uid: 0,
+                gid: 0,
+            }),
         })
     }
 
@@ -870,8 +882,29 @@ impl FileLike for UnixSocket {
     }
 
     fn stat(&self) -> Result<Stat, Errno> {
-        let ino = addr_as_ino(self);
-        Ok(Stat::new(ino, S_IFSOCK | 0o777, 0))
+        let attrs = self.attrs.lock();
+        let mut stat = Stat::new(addr_as_ino(self), S_IFSOCK | attrs.mode, 0);
+        stat.st_uid = attrs.uid;
+        stat.st_gid = attrs.gid;
+        Ok(stat)
+    }
+
+    fn chmod(&self, mode: u32) -> Result<(), Errno> {
+        self.attrs.lock().mode = mode & 0o7777;
+        Ok(())
+    }
+
+    fn chown(&self, uid: Option<u32>, gid: Option<u32>) -> Result<(), Errno> {
+        let mut attrs = self.attrs.lock();
+        if let Some(uid) = uid {
+            attrs.uid = uid;
+        }
+
+        if let Some(gid) = gid {
+            attrs.gid = gid;
+        }
+
+        Ok(())
     }
 
     fn connect_unix(
