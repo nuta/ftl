@@ -7,9 +7,10 @@ use crate::types::c_long;
 use crate::types::errno::Errno;
 use crate::types::sys::resource::RUsage;
 use crate::types::sys::wait::WNOHANG;
+use crate::types::sys::wait::WUNTRACED;
 use crate::user::UserPtr;
 
-const SUPPORTED_FLAGS: c_int = WNOHANG;
+const SUPPORTED_FLAGS: c_int = WNOHANG | WUNTRACED;
 
 pub fn sys_wait4(
     current: &Thread,
