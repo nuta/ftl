@@ -1,7 +1,6 @@
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
 use alloc::sync::Weak;
-use alloc::vec::Vec;
 use core::cmp::min;
 
 use ftl::mutex::Mutex;
@@ -120,58 +119,75 @@ impl Inner {
         Ok(())
     }
 
+    /// Takes up to `max_events` watches from the ready list.
+    fn take_ready(&self, max_events: usize) -> ArrayVec<Arc<Watch>, 64> {
+        let mut mutable = self.mutable.lock();
+        let mut ready = ArrayVec::new();
+        while ready.len() < max_events {
+            let Some(fd) = mutable.ready_fds.pop_front() else {
+                break;
+            };
+
+            let Some(watch) = mutable.watches.get(&fd) else {
+                // The file has notifies us, but we no longer watch it anymore.
+                continue;
+            };
+
+            if ready.try_push(watch.clone()).is_err() {
+                break;
+            }
+        }
+
+        ready
+    }
+
     fn drain(
         &self,
         events: &mut ArrayVec<EpollEvent, 64>,
         max_events: usize,
     ) -> Result<(), Errno> {
         let max_events = min(max_events, 64);
-        let mut still_ready_fds = Vec::new();
-        while events.len() < max_events {
-            // Pop a fd from the ready list.
-            let (fd, watch) = {
-                let mut mutable = self.mutable.lock();
-                let Some(fd) = mutable.ready_fds.pop_front() else {
-                    break;
-                };
 
-                (fd, mutable.watches.get(&fd).cloned())
-            };
-
-            let Some(watch) = watch else {
-                // The file has notifies us, but we no longer watch it anymore.
-                continue;
-            };
-
-            let Ok(event) = watch.poll() else {
-                // It failed to check the readiness of the file.
-                continue;
-            };
-
-            let Some(event) = event else {
-                // No interesting events.
-                continue;
-            };
-
-            // In edge-triggered mode (EPOLLET), skip checking the same fd
-            // again.
-            let mut watched = watch.event.lock();
-            if watched.events & EPOLLONESHOT != 0 {
-                watched.events = 0;
-            } else if watched.events & EPOLLET == 0 {
-                still_ready_fds.push(fd);
-            }
-            drop(watched);
-
-            if events.try_push(event).is_err() {
+        // Exit early once we have events to return. Otherwise, we might return
+        // the same file twice.
+        while events.is_empty() {
+            let ready = self.take_ready(max_events);
+            if ready.is_empty() {
                 break;
             }
-        }
 
-        let mut mutable = self.mutable.lock();
-        for fd in still_ready_fds {
-            if !mutable.ready_fds.contains(&fd) {
-                mutable.ready_fds.push_back(fd);
+            let mut still_ready_fds = ArrayVec::<c_int, 64>::new();
+            for watch in &ready {
+                let Ok(event) = watch.poll() else {
+                    // It failed to check the readiness of the file.
+                    continue;
+                };
+
+                let Some(event) = event else {
+                    // No interesting events.
+                    continue;
+                };
+
+                // In edge-triggered mode (EPOLLET), skip checking the same fd
+                // again.
+                let mut watched = watch.event.lock();
+                if watched.events & EPOLLONESHOT != 0 {
+                    watched.events = 0;
+                } else if watched.events & EPOLLET == 0 {
+                    let _ = still_ready_fds.try_push(watch.fd);
+                }
+                drop(watched);
+
+                if events.try_push(event).is_err() {
+                    break;
+                }
+            }
+
+            let mut mutable = self.mutable.lock();
+            for fd in &still_ready_fds {
+                if !mutable.ready_fds.contains(fd) {
+                    mutable.ready_fds.push_back(*fd);
+                }
             }
         }
 
