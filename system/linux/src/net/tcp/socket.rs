@@ -4,6 +4,7 @@ use core::net::Ipv4Addr;
 use ftl::mutex::Mutex;
 use ftl_types::error::ErrorCode;
 
+use super::buffer::TCP_BUFFER_SIZE;
 use super::conn::TcpConn;
 use super::listener::TcpListener;
 use super::packet::Endpoint;
@@ -257,6 +258,7 @@ impl FileLike for TcpSocket {
             (SOL_SOCKET, SO_DOMAIN) => Ok(AF_INET),
             (SOL_SOCKET, SO_TYPE) => Ok(SOCK_STREAM),
             (SOL_SOCKET, SO_PROTOCOL) => Ok(IPPROTO_TCP),
+            (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(TCP_BUFFER_SIZE as c_int),
             _ => Err(Errno::ENOPROTOOPT),
         }
     }
