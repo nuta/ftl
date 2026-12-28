@@ -62,6 +62,10 @@ pub struct SharedRef<T: ?Sized> {
 }
 
 impl<T> SharedRef<T> {
+    pub fn ptr_eq(this: &Self, other: &Self) -> bool {
+        this.ptr == other.ptr
+    }
+
     /// Creates a new reference-counted object.
     pub fn new(value: T) -> Result<Self, ErrorCode> {
         let layout = Layout::new::<RefCounted<T>>();
