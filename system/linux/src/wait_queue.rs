@@ -143,8 +143,11 @@ impl WaitQueue {
             self.inner.poll.notify(WAKE_COOKIE)?;
         }
 
-        // Notify threads that are waiting on this queue.
-        for poll in self.inner.wait_sets.lock().iter() {
+        // Notify threads that are waiting on this queue. Clone the list to
+        // avoid holding the lock while notifying. Woken threads will acquire
+        // the same lock.
+        let polls = self.inner.wait_sets.lock().clone();
+        for poll in &polls {
             poll.notify(WAKE_COOKIE)?;
         }
 
