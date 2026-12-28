@@ -4,6 +4,7 @@ use crate::types;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::signal::NSIG;
+use crate::types::signal::SA_NOCLDWAIT;
 use crate::types::signal::SA_RESTORER;
 use crate::types::signal::SIG_DFL;
 use crate::types::signal::SIG_IGN;
@@ -238,6 +239,14 @@ impl SigAction {
 
     pub fn disposition(self) -> SigDisposition {
         self.disposition
+    }
+
+    /// Checks if exited children should be reaped automatically.
+    pub fn ignores_children(self) -> bool {
+        match self.disposition {
+            SigDisposition::Ignore => true,
+            SigDisposition::Default | SigDisposition::Handler(_) => self.flags & SA_NOCLDWAIT != 0,
+        }
     }
 
     pub fn reset_on_exec(self) -> Self {

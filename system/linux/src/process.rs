@@ -300,7 +300,7 @@ impl Process {
             child_frame.set_sp(stack);
         }
 
-        let mutable = self.mutable.lock();
+        let mut mutable = self.mutable.lock();
         let child_vm = match vm {
             VmMode::Copy => {
                 // TODO: copy on write
@@ -313,13 +313,15 @@ impl Process {
         let cwd = mutable.cwd.clone();
         let umask = mutable.umask;
         let credentials = mutable.credentials;
-        drop(mutable);
 
         // Allocate a new PID for the child process.
         let mut pid_table = self.global.processes.lock();
         let tgid = pid_table.allocate()?;
 
         // Create a new process and the first thread.
+        //
+        // Keep `mutable` locked since Self::new starts a thread immediately,
+        // and the thread may exit before it's registered below.
         let entry = restore_regs as *const () as usize;
         let child = Self::new(
             self.global.clone(),
@@ -349,12 +351,7 @@ impl Process {
         )?;
 
         pid_table.insert(tgid, child.clone());
-
-        // Release the PID table lock before locking mutable, to follow the
-        // lock order.
-        drop(pid_table);
-
-        self.mutable.lock().children.push(child.clone());
+        mutable.children.push(child.clone());
         Ok(child)
     }
 
@@ -490,6 +487,13 @@ impl Process {
             self.global.set_init_exit_status(status.to_exit_code());
         }
 
+        // If the parent ignores its children, remove this process before it's
+        // marked as exited, so that wait(2) won't find it.
+        let parent = self.parent();
+        if let Some(parent) = &parent {
+            parent.reap_ignored_child(self.tgid);
+        }
+
         let mut mutable = self.mutable.lock();
 
         // Wake up the parent process while holding the lock.
@@ -531,6 +535,18 @@ impl Process {
         // Close all file descriptors.
         self.fd_table.lock().clear();
         Ok(())
+    }
+
+    /// Removes the child from this process if `SIGCHLD` is ignored.
+    fn reap_ignored_child(&self, tgid: PId) {
+        let mut mutable = self.mutable.lock();
+        let action = *mutable.signal_actions.get(Signal::CHLD);
+        if !action.ignores_children() {
+            return;
+        }
+
+        mutable.children.retain(|child| child.tgid != tgid);
+        self.global.processes.lock().remove(tgid);
     }
 
     pub fn wait(
@@ -721,6 +737,11 @@ impl Process {
 
     pub fn id(&self) -> PId {
         self.tgid
+    }
+
+    fn parent(&self) -> Option<Arc<Process>> {
+        let mutable = self.mutable.lock();
+        mutable.parent.as_ref()?.upgrade()
     }
 
     pub fn parent_id(&self) -> Option<PId> {

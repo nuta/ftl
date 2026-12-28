@@ -21,6 +21,7 @@ pub const SIGTTOU: c_int = 22;
 pub const SIGURG: c_int = 23;
 pub const SIGWINCH: c_int = 28;
 
+pub const SA_NOCLDWAIT: usize = 0x2;
 pub const SA_RESTORER: usize = 0x0400_0000;
 pub const SA_ONSTACK: usize = 0x0800_0000;
 pub const SA_NODEFER: usize = 0x4000_0000;
