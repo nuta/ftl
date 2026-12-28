@@ -12,14 +12,16 @@ use crate::wait_queue::SleepGuard;
 use crate::wait_queue::WaitQueue;
 
 struct Waiter {
-    uaddr: usize,
+    /// The address in `MapType::Private` (per-process futexes), or the offset
+    /// in `MapType::Shared` (multi-process futexes).
+    key: usize,
     bitset: u32,
     wq: Arc<WaitQueue>,
 }
 
 impl Waiter {
-    pub fn matches(&self, uaddr: usize, bitset: u32) -> bool {
-        self.uaddr == uaddr && self.bitset & bitset != 0
+    pub fn matches(&self, key: usize, bitset: u32) -> bool {
+        self.key == key && self.bitset & bitset != 0
     }
 }
 
@@ -37,6 +39,7 @@ impl FutexTable {
     pub fn wait(
         &self,
         ctx: Context,
+        key: usize,
         uaddr: UserPtr<u32>,
         val: u32,
         deadline: Option<MonoTime>,
@@ -67,7 +70,7 @@ impl FutexTable {
 
         // Need to block. Enqueue the waiter.
         waiters.push(Waiter {
-            uaddr: uaddr.addr(),
+            key,
             bitset,
             wq: wq.clone(),
         });
@@ -100,12 +103,12 @@ impl FutexTable {
         }
     }
 
-    pub fn wake(&self, uaddr: usize, count: usize, bitset: u32) -> Result<usize, Errno> {
+    pub fn wake(&self, key: usize, count: usize, bitset: u32) -> Result<usize, Errno> {
         // Find the waiters to wake up, up to `count`.
         let to_wake: Vec<Waiter> = self
             .waiters
             .lock()
-            .extract_if(.., |w| w.matches(uaddr, bitset))
+            .extract_if(.., |w| w.matches(key, bitset))
             .take(count)
             .collect();
 
@@ -118,8 +121,9 @@ impl FutexTable {
 
     pub fn requeue(
         &self,
+        key: usize,
         uaddr: UserPtr<u32>,
-        uaddr2: usize,
+        new_key: usize,
         wake_count: usize,
         requeue_count: usize,
         expected: Option<u32>,
@@ -136,20 +140,20 @@ impl FutexTable {
 
         // Remove up to wake_count waiters to wake them up.
         let to_wake: Vec<Waiter> = waiters
-            .extract_if(.., |w| w.matches(uaddr.addr(), FUTEX_BITSET_MATCH_ANY))
+            .extract_if(.., |w| w.matches(key, FUTEX_BITSET_MATCH_ANY))
             .take(wake_count)
             .collect();
 
         // List up to requeue_count of the remaining waiters.
         let to_requeue = waiters
             .iter_mut()
-            .filter(|w| w.matches(uaddr.addr(), FUTEX_BITSET_MATCH_ANY))
+            .filter(|w| w.matches(key, FUTEX_BITSET_MATCH_ANY))
             .take(requeue_count);
 
-        // Move them to `uaddr2`.
+        // Move them to `new_key`.
         let mut requeued = 0;
         for waiter in to_requeue {
-            waiter.uaddr = uaddr2;
+            waiter.key = new_key;
             requeued += 1;
         }
 

@@ -1,4 +1,7 @@
+use alloc::sync::Arc;
+
 use super::SyscallResult;
+use crate::futex::FutexTable;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -20,7 +23,9 @@ pub fn sys_mmap(
     let fixed = flags & MAP_FIXED != 0;
     let addr = if flags & MAP_ANONYMOUS != 0 {
         let map_type = if flags & MAP_SHARED != 0 {
-            MapType::Shared
+            MapType::Shared {
+                futexes: Arc::new(FutexTable::new()),
+            }
         } else {
             MapType::Private
         };

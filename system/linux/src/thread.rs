@@ -253,7 +253,9 @@ impl Thread {
         // Don't access uaddr directly. It is in a different address space
         // since we're in the system's main loop.
         self.vm.write(uaddr, &0u32.to_ne_bytes())?;
-        self.vm.futexes().wake(uaddr, 1, FUTEX_BITSET_MATCH_ANY)?;
+
+        let (futexes, key) = self.vm.futex_at(uaddr);
+        futexes.wake(key, 1, FUTEX_BITSET_MATCH_ANY)?;
         Ok(())
     }
 

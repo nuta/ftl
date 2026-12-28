@@ -1,3 +1,5 @@
+use alloc::sync::Arc;
+
 use ftl::time::MonoTime;
 use ftl::time::MonoTimeExt;
 use ftl::time::WallTime;
@@ -56,7 +58,7 @@ pub fn sys_futex(
     }
 
     let process = current.process();
-    let futexes = current.vm().futexes();
+    let (futexes, key) = current.vm().futex_at(uaddr.addr());
     match cmd {
         FUTEX_WAIT | FUTEX_WAIT_BITSET => {
             let deadline = if timeout.is_null() {
@@ -86,11 +88,11 @@ pub fn sys_futex(
             };
 
             let ctx = Context::from_thread(current, &process);
-            futexes.wait(ctx, uaddr, val, deadline, bitset)?;
+            futexes.wait(ctx, key, uaddr, val, deadline, bitset)?;
             Ok(SyscallResult::Done(0))
         }
         FUTEX_WAKE | FUTEX_WAKE_BITSET => {
-            let count = futexes.wake(uaddr.addr(), val as usize, bitset)?;
+            let count = futexes.wake(key, val as usize, bitset)?;
             Ok(SyscallResult::Done(count as c_long))
         }
         FUTEX_REQUEUE | FUTEX_CMP_REQUEUE => {
@@ -108,9 +110,15 @@ pub fn sys_futex(
                 None
             };
 
+            let (new_futexes, new_key) = current.vm().futex_at(uaddr2.addr());
+            if !Arc::ptr_eq(&futexes, &new_futexes) {
+                // TODO: Support moving waiters to another memory region.
+                return Err(Errno::EINVAL);
+            }
+
             let requeue_count = timeout.addr();
             let count =
-                futexes.requeue(uaddr, uaddr2.addr(), val as usize, requeue_count, expected)?;
+                futexes.requeue(key, uaddr, new_key, val as usize, requeue_count, expected)?;
             Ok(SyscallResult::Done(count as c_long))
         }
         _ => {

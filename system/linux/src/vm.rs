@@ -81,10 +81,10 @@ impl Brk {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum MapType {
     Private,
-    Shared,
+    Shared { futexes: Arc<FutexTable> },
 }
 
 // TODO: Do we really need to track mappings in the system? Can't we just use
@@ -206,7 +206,7 @@ impl Mutable {
             start: addr,
             len: left.end() - addr,
             attrs: left.attrs,
-            map_type: left.map_type,
+            map_type: left.map_type.clone(),
             vmo: left.vmo.clone(),
             offset: left.offset + (addr - left.start),
             file,
@@ -231,7 +231,7 @@ pub struct Vm {
     vmspace: VmSpace,
     auxv: Arc<[u8]>,
     exe: Arc<PathNode>,
-    futexes: FutexTable,
+    futexes: Arc<FutexTable>,
     mutable: Mutex<Mutable>,
 }
 
@@ -304,7 +304,7 @@ impl Vm {
             vmspace,
             auxv,
             exe,
-            futexes: FutexTable::new(),
+            futexes: Arc::new(FutexTable::new()),
             mutable: Mutex::new(Mutable {
                 mappings,
                 brk: Brk::new(brk_start, brk_end),
@@ -331,8 +331,22 @@ impl Vm {
         &self.exe
     }
 
-    pub fn futexes(&self) -> &FutexTable {
-        &self.futexes
+    /// Returns the futex table and the key for the futex at `addr`.
+    pub fn futex_at(&self, addr: usize) -> (Arc<FutexTable>, usize) {
+        let mutable = self.mutable.lock();
+        let index = mutable.mappings.partition_point(|m| m.end() <= addr);
+
+        if let Some(mapping) = mutable.mappings.get(index)
+        && let MapType::Shared { futexes } = &mapping.map_type
+        && mapping.start <= addr
+        {
+            // The addr is in a shared mapping.
+            let offset = mapping.offset + (addr - mapping.start);
+            return (futexes.clone(), offset);
+        }
+
+        // The addr is in a private mapping.
+        (self.futexes.clone(), addr)
     }
 
     pub fn vmspace(&self) -> &VmSpace {
@@ -501,7 +515,7 @@ impl Vm {
                     mapping.vmo = Arc::new(vmo);
                     mapping.offset = 0;
                 }
-                MapType::Shared => {
+                MapType::Shared { .. } => {
                     // Other processes may still use the pages.
                 }
             }
@@ -703,7 +717,7 @@ impl Vm {
                         .snapshot(&self.quota, mapping.offset, mapping.len)?;
                     (Arc::new(vmo), 0)
                 }
-                MapType::Shared => (mapping.vmo.clone(), mapping.offset),
+                MapType::Shared { .. } => (mapping.vmo.clone(), mapping.offset),
             };
 
             vmspace.map(&vmo, mapping.start, offset, mapping.len, mapping.attrs)?;
@@ -719,7 +733,7 @@ impl Vm {
             vmspace,
             auxv: self.auxv.clone(),
             exe: self.exe.clone(),
-            futexes: FutexTable::new(),
+            futexes: Arc::new(FutexTable::new()),
             mutable: Mutex::new(Mutable { mappings, brk }),
         })
     }
