@@ -64,7 +64,7 @@ impl Drop for Page {
 }
 
 struct Mutable {
-    pages: RadixTree<Page, 64>,
+    pages: RadixTree<Page, 16>,
     charge: Charge<MemoryQuota>,
 }
 
