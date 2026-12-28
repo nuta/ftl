@@ -347,7 +347,12 @@ impl Vm {
         }
 
         let file_size = file.size().map_err(|_| Errno::ENODEV)?;
-        let offset_end = min(file_size, offset.saturating_add(len));
+
+        let Some(len_aligned) = len.checked_next_multiple_of(PAGE_SIZE) else {
+            return Err(Errno::ENOMEM);
+        };
+
+        let offset_end = min(file_size, offset.saturating_add(len_aligned));
         let backing_file = BackingFile {
             file,
             offset,
