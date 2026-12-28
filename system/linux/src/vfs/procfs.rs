@@ -28,6 +28,11 @@ const MOUNTS: &[u8] = b"rootfs / rootfs ro 0 0\n\
     ftlfs /ftl ftlfs rw 0 0\n\
     proc /proc proc rw 0 0\n";
 
+/// The contents of `/proc/self/cgroup`.
+///
+/// This is hard-coded since we don't implement cgroups (use our "containers" instead).
+const CGROUP: &[u8] = b"0::/\n"; // This is the root cgroup.
+
 /// The proc pseudo file system (`/proc`).
 pub struct ProcFs {
     _private: (),
@@ -43,12 +48,14 @@ static PROC_FS: ProcFs = ProcFs { _private: () };
 
 impl ProcFs {
     pub fn new() -> MemDir {
+        let cgroup = EmbeddedFile::new(CGROUP);
         let mounts = EmbeddedFile::new(MOUNTS);
         let version = EmbeddedFile::new(VERSION);
         let self_dir = MemDir::with_entries(
             &PROC_FS,
             [
                 DirEntry::new(b"auxv", INode::File(Arc::new(SelfAuxvFile::new()))),
+                DirEntry::new(b"cgroup", INode::File(Arc::new(cgroup))),
                 DirEntry::new(b"exe", INode::Symlink(Arc::new(SelfExe::new()))),
                 DirEntry::new(b"fd", INode::Dir(Arc::new(FdDir))),
             ],
