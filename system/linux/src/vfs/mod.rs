@@ -386,6 +386,11 @@ pub trait FileLike: Send + Sync {
         Err(Errno::ENOTTY)
     }
 
+    /// Returns the number of bytes that can be read without blocking.
+    fn readable_len(&self) -> Result<usize, Errno> {
+        Err(Errno::ENOTTY)
+    }
+
     fn poll(&self) -> Result<c_short, Errno> {
         // Already ready by default (regular files and directories).
         Ok(POLLIN | POLLOUT)

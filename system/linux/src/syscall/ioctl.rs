@@ -4,6 +4,7 @@ use crate::types::c_int;
 use crate::types::c_ulong;
 use crate::types::errno::Errno;
 use crate::types::sys::ioctl::FIONBIO;
+use crate::types::sys::ioctl::FIONREAD;
 use crate::user::UserPtr;
 
 pub fn sys_ioctl(
@@ -18,13 +19,21 @@ pub fn sys_ioctl(
         fd_table.get(fd)?.clone()
     };
 
-    // Turns on/off the non-blocking mode.
-    if cmd == FIONBIO {
-        let nonblocking = UserPtr::<c_int>::new(arg).read()?;
-        file.set_nonblocking(nonblocking != 0);
-        return Ok(SyscallResult::Done(0));
-    }
+    let retval = match cmd {
+        // Turns on/off the non-blocking mode.
+        FIONBIO => {
+            let nonblocking = UserPtr::<c_int>::new(arg).read()?;
+            file.set_nonblocking(nonblocking != 0);
+            0
+        }
+        // Returns the number of bytes in the receive buffer.
+        FIONREAD => {
+            let len = file.readable_len()?;
+            UserPtr::<c_int>::new(arg).write(&(len as c_int))?;
+            0
+        }
+        _ => file.ioctl(cmd, arg)?,
+    };
 
-    let retval = file.ioctl(cmd, arg)?;
     Ok(SyscallResult::Done(retval))
 }

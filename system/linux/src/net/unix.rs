@@ -843,6 +843,14 @@ impl FileLike for UnixSocket {
         }
     }
 
+    fn readable_len(&self) -> Result<usize, Errno> {
+        match &*self.state.lock() {
+            State::Connected(conn) => Ok(conn.rx.mutable.lock().buffer.len()),
+            State::Listening { .. } => Err(Errno::EINVAL),
+            _ => Ok(0),
+        }
+    }
+
     fn poll(&self) -> Result<c_short, Errno> {
         let conn = match &*self.state.lock() {
             State::Connected(conn) => conn.clone(),

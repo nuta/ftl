@@ -267,6 +267,14 @@ impl FileLike for TcpSocket {
         Ok(conn)
     }
 
+    fn readable_len(&self) -> Result<usize, Errno> {
+        match &*self.state.lock() {
+            State::Init { .. } => Ok(0),
+            State::Listener(_) => Err(Errno::EINVAL),
+            State::Conn(conn) => conn.readable_len(),
+        }
+    }
+
     fn poll(&self) -> Result<c_short, Errno> {
         match &*self.state.lock() {
             State::Init { .. } => Ok(0),

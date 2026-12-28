@@ -6,6 +6,7 @@ pub const TCSETS: c_ulong = 0x5402;
 pub const TCSETSW: c_ulong = 0x5403;
 pub const TCSETSF: c_ulong = 0x5404;
 pub const TIOCGWINSZ: c_ulong = 0x5413;
+pub const FIONREAD: c_ulong = 0x541b;
 pub const FIONBIO: c_ulong = 0x5421;
 pub const FIOASYNC: c_ulong = 0x5452;
 

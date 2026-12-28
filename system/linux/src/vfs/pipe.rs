@@ -214,6 +214,10 @@ impl FileLike for Pipe {
         self.notify(POLLIN | POLLOUT | POLLERR | POLLHUP);
     }
 
+    fn readable_len(&self) -> Result<usize, Errno> {
+        Ok(self.inner.mutable.lock().buffer.len())
+    }
+
     fn poll(&self) -> Result<c_short, Errno> {
         let mutable = self.inner.mutable.lock();
         let mut status = 0;

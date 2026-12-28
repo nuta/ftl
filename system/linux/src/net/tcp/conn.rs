@@ -1122,6 +1122,10 @@ impl FileLike for TcpConn {
         self.do_shutdown(how)
     }
 
+    fn readable_len(&self) -> Result<usize, Errno> {
+        Ok(self.mutable.lock().rx_buffer.readable_len())
+    }
+
     fn poll(&self) -> Result<c_short, Errno> {
         let mut status = 0;
         let mutable = self.mutable.lock();
