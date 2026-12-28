@@ -179,6 +179,16 @@ impl USlice {
         unsafe { self.do_read(dst.as_mut_ptr(), dst.len()) }
     }
 
+    /// Reads bytes into the given uninitialized buffer, and returns the filled
+    /// slice.
+    pub fn read_bytes_uninit(self, dst: &mut [MaybeUninit<u8>]) -> Result<&mut [u8], ErrorCode> {
+        // SAFETY: &mut [MaybeUninit<u8>] points to valid uninitialized bytes.
+        unsafe { self.do_read(dst.as_mut_ptr().cast(), dst.len())? };
+
+        // SAFETY: `do_read` has filled all bytes.
+        Ok(unsafe { dst.assume_init_mut() })
+    }
+
     pub fn write_bytes(self, src: &[u8]) -> Result<(), ErrorCode> {
         if src.len() != self.len() {
             return Err(ErrorCode::InvalidArg);

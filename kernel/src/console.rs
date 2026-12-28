@@ -1,5 +1,6 @@
 use alloc::collections::VecDeque;
 use core::cmp::min;
+use core::mem::MaybeUninit;
 
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
@@ -108,11 +109,12 @@ pub fn sys_console_write(
         return Ok(SyscallOutput::Done(0));
     }
 
-    let mut buf = [0; MAX_WRITE_LEN];
-    let slice = &mut buf[..len];
-    USlice::new(UAddr::new(ctx.a0), len)?.read_bytes(slice)?;
+    let mut buf = [MaybeUninit::<u8>::uninit(); MAX_WRITE_LEN];
+
+    let slice = USlice::new(UAddr::new(ctx.a0), len)?;
+    let filled = slice.read_bytes_uninit(&mut buf[..len])?;
     let _guard = crate::print::PRINT_LOCK.lock();
-    crate::arch::console_write(slice);
+    crate::arch::console_write(filled);
 
     Ok(SyscallOutput::Done(len))
 }
