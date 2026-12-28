@@ -46,6 +46,7 @@ use crate::types::sys::socket::SO_TYPE;
 use crate::types::sys::socket::SOCK_STREAM;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
+use crate::types::sys::socket::TCP_CORK;
 use crate::types::sys::socket::TCP_KEEPCNT;
 use crate::types::sys::socket::TCP_KEEPIDLE;
 use crate::types::sys::socket::TCP_KEEPINTVL;
@@ -1056,7 +1057,7 @@ impl FileLike for TcpConn {
                 mutable.linger = Some(Duration::from_secs(linger.l_linger as u64));
                 Ok(())
             }
-            (IPPROTO_TCP, TCP_NODELAY) => Ok(()),
+            (IPPROTO_TCP, TCP_NODELAY | TCP_CORK) => Ok(()),
             (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
             (IPPROTO_TCP, TCP_QUICKACK | TCP_USER_TIMEOUT) => Ok(()),
             (IPPROTO_IP, IP_TOS | IP_TTL | IP_MTU_DISCOVER | IP_RECVERR) => Ok(()),

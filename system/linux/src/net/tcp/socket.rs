@@ -35,6 +35,7 @@ use crate::types::sys::socket::SO_TYPE;
 use crate::types::sys::socket::SOCK_STREAM;
 use crate::types::sys::socket::SOL_SOCKET;
 use crate::types::sys::socket::SockAddr;
+use crate::types::sys::socket::TCP_CORK;
 use crate::types::sys::socket::TCP_KEEPCNT;
 use crate::types::sys::socket::TCP_KEEPIDLE;
 use crate::types::sys::socket::TCP_KEEPINTVL;
@@ -233,8 +234,8 @@ impl FileLike for TcpSocket {
                 let conn = self.as_conn()?;
                 conn.setsockopt(level, optname, optval)
             }
-            (IPPROTO_TCP, TCP_NODELAY) => {
-                // We don't implement Nagle algorithm anyway.
+            (IPPROTO_TCP, TCP_NODELAY | TCP_CORK) => {
+                // We always send data immediately.
                 Ok(())
             }
             (SOL_SOCKET, SO_KEEPALIVE | SO_RCVBUF | SO_SNDBUF) => Ok(()),
