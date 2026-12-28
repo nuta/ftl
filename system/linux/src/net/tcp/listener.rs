@@ -218,11 +218,11 @@ impl TcpListener {
 
         // Do we have room for a new connection?
         let now = MonoTime::now();
-        if mutable.inflights.len() + mutable.established.len() >= mutable.backlog {
+        if mutable.inflights.len() + mutable.established.len() > mutable.backlog {
             mutable.evict_expired_handshakes(now);
         }
 
-        if mutable.inflights.len() + mutable.established.len() >= mutable.backlog {
+        if mutable.inflights.len() + mutable.established.len() > mutable.backlog {
             // No room for a new connection.
             return;
         }
