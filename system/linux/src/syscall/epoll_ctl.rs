@@ -1,3 +1,5 @@
+use alloc::sync::Arc;
+
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
@@ -20,6 +22,16 @@ pub fn sys_epoll_ctl(
         let fd_table = process.fd_table().lock();
         (fd_table.get(epfd)?.clone(), fd_table.get(fd)?.clone())
     };
+
+    if file.is_seekable() {
+        // Regular files and directories are always ready.
+        return Err(Errno::EPERM);
+    }
+
+    if Arc::ptr_eq(&epfile, &file) {
+        // Epoll cannot watch itself.
+        return Err(Errno::EINVAL);
+    }
 
     let epoll = epfile.as_epoll().ok_or(Errno::EINVAL)?;
     match op {
