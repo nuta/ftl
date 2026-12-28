@@ -47,7 +47,6 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
     }
 
     let fd_table = process.fd_table().lock();
-    let mut bad_fds: c_long = 0;
     for e in fds.iter_mut() {
         if e.fd < 0 {
             e.revents = 0;
@@ -59,15 +58,11 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
             Ok(file) => files.push(Some(file.clone())),
             Err(_) => {
                 e.revents = POLLNVAL;
-                bad_fds += 1;
+                files.push(None);
             }
         }
     }
     drop(fd_table);
-
-    if bad_fds > 0 {
-        return Ok(bad_fds);
-    }
 
     let n = scan_pollfds(fds, &files)?;
     if n > 0 || timeout == 0 {
@@ -119,8 +114,12 @@ pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_lo
 fn scan_pollfds(fds: &mut [PollFd], files: &[Option<Arc<OpenFile>>]) -> Result<c_long, Errno> {
     let mut n = 0;
     for (e, file) in fds.iter_mut().zip(files) {
-        e.revents = 0;
         let Some(file) = file else {
+            // The fd is negative or invalid.
+            if e.revents != 0 {
+                n += 1;
+            }
+
             continue;
         };
 
