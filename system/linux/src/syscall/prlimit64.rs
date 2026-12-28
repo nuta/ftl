@@ -26,17 +26,23 @@ pub fn sys_prlimit64(
         return Err(Errno::EINVAL);
     }
 
+    let limit = match resource {
+        RLIMIT_STACK => STACK_SIZE as u64,
+        RLIMIT_NOFILE => current.process().fd_table().lock().capacity() as u64,
+        _ => RLIM_INFINITY,
+    };
+
+    // We don't support changing the limits, but ignore if it doesn't really
+    // change anything.
     if !new_limit.is_null() {
-        return Err(Errno::EPERM);
+        let new = new_limit.read()?;
+
+        if new.rlim_cur != limit || new.rlim_max != limit {
+            return Err(Errno::EPERM);
+        }
     }
 
     if !old_limit.is_null() {
-        let limit = match resource {
-            RLIMIT_STACK => STACK_SIZE as u64,
-            RLIMIT_NOFILE => current.process().fd_table().lock().capacity() as u64,
-            _ => RLIM_INFINITY,
-        };
-
         old_limit.write(&RLimit {
             rlim_cur: limit,
             rlim_max: limit,
