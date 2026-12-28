@@ -6,6 +6,7 @@ use core::mem::MaybeUninit;
 
 use ftl::vmo::Vmo;
 use ftl_types::error::ErrorCode;
+use ftl_utils::uninit_buf::UninitBuf;
 use ftl_utils::uninit_buf::UninitCursor;
 
 use crate::arch::trigger_read_fault;
@@ -233,9 +234,9 @@ impl<T: Pod> UserSlice<T> {
 }
 
 impl UserSlice<u8> {
-    fn try_read(&self, dst: &mut [u8]) -> usize {
+    fn try_read(&self, dst: &mut [MaybeUninit<u8>]) -> usize {
         let len = min(dst.len(), self.len);
-        unsafe { usercopy(dst.as_mut_ptr(), self.addr as *const u8, len) }
+        unsafe { usercopy(dst.as_mut_ptr().cast(), self.addr as *const u8, len) }
     }
 
     fn try_write(&self, src: &[u8]) -> usize {
@@ -451,19 +452,29 @@ impl<'a> UserBuf<'a> {
     }
 
     pub fn try_read(&mut self, dst: &mut [u8]) -> Result<Copied, Errno> {
+        // SAFETY: `try_read_uninit` writes only initialized bytes.
+        let dst = unsafe { &mut *(dst as *mut [u8] as *mut [MaybeUninit<u8>]) };
+        let mut buf = UninitBuf::new(dst);
+        self.try_read_uninit(&mut buf.cursor())
+    }
+
+    fn try_read_uninit(&mut self, dst: &mut UninitCursor<'_, u8>) -> Result<Copied, Errno> {
         match self {
             Self::Slice(buf) => {
-                let len = min(dst.len(), buf.len());
+                let len = min(dst.remaining(), buf.len());
                 let (head, rest) = buf.split_at(len);
-                dst[..len].copy_from_slice(head);
+                dst.append(head);
                 *buf = rest;
                 Ok(Copied::All(len))
             }
             Self::IoVec(iter) => {
                 let mut copied = 0;
-                while let Some(chunk) = iter.next(dst.len() - copied)? {
-                    let end = copied + chunk.len();
-                    let n = chunk.try_read(&mut dst[copied..end]);
+                while let Some(chunk) = iter.next(dst.remaining())? {
+                    let n = chunk.try_read(&mut dst.unfilled_mut()[..chunk.len()]);
+
+                    // SAFETY: `try_read` has copied `n` bytes.
+                    unsafe { dst.advance(n) };
+
                     copied += n;
                     if n < chunk.len() {
                         iter.rewind(chunk.len() - n);
@@ -491,9 +502,19 @@ impl<'a> UserBuf<'a> {
 
     /// Reads all bytes into a vector.
     pub fn read_to_vec(&mut self) -> Result<Vec<u8>, Errno> {
-        let mut vec = alloc::vec![0; self.remaining()];
-        let n = self.read(&mut vec)?;
-        vec.truncate(n);
+        let len = self.remaining();
+        let mut vec = Vec::with_capacity(len);
+        let mut buf = UninitBuf::new(&mut vec.spare_capacity_mut()[..len]);
+        let mut cursor = buf.cursor();
+        while let Copied::UntilFault(_) = self.try_read_uninit(&mut cursor)? {
+            self.trigger_page_faults()?;
+        }
+
+        let filled_len = buf.filled().len();
+
+        // SAFETY: The first `filled_len` bytes are filled.
+        unsafe { vec.set_len(filled_len) };
+
         Ok(vec)
     }
 
