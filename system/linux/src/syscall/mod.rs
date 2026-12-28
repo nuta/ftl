@@ -52,6 +52,8 @@ mod getpid;
 mod getppid;
 mod getpriority;
 mod getrandom;
+mod getresgid;
+mod getresuid;
 mod getsockname;
 mod getsockopt;
 mod gettid;
@@ -191,6 +193,8 @@ use self::getpid::sys_getpid;
 use self::getppid::sys_getppid;
 use self::getpriority::sys_getpriority;
 use self::getrandom::sys_getrandom;
+use self::getresgid::sys_getresgid;
+use self::getresuid::sys_getresuid;
 use self::getsockname::sys_getsockname;
 use self::getsockopt::sys_getsockopt;
 use self::gettid::sys_gettid;
@@ -346,6 +350,8 @@ use crate::types::sys::syscall::SYS_GETPID;
 use crate::types::sys::syscall::SYS_GETPPID;
 use crate::types::sys::syscall::SYS_GETPRIORITY;
 use crate::types::sys::syscall::SYS_GETRANDOM;
+use crate::types::sys::syscall::SYS_GETRESGID;
+use crate::types::sys::syscall::SYS_GETRESUID;
 use crate::types::sys::syscall::SYS_GETSOCKNAME;
 use crate::types::sys::syscall::SYS_GETSOCKOPT;
 use crate::types::sys::syscall::SYS_GETTID;
@@ -765,6 +771,22 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_GETPPID => sys_getppid(current),
         SYS_GETTID => sys_gettid(current),
         SYS_GETUID | SYS_GETEUID | SYS_GETGID | SYS_GETEGID => sys_getuid(current),
+        SYS_GETRESUID => {
+            sys_getresuid(
+                current,
+                UserPtr::new(arg0),
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
+            )
+        }
+        SYS_GETRESGID => {
+            sys_getresgid(
+                current,
+                UserPtr::new(arg0),
+                UserPtr::new(arg1),
+                UserPtr::new(arg2),
+            )
+        }
         SYS_SETSID => sys_setsid(current),
         SYS_GETPGID => sys_getpgid(current, arg0 as c_int),
         SYS_GETGROUPS => sys_getgroups(current, arg0 as c_int),

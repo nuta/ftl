@@ -122,7 +122,9 @@ mod x64 {
     pub const SYS_GETTIMEOFDAY: usize = 96;
     pub const SYS_SYSINFO: usize = 99;
     pub const SYS_GETUID: usize = 102;
+    pub const SYS_GETRESUID: usize = 118;
     pub const SYS_GETGID: usize = 104;
+    pub const SYS_GETRESGID: usize = 120;
     pub const SYS_GETEUID: usize = 107;
     pub const SYS_GETEGID: usize = 108;
     pub const SYS_GETPPID: usize = 110;
@@ -252,7 +254,9 @@ mod arm64 {
     pub const SYS_GETTIMEOFDAY: usize = 169;
     pub const SYS_SYSINFO: usize = 179;
     pub const SYS_GETUID: usize = 174;
+    pub const SYS_GETRESUID: usize = 148;
     pub const SYS_GETGID: usize = 176;
+    pub const SYS_GETRESGID: usize = 150;
     pub const SYS_GETEUID: usize = 175;
     pub const SYS_GETEGID: usize = 177;
     pub const SYS_GETPPID: usize = 173;
