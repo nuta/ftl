@@ -45,6 +45,15 @@ pub const INIT_PORT_MAX: u16 = 50175;
 pub const CONTAINER_PORT_LEN: u16 = 1024;
 const CONTAINER_PORT_START: u16 = 10000;
 
+/// Options of a TCP socket to bind a port.
+#[derive(Clone, Copy, Default)]
+pub struct BindOptions {
+    /// `SO_REUSEPORT`.
+    pub reuse_port: bool,
+    /// `SO_REUSEADDR`.
+    pub reuse_addr: bool,
+}
+
 /// Creates a virtual NIC, and route all TX packets to `pnic`.
 fn create_nic(pnic: &Nic) -> Result<Nic, ErrorCode> {
     let nic = Nic::create_virtual()?;
@@ -361,11 +370,19 @@ impl TcpIp {
         &self,
         ip: Ipv4Addr,
         port: u16,
-        reuse_port: bool,
+        options: BindOptions,
     ) -> Result<Arc<BindGuard>, Errno> {
         let mutable = &mut *self.mutable.lock();
         let listeners = &mut mutable.tcp_listeners;
-        if reuse_port && let Some(bind_guard) = listeners.find_shared(ip, port) {
+        if options.reuse_addr
+            && let Some(bind_guard) = listeners.find_reusable(ip, port)
+        {
+            return Ok(bind_guard);
+        }
+
+        if options.reuse_port
+            && let Some(bind_guard) = listeners.find_shared(ip, port)
+        {
             return Ok(bind_guard);
         }
 
@@ -377,10 +394,7 @@ impl TcpIp {
             |port| listeners.is_bound(port),
         )?;
 
-        if reuse_port {
-            listeners.share(&bind_guard);
-        }
-
+        listeners.add_bound_port(&bind_guard, options.reuse_port);
         Ok(bind_guard)
     }
 

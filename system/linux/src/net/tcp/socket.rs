@@ -9,6 +9,7 @@ use super::conn::TcpConn;
 use super::listener::TcpListener;
 use super::packet::Endpoint;
 use crate::net::tcpip::BindGuard;
+use crate::net::tcpip::BindOptions;
 use crate::net::tcpip::TcpIp;
 use crate::types::c_int;
 use crate::types::c_short;
@@ -57,7 +58,7 @@ use crate::wait_queue::WaitQueue;
 enum State {
     Init {
         bind_guard: Option<Arc<BindGuard>>,
-        reuse_port: bool,
+        options: BindOptions,
     },
     Listener(Arc<TcpListener>),
     Conn(Arc<TcpConn>),
@@ -77,7 +78,7 @@ impl TcpSocket {
             wait_queue,
             state: Mutex::new(State::Init {
                 bind_guard: None,
-                reuse_port: false,
+                options: BindOptions::default(),
             }),
         }))
     }
@@ -101,7 +102,7 @@ impl TcpSocket {
         let mut state = self.state.lock();
         let State::Init {
             bind_guard,
-            reuse_port,
+            options,
         } = &mut *state
         else {
             return Err(Errno::EINVAL);
@@ -113,7 +114,7 @@ impl TcpSocket {
         }
 
         // FIXME: Reserve the port, not just checking if it's in use.
-        *bind_guard = Some(self.tcpip.bind_tcp(ip, port, *reuse_port)?);
+        *bind_guard = Some(self.tcpip.bind_tcp(ip, port, *options)?);
         Ok(())
     }
 
@@ -127,11 +128,11 @@ impl TcpSocket {
         match &mut *state {
             State::Init {
                 bind_guard,
-                reuse_port,
+                options,
             } => {
                 let bind_guard = match bind_guard {
                     Some(bind_guard) => bind_guard.clone(),
-                    None => self.tcpip.bind_tcp(Ipv4Addr::UNSPECIFIED, 0, *reuse_port)?,
+                    None => self.tcpip.bind_tcp(Ipv4Addr::UNSPECIFIED, 0, *options)?,
                 };
                 let listener = TcpListener::new(
                     self.tcpip.clone(),
@@ -219,18 +220,19 @@ impl FileLike for TcpSocket {
     fn setsockopt(&self, level: c_int, optname: c_int, optval: UserSlice<u8>) -> Result<(), Errno> {
         match (level, optname) {
             (SOL_SOCKET, SO_REUSEADDR) => {
-                // TODO: Implement SO_REUSEADDR
-                Ok(())
-            }
-            (SOL_SOCKET, SO_KEEPALIVE) => Ok(()),
-            (SOL_SOCKET, SO_REUSEPORT) => {
                 let value = optval.read_as::<c_int>()?;
-                if let State::Init { reuse_port, .. } = &mut *self.state.lock() {
-                    *reuse_port = value != 0;
+                if let State::Init { options, .. } = &mut *self.state.lock() {
+                    options.reuse_addr = value != 0;
                 }
                 Ok(())
             }
-            (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
+            (SOL_SOCKET, SO_REUSEPORT) => {
+                let value = optval.read_as::<c_int>()?;
+                if let State::Init { options, .. } = &mut *self.state.lock() {
+                    options.reuse_port = value != 0;
+                }
+                Ok(())
+            }
             (SOL_SOCKET, SO_LINGER) => {
                 let conn = self.as_conn()?;
                 conn.setsockopt(level, optname, optval)
@@ -239,6 +241,7 @@ impl FileLike for TcpSocket {
                 // We don't implement Nagle algorithm anyway.
                 Ok(())
             }
+            (SOL_SOCKET, SO_KEEPALIVE | SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (IPPROTO_TCP, TCP_KEEPIDLE | TCP_KEEPINTVL | TCP_KEEPCNT) => Ok(()),
             (IPPROTO_TCP, TCP_QUICKACK | TCP_USER_TIMEOUT) => Ok(()),
             (IPPROTO_IP, IP_TOS | IP_TTL | IP_MTU_DISCOVER | IP_RECVERR) => Ok(()),

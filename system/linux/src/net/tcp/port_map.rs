@@ -11,20 +11,25 @@ use super::listener::TcpListener;
 use crate::net::ipv4::Endpoint;
 use crate::net::tcpip::BindGuard;
 
+struct BoundPort {
+    bind_guard: Weak<BindGuard>,
+    /// True if it's bound with `SO_REUSEPORT`.
+    reuse_port: bool,
+}
+
 /// TCP listeners on each port.
 ///
 /// Each port may map to multiple listeners if they share it with `SO_REUSEPORT`.
 pub struct TcpListenerMap {
     listeners: HashMap<u16, Vec<Arc<TcpListener>>>,
-    /// Ports bound with `SO_REUSEPORT`.
-    shared_ports: HashMap<u16, Weak<BindGuard>>,
+    bound_ports: HashMap<u16, BoundPort>,
 }
 
 impl TcpListenerMap {
     pub fn new() -> Self {
         Self {
             listeners: HashMap::new(),
-            shared_ports: HashMap::new(),
+            bound_ports: HashMap::new(),
         }
     }
 
@@ -37,7 +42,12 @@ impl TcpListenerMap {
 
     /// Returns the port if it's already bound with `SO_REUSEPORT`.
     pub fn find_shared(&self, ip: Ipv4Addr, port: u16) -> Option<Arc<BindGuard>> {
-        let bind_guard = self.shared_ports.get(&port)?.upgrade()?;
+        let bound_port = self.bound_ports.get(&port)?;
+        if !bound_port.reuse_port {
+            return None;
+        }
+
+        let bind_guard = bound_port.bind_guard.upgrade()?;
         if bind_guard.ip() != ip {
             return None;
         }
@@ -45,10 +55,27 @@ impl TcpListenerMap {
         Some(bind_guard)
     }
 
-    /// Allows other `SO_REUSEPORT` sockets to bind the same port.
-    pub fn share(&mut self, bind_guard: &Arc<BindGuard>) {
-        let weak = Arc::downgrade(bind_guard);
-        self.shared_ports.insert(bind_guard.port(), weak);
+    pub fn add_bound_port(&mut self, bind_guard: &Arc<BindGuard>, reuse_port: bool) {
+        let bound_port = BoundPort {
+            bind_guard: Arc::downgrade(bind_guard),
+            reuse_port,
+        };
+        self.bound_ports.insert(bind_guard.port(), bound_port);
+    }
+
+    pub fn find_reusable(&self, ip: Ipv4Addr, port: u16) -> Option<Arc<BindGuard>> {
+        if self.is_bound(port) {
+            // The port is already bound by another listener.
+            return None;
+        }
+
+        let bound_port = self.bound_ports.get(&port)?;
+        let bind_guard = bound_port.bind_guard.upgrade()?;
+        if bind_guard.ip() != ip {
+            return None;
+        }
+
+        Some(bind_guard)
     }
 
     pub fn add(&mut self, port: u16, listener: Arc<TcpListener>) -> Result<(), ErrorCode> {
