@@ -124,6 +124,7 @@ mod symlinkat;
 mod sync;
 mod sysinfo;
 mod tgkill;
+mod tkill;
 mod truncate;
 mod umask;
 mod uname;
@@ -265,6 +266,7 @@ use self::symlinkat::sys_symlinkat;
 use self::sync::sys_sync;
 use self::sysinfo::sys_sysinfo;
 use self::tgkill::sys_tgkill;
+use self::tkill::sys_tkill;
 use self::truncate::sys_truncate;
 use self::umask::sys_umask;
 use self::uname::sys_uname;
@@ -430,6 +432,7 @@ use crate::types::sys::syscall::SYS_SYMLINKAT;
 use crate::types::sys::syscall::SYS_SYNC;
 use crate::types::sys::syscall::SYS_SYSINFO;
 use crate::types::sys::syscall::SYS_TGKILL;
+use crate::types::sys::syscall::SYS_TKILL;
 use crate::types::sys::syscall::SYS_TRUNCATE;
 use crate::types::sys::syscall::SYS_UMASK;
 use crate::types::sys::syscall::SYS_UNAME;
@@ -848,6 +851,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_RT_SIGSUSPEND => sys_rt_sigsuspend(current, frame, UserPtr::new(arg0), arg1),
         SYS_SIGALTSTACK => sys_sigaltstack(current, frame, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_TGKILL => sys_tgkill(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
+        SYS_TKILL => sys_tkill(current, arg0 as c_int, arg1 as c_int),
         SYS_SOCKET => sys_socket(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_SOCKETPAIR => {
             sys_socketpair(

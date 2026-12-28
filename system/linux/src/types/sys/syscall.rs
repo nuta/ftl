@@ -17,6 +17,7 @@ mod x64 {
     pub const SYS_PWRITE64: usize = 18;
     pub const SYS_SIGALTSTACK: usize = 131;
     pub const SYS_TGKILL: usize = 234;
+    pub const SYS_TKILL: usize = 200;
     pub const SYS_OPEN: usize = 2;
     pub const SYS_STAT: usize = 4;
     pub const SYS_FSTAT: usize = 5;
@@ -178,6 +179,7 @@ mod arm64 {
     pub const SYS_PWRITE64: usize = 68;
     pub const SYS_SIGALTSTACK: usize = 132;
     pub const SYS_TGKILL: usize = 131;
+    pub const SYS_TKILL: usize = 130;
     pub const SYS_FSTAT: usize = 80;
     pub const SYS_OPENAT: usize = 56;
     pub const SYS_MKDIRAT: usize = 34;
