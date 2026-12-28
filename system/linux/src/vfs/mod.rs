@@ -234,7 +234,7 @@ pub trait FileLike: Send + Sync {
         Err(Errno::ENOTSUP)
     }
 
-    fn listen(&self, backlog: c_int) -> Result<(), Errno> {
+    fn listen(&self, backlog: usize) -> Result<(), Errno> {
         let _ = backlog;
         Err(Errno::ENOTSUP)
     }

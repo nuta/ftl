@@ -613,22 +613,18 @@ impl FileLike for UnixSocket {
         Ok(())
     }
 
-    fn listen(&self, backlog: c_int) -> Result<(), Errno> {
-        if backlog < 0 {
-            return Err(Errno::EINVAL);
-        }
-
+    fn listen(&self, backlog: usize) -> Result<(), Errno> {
         let mut state = self.state.lock();
         match &mut *state {
             State::Init => {
                 *state = State::Listening {
                     backlog: VecDeque::new(),
-                    max_backlog: backlog as usize,
+                    max_backlog: backlog,
                 };
                 Ok(())
             }
             State::Listening { max_backlog, .. } => {
-                *max_backlog = backlog as usize;
+                *max_backlog = backlog;
                 Ok(())
             }
             _ => Err(Errno::EINVAL),

@@ -119,11 +119,7 @@ impl TcpSocket {
     }
 
     /// `listen(2)` implementation.
-    pub fn do_listen(&self, backlog: i32) -> Result<(), Errno> {
-        if backlog < 0 {
-            return Err(Errno::EINVAL);
-        }
-
+    pub fn do_listen(&self, backlog: usize) -> Result<(), Errno> {
         let mut state = self.state.lock();
         match &mut *state {
             State::Init {
@@ -138,13 +134,13 @@ impl TcpSocket {
                     self.tcpip.clone(),
                     self.wait_queue.clone(),
                     bind_guard,
-                    backlog as usize,
+                    backlog,
                 )?;
                 *state = State::Listener(listener);
             }
             State::Listener(listener) => {
                 // Already listening. Update the backlog.
-                listener.set_backlog(backlog as usize);
+                listener.set_backlog(backlog);
             }
             _ => {
                 // The socket is connected.
@@ -203,7 +199,7 @@ impl FileLike for TcpSocket {
         }
     }
 
-    fn listen(&self, backlog: c_int) -> Result<(), Errno> {
+    fn listen(&self, backlog: usize) -> Result<(), Errno> {
         self.do_listen(backlog)
     }
 
