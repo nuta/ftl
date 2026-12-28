@@ -972,7 +972,6 @@ fn prepare_stack(
     elf: &LoadedElf,
     interp: Option<&LoadedElf>,
 ) -> Result<(usize, Arc<[u8]>), Errno> {
-    // FIXME: Reject too long argv / envp / auxv.
     let mut words = Vec::new();
 
     // argc
@@ -984,6 +983,12 @@ fn prepare_stack(
         for s in strings {
             strings_len += s.len() + 1;
         }
+    }
+
+    // Reject too long argv / envp / auxv.
+    let pointers_len = (argv.len() + envp.len()) * size_of::<usize>();
+    if strings_len + pointers_len > stack_size / 2 {
+        return Err(Errno::E2BIG);
     }
 
     // Write argv and envp strings to the stack.
