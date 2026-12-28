@@ -205,6 +205,10 @@ impl FileLike for OpenedDir {
         Err(Errno::EISDIR)
     }
 
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
     fn readdir(&self, offset: DirOffset) -> Result<Option<(DirEntry, DirOffset)>, Errno> {
         self.dir.readdir(offset)
     }
