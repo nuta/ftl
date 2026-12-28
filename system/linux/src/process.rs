@@ -132,6 +132,7 @@ impl Process {
             &global.root_dir,
             elf_file.clone(),
             elf_pnode.clone(),
+            argv[0],
             argv,
             &[],
         )?;
@@ -168,6 +169,7 @@ impl Process {
         current: &Thread,
         elf_file: Arc<dyn FileLike>,
         exe: Arc<PathNode>,
+        execfn: &[u8],
         argv: &[&[u8]],
         envp: &[&[u8]],
     ) -> Result<(), Errno> {
@@ -177,6 +179,7 @@ impl Process {
             &self.global.root_dir,
             elf_file,
             exe,
+            execfn,
             argv,
             envp,
         )?;

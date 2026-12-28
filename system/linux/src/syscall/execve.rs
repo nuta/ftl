@@ -71,7 +71,7 @@ pub fn sys_execve(
 
     let argv = as_slices(&argv)?;
     let envp = as_slices(&envp)?;
-    exec_path(current, &path, &argv, &envp, 0)?;
+    exec_path(current, &path, &path, &argv, &envp, 0)?;
     Ok(SyscallResult::Exit(ExitReason::Success))
 }
 
@@ -81,6 +81,7 @@ const MAX_SHEBANG_LEN: usize = 256;
 fn exec_path(
     current: &Thread,
     path: &[u8],
+    execfn: &[u8],
     argv: &[&[u8]],
     envp: &[&[u8]],
     depth: usize,
@@ -109,7 +110,7 @@ fn exec_path(
     // Try parsing as a shebang.
     let Some(shebang) = Shebang::parse(&buf[..len])? else {
         // Not a shebang. Execute the file directly.
-        return process.exec(current, file.clone(), pnode.clone(), argv, envp);
+        return process.exec(current, file.clone(), pnode.clone(), execfn, argv, envp);
     };
 
     if depth >= MAX_SHEBANG_DEPTH {
@@ -118,7 +119,7 @@ fn exec_path(
 
     // Use the executable specified in the shebang.
     let new_argv = shebang.argv(path, argv);
-    exec_path(current, shebang.interp, &new_argv, envp, depth + 1)
+    exec_path(current, shebang.interp, execfn, &new_argv, envp, depth + 1)
 }
 
 struct Shebang<'a> {

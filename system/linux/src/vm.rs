@@ -29,6 +29,7 @@ use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::auxv::AT_BASE;
 use crate::types::sys::auxv::AT_ENTRY;
+use crate::types::sys::auxv::AT_EXECFN;
 use crate::types::sys::auxv::AT_PAGESZ;
 use crate::types::sys::auxv::AT_PHDR;
 use crate::types::sys::auxv::AT_PHENT;
@@ -228,6 +229,7 @@ impl Vm {
         root_dir: &Arc<PathNode>,
         elf_file: Arc<dyn FileLike>,
         exe: Arc<PathNode>,
+        execfn: &[u8],
         argv: &[&[u8]],
         envp: &[&[u8]],
     ) -> Result<(Vm, usize, usize), Errno> {
@@ -271,6 +273,7 @@ impl Vm {
             &stack,
             STACK_BOTTOM,
             STACK_SIZE,
+            execfn,
             argv,
             envp,
             &elf,
@@ -963,6 +966,7 @@ fn prepare_stack(
     stack: &Vmo,
     sp_bottom: usize,
     stack_size: usize,
+    execfn: &[u8],
     argv: &[&[u8]],
     envp: &[&[u8]],
     elf: &LoadedElf,
@@ -975,7 +979,7 @@ fn prepare_stack(
     words.push(argv.len());
 
     // The total size of argv and envp strings.
-    let mut strings_len = 0;
+    let mut strings_len = execfn.len() + 1;
     for strings in [argv, envp] {
         for s in strings {
             strings_len += s.len() + 1;
@@ -998,6 +1002,13 @@ fn prepare_stack(
         words.push(0); // NULL (terminator)
     }
 
+    // The path for AT_EXECFN.
+    let execfn_addr = sp_bottom + offset;
+    stack.write_all(offset, execfn)?;
+    offset += execfn.len();
+    stack.write_all(offset, &[0])?;
+    offset += 1;
+
     // Read random bytes for AT_RANDOM.
     let mut random = [0u8; AT_RANDOM_LEN];
     ftl::random::read(&mut random)?;
@@ -1012,6 +1023,7 @@ fn prepare_stack(
     words.extend([AT_PAGESZ, PAGE_SIZE]);
     words.extend([AT_RANDOM, random_addr]);
     words.extend([AT_ENTRY, elf.entry]);
+    words.extend([AT_EXECFN, execfn_addr]);
 
     if let Some(interp) = interp {
         words.extend([AT_BASE, interp.base]);
