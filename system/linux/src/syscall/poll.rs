@@ -38,10 +38,6 @@ pub fn sys_poll(
 }
 
 pub fn poll(current: &Thread, fds: &mut [PollFd], timeout: c_int) -> Result<c_long, Errno> {
-    if fds.is_empty() {
-        return Ok(0);
-    }
-
     let process = current.process();
 
     // Open files to be polled.
