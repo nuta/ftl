@@ -1,4 +1,5 @@
 use core::cmp::min;
+use core::num::NonZeroUsize;
 
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
@@ -31,7 +32,8 @@ const MAX_COPY_LEN: usize = 64 * 1024;
 
 /// A physical memory page.
 struct Page {
-    paddr: PAddr,
+    /// Non-zero so that `Option<Page>` does not take extra space.
+    paddr: NonZeroUsize,
 }
 
 impl Page {
@@ -52,14 +54,22 @@ impl Page {
             .alloc(MIN_PAGE_SIZE, page_type)
             .ok_or(ErrorCode::OutOfMemory)?;
 
+        let Some(paddr) = NonZeroUsize::new(paddr.as_usize()) else {
+            return Err(ErrorCode::OutOfMemory);
+        };
+
         Ok(Self { paddr })
+    }
+
+    fn paddr(&self) -> PAddr {
+        PAddr::new(self.paddr.get())
     }
 }
 
 impl Drop for Page {
     fn drop(&mut self) {
         // SAFETY: This struct owns the page.
-        unsafe { PAGE_ALLOCATOR.free(self.paddr, MIN_PAGE_SIZE) };
+        unsafe { PAGE_ALLOCATOR.free(self.paddr(), MIN_PAGE_SIZE) };
     }
 }
 
@@ -78,12 +88,12 @@ impl Mutable {
     /// is allocated on demand.
     fn get_or_fill(&mut self, quota: &Quota, index: usize) -> Result<PAddr, ErrorCode> {
         if let Some(page) = self.get(index) {
-            return Ok(page.paddr);
+            return Ok(page.paddr());
         }
 
         let reservation = quota.reserve::<MemoryQuota>(MIN_PAGE_SIZE)?;
         let page = Page::allocate_zeroed()?;
-        let paddr = page.paddr;
+        let paddr = page.paddr();
         self.insert(index, page, reservation)?;
         Ok(paddr)
     }
@@ -162,7 +172,7 @@ impl VmObject {
                     return Err(ErrorCode::PageAbsent);
                 };
 
-                Ok(page.paddr)
+                Ok(page.paddr())
             }
         }
     }
@@ -212,7 +222,7 @@ impl VmObject {
                     // TODO: Copy-on-write to share the same physical page.
                     let page = Page::allocate_dirty()?;
                     let src = uslice.subslice(off, MIN_PAGE_SIZE)?;
-                    let page_slice = PageSlice::new(page.paddr, 0, MIN_PAGE_SIZE)?;
+                    let page_slice = PageSlice::new(page.paddr(), 0, MIN_PAGE_SIZE)?;
                     page_slice.read_user(src)?;
                     page
                 }
@@ -274,8 +284,8 @@ impl VmObject {
             // TODO: Copy-on-write to share the same physical page.
             let reservation = new_vmo.quota.reserve::<MemoryQuota>(MIN_PAGE_SIZE)?;
             let new_page = Page::allocate_dirty()?;
-            let src: *const u8 = arch::paddr2vaddr(page.paddr).as_ptr();
-            let dst: *mut u8 = arch::paddr2vaddr(new_page.paddr).as_mut_ptr();
+            let src: *const u8 = arch::paddr2vaddr(page.paddr()).as_ptr();
+            let dst: *mut u8 = arch::paddr2vaddr(new_page.paddr()).as_mut_ptr();
 
             // SAFETY: We still have references to the pages, so they won't be
             //         freed while copying.
