@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use ftl_arrayvec::ArrayVec;
 
 use super::SyscallResult;
 use crate::thread::Thread;
@@ -31,21 +31,10 @@ pub fn sys_epoll_wait(
         fd_table.get(epfd)?.clone()
     };
 
-    let mut events = Vec::new();
-    if events.try_reserve_exact(max_events).is_err() {
-        return Err(Errno::ENOMEM);
-    }
-
-    let empty = EpollEvent { events: 0, data: 0 };
-    events.resize(max_events, empty);
-
     let epoll = epfile.as_epoll().ok_or(Errno::EINVAL)?;
-    let n = epoll.wait(
-        Context::from_thread(current, &process),
-        &mut events,
-        timeout,
-    )?;
-
-    user_events.write(&events[..n])?;
-    Ok(SyscallResult::Done(n as c_long))
+    let ctx = Context::from_thread(current, &process);
+    let mut events = ArrayVec::new();
+    epoll.wait(ctx, &mut events, max_events, timeout)?;
+    user_events.write(events.as_slice())?;
+    Ok(SyscallResult::Done(events.len() as c_long))
 }

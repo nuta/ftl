@@ -148,6 +148,7 @@ name = "linux_system"
 version = "0.4.0"
 dependencies = [
  "ftl",
+ "ftl_arrayvec",
  "ftl_elf",
  "ftl_types",
  "ftl_utils",

@@ -2,10 +2,12 @@ use alloc::collections::VecDeque;
 use alloc::sync::Arc;
 use alloc::sync::Weak;
 use alloc::vec::Vec;
+use core::cmp::min;
 
 use ftl::mutex::Mutex;
 use ftl::time::MonoTime;
 use ftl::time::MonoTimeExt;
+use ftl_arrayvec::ArrayVec;
 use ftl_types::time::Duration;
 use ftl_utils::fxhash::FxHashMap;
 
@@ -118,10 +120,14 @@ impl Inner {
         Ok(())
     }
 
-    fn drain(&self, events: &mut [EpollEvent]) -> Result<usize, Errno> {
-        let mut n = 0;
+    fn drain(
+        &self,
+        events: &mut ArrayVec<EpollEvent, 64>,
+        max_events: usize,
+    ) -> Result<(), Errno> {
+        let max_events = min(max_events, 64);
         let mut still_ready_fds = Vec::new();
-        while n < events.len() {
+        while events.len() < max_events {
             // Pop a fd from the ready list.
             let (fd, watch) = {
                 let mut mutable = self.mutable.lock();
@@ -157,8 +163,9 @@ impl Inner {
             }
             drop(watched);
 
-            events[n] = event;
-            n += 1;
+            if events.try_push(event).is_err() {
+                break;
+            }
         }
 
         let mut mutable = self.mutable.lock();
@@ -168,7 +175,7 @@ impl Inner {
             }
         }
 
-        Ok(n)
+        Ok(())
     }
 }
 
@@ -243,9 +250,10 @@ impl Epoll {
     pub fn wait(
         &self,
         ctx: Context<'_>,
-        events: &mut [EpollEvent],
+        events: &mut ArrayVec<EpollEvent, 64>,
+        max_events: usize,
         timeout: c_int,
-    ) -> Result<usize, Errno> {
+    ) -> Result<(), Errno> {
         let deadline = if let Ok(timeout) = timeout.try_into() {
             let duration = Duration::from_millis(timeout);
             Some(MonoTime::now() + duration)
@@ -255,8 +263,8 @@ impl Epoll {
 
         let sleep_guard = ctx.guard(&self.inner.wait_queue);
         loop {
-            let n = self.inner.drain(events)?;
-            if n > 0 {
+            self.inner.drain(events, max_events)?;
+            if !events.is_empty() {
                 // Found some ready events.
 
                 // Unsubscribe first so that notify_all below won't notify ourself.
@@ -266,11 +274,11 @@ impl Epoll {
                 // temporarily popped. Notify them to re-check the readiness.
                 self.inner.wait_queue.notify(None);
 
-                return Ok(n);
+                return Ok(());
             }
 
             if timeout == 0 {
-                return Ok(0);
+                return Ok(());
             }
 
             if sleep_guard.is_interrupted() {
@@ -285,7 +293,7 @@ impl Epoll {
             if let Some(deadline) = deadline {
                 if sleep_guard.wait_until(deadline)? {
                     // The deadline was reached.
-                    return Ok(0);
+                    return Ok(());
                 }
             } else {
                 sleep_guard.wait()?;
