@@ -4,14 +4,14 @@ use crate::types::errno::Errno;
 use crate::user::UserPtr;
 
 pub fn sys_getresuid(
-    _current: &Thread,
+    current: &Thread,
     real: UserPtr<u32>,
     effective: UserPtr<u32>,
     saved: UserPtr<u32>,
 ) -> Result<SyscallResult, Errno> {
-    // We don't implement the concept of user/group. Everything runs as root.
-    real.write(&0)?;
-    effective.write(&0)?;
-    saved.write(&0)?;
+    let uid = current.process().credentials().uid.as_u32();
+    real.write(&uid)?;
+    effective.write(&uid)?;
+    saved.write(&uid)?;
     Ok(SyscallResult::Done(0))
 }

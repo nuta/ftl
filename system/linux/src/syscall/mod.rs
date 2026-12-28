@@ -46,6 +46,9 @@ mod futex;
 mod getcpu;
 mod getcwd;
 mod getdents64;
+mod getegid;
+mod geteuid;
+mod getgid;
 mod getgroups;
 mod getpeername;
 mod getpgid;
@@ -111,8 +114,10 @@ mod sendmsg;
 mod sendto;
 mod set_robust_list;
 mod set_tid_address;
+mod setgid;
 mod setsid;
 mod setsockopt;
+mod setuid;
 mod shutdown;
 mod sigaltstack;
 mod socket;
@@ -190,6 +195,9 @@ use self::futex::sys_futex;
 use self::getcpu::sys_getcpu;
 use self::getcwd::sys_getcwd;
 use self::getdents64::sys_getdents64;
+use self::getegid::sys_getegid;
+use self::geteuid::sys_geteuid;
+use self::getgid::sys_getgid;
 use self::getgroups::sys_getgroups;
 use self::getpeername::sys_getpeername;
 use self::getpgid::sys_getpgid;
@@ -255,8 +263,10 @@ use self::sendmsg::sys_sendmsg;
 use self::sendto::sys_sendto;
 use self::set_robust_list::sys_set_robust_list;
 use self::set_tid_address::sys_set_tid_address;
+use self::setgid::sys_setgid;
 use self::setsid::sys_setsid;
 use self::setsockopt::sys_setsockopt;
+use self::setuid::sys_setuid;
 use self::shutdown::sys_shutdown;
 use self::sigaltstack::sys_sigaltstack;
 use self::socket::sys_socket;
@@ -422,8 +432,10 @@ use crate::types::sys::syscall::SYS_SENDMSG;
 use crate::types::sys::syscall::SYS_SENDTO;
 use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
 use crate::types::sys::syscall::SYS_SET_TID_ADDRESS;
+use crate::types::sys::syscall::SYS_SETGID;
 use crate::types::sys::syscall::SYS_SETSID;
 use crate::types::sys::syscall::SYS_SETSOCKOPT;
+use crate::types::sys::syscall::SYS_SETUID;
 use crate::types::sys::syscall::SYS_SETXATTR;
 use crate::types::sys::syscall::SYS_SHUTDOWN;
 use crate::types::sys::syscall::SYS_SIGALTSTACK;
@@ -780,7 +792,10 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_GETPID => sys_getpid(current),
         SYS_GETPPID => sys_getppid(current),
         SYS_GETTID => sys_gettid(current),
-        SYS_GETUID | SYS_GETEUID | SYS_GETGID | SYS_GETEGID => sys_getuid(current),
+        SYS_GETUID => sys_getuid(current),
+        SYS_GETEUID => sys_geteuid(current),
+        SYS_GETGID => sys_getgid(current),
+        SYS_GETEGID => sys_getegid(current),
         SYS_GETRESUID => {
             sys_getresuid(
                 current,
@@ -797,6 +812,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 UserPtr::new(arg2),
             )
         }
+        SYS_SETUID => sys_setuid(current, arg0 as u32),
+        SYS_SETGID => sys_setgid(current, arg0 as u32),
         SYS_SETSID => sys_setsid(current),
         SYS_GETPGID => sys_getpgid(current, arg0 as c_int),
         SYS_GETGROUPS => sys_getgroups(current, arg0 as c_int),

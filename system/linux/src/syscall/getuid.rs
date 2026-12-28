@@ -1,8 +1,9 @@
 use super::SyscallResult;
 use crate::thread::Thread;
+use crate::types::c_long;
 use crate::types::errno::Errno;
 
-pub fn sys_getuid(_current: &Thread) -> Result<SyscallResult, Errno> {
-    // You're always root, with great power comes great responsibility.
-    Ok(SyscallResult::Done(0))
+pub fn sys_getuid(current: &Thread) -> Result<SyscallResult, Errno> {
+    let uid = current.process().credentials().uid;
+    Ok(SyscallResult::Done(uid.as_u32() as c_long))
 }

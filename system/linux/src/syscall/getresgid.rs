@@ -4,14 +4,14 @@ use crate::types::errno::Errno;
 use crate::user::UserPtr;
 
 pub fn sys_getresgid(
-    _current: &Thread,
+    current: &Thread,
     real: UserPtr<u32>,
     effective: UserPtr<u32>,
     saved: UserPtr<u32>,
 ) -> Result<SyscallResult, Errno> {
-    // We don't implement the concept of user/group. Everything runs as root.
-    real.write(&0)?;
-    effective.write(&0)?;
-    saved.write(&0)?;
+    let gid = current.process().credentials().gid.as_u32();
+    real.write(&gid)?;
+    effective.write(&gid)?;
+    saved.write(&gid)?;
     Ok(SyscallResult::Done(0))
 }

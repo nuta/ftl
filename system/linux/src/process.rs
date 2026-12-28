@@ -10,6 +10,9 @@ use ftl_types::thread::RegsKind;
 
 use crate::arch::SyscallFrame;
 use crate::arch::restore_regs;
+use crate::credentials::Credentials;
+use crate::credentials::GId;
+use crate::credentials::UId;
 use crate::fd_table::FdTable;
 use crate::global::Global;
 use crate::signal::DefaultAction;
@@ -67,6 +70,7 @@ struct Mutable {
     /// The current working directory.
     cwd: Arc<PathNode>,
     umask: u32,
+    credentials: Credentials,
     has_execed: bool,
 }
 
@@ -154,6 +158,7 @@ impl Process {
             fd_table,
             cwd,
             0o022,
+            Credentials::ROOT,
             PId(1),
             None,
             entry,
@@ -227,6 +232,7 @@ impl Process {
         fd_table: FdTable,
         cwd: Arc<PathNode>,
         umask: u32,
+        credentials: Credentials,
         tgid: PId,
         parent: Option<Weak<Process>>,
         entry: usize,
@@ -251,6 +257,7 @@ impl Process {
                 pending_signals: SignalSet::empty(),
                 cwd,
                 umask,
+                credentials,
                 has_execed: false,
             }),
             fd_table: Mutex::new(fd_table),
@@ -305,6 +312,7 @@ impl Process {
         let signal_actions = mutable.signal_actions.fork()?;
         let cwd = mutable.cwd.clone();
         let umask = mutable.umask;
+        let credentials = mutable.credentials;
         drop(mutable);
 
         // Allocate a new PID for the child process.
@@ -319,6 +327,7 @@ impl Process {
             fd_table,
             cwd,
             umask,
+            credentials,
             tgid,
             Some(Arc::downgrade(self)),
             entry,
@@ -665,6 +674,37 @@ impl Process {
 
         let mut mutable = self.mutable.lock();
         mutable.cwd = pnode;
+        Ok(())
+    }
+
+    pub fn credentials(&self) -> Credentials {
+        let mutable = self.mutable.lock();
+        mutable.credentials
+    }
+
+    pub fn set_uid(&self, uid: UId) -> Result<(), Errno> {
+        let mut mutable = self.mutable.lock();
+        let credentials = &mut mutable.credentials;
+
+        // Only root can change the UID.
+        if credentials.uid != UId::ROOT && credentials.uid != uid {
+            return Err(Errno::EPERM);
+        }
+
+        credentials.uid = uid;
+        Ok(())
+    }
+
+    pub fn set_gid(&self, gid: GId) -> Result<(), Errno> {
+        let mut mutable = self.mutable.lock();
+        let credentials = &mut mutable.credentials;
+
+        // Only root can change the GID.
+        if credentials.uid != UId::ROOT && credentials.gid != gid {
+            return Err(Errno::EPERM);
+        }
+
+        credentials.gid = gid;
         Ok(())
     }
 
