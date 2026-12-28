@@ -407,7 +407,10 @@ impl Vm {
             return Err(Errno::EINVAL);
         }
 
-        let len = align_up(len, PAGE_SIZE);
+        let Some(len) = len.checked_next_multiple_of(PAGE_SIZE) else {
+            return Err(Errno::ENOMEM);
+        };
+
         let attrs = attrs_from_prot(prot);
 
         // Allocate a VMO.
