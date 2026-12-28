@@ -117,6 +117,7 @@ mod shutdown;
 mod sigaltstack;
 mod socket;
 mod socketpair;
+mod splice;
 mod stat;
 mod statfs;
 mod statx;
@@ -260,6 +261,7 @@ use self::shutdown::sys_shutdown;
 use self::sigaltstack::sys_sigaltstack;
 use self::socket::sys_socket;
 use self::socketpair::sys_socketpair;
+use self::splice::sys_splice;
 use self::stat::sys_stat;
 use self::statfs::sys_statfs;
 use self::statx::sys_statx;
@@ -427,6 +429,7 @@ use crate::types::sys::syscall::SYS_SHUTDOWN;
 use crate::types::sys::syscall::SYS_SIGALTSTACK;
 use crate::types::sys::syscall::SYS_SOCKET;
 use crate::types::sys::syscall::SYS_SOCKETPAIR;
+use crate::types::sys::syscall::SYS_SPLICE;
 use crate::types::sys::syscall::SYS_STAT;
 use crate::types::sys::syscall::SYS_STATFS;
 use crate::types::sys::syscall::SYS_STATX;
@@ -506,6 +509,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 frame.arg3(),
             )
         }
+        SYS_SPLICE => sys_splice(current),
         SYS_RECVFROM => {
             sys_recvfrom(
                 current,
