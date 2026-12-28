@@ -28,14 +28,18 @@ use crate::futex::FutexTable;
 use crate::types::c_int;
 use crate::types::errno::Errno;
 use crate::types::sys::auxv::AT_BASE;
+use crate::types::sys::auxv::AT_EGID;
 use crate::types::sys::auxv::AT_ENTRY;
+use crate::types::sys::auxv::AT_EUID;
 use crate::types::sys::auxv::AT_EXECFN;
+use crate::types::sys::auxv::AT_GID;
 use crate::types::sys::auxv::AT_PAGESZ;
 use crate::types::sys::auxv::AT_PHDR;
 use crate::types::sys::auxv::AT_PHENT;
 use crate::types::sys::auxv::AT_PHNUM;
 use crate::types::sys::auxv::AT_RANDOM;
 use crate::types::sys::auxv::AT_RANDOM_LEN;
+use crate::types::sys::auxv::AT_UID;
 use crate::types::sys::mman::PROT_EXEC;
 use crate::types::sys::mman::PROT_READ;
 use crate::types::sys::mman::PROT_WRITE;
@@ -1029,6 +1033,12 @@ fn prepare_stack(
     words.extend([AT_RANDOM, random_addr]);
     words.extend([AT_ENTRY, elf.entry]);
     words.extend([AT_EXECFN, execfn_addr]);
+
+    // We don't implement the concept of user/group. Everything runs as root.
+    words.extend([AT_UID, 0]);
+    words.extend([AT_EUID, 0]);
+    words.extend([AT_GID, 0]);
+    words.extend([AT_EGID, 0]);
 
     if let Some(interp) = interp {
         words.extend([AT_BASE, interp.base]);
