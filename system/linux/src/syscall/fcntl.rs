@@ -9,6 +9,7 @@ use crate::types::sys::fcntl::F_GETFD;
 use crate::types::sys::fcntl::F_GETFL;
 use crate::types::sys::fcntl::F_SETFD;
 use crate::types::sys::fcntl::F_SETFL;
+use crate::types::sys::fcntl::F_SETOWN;
 use crate::types::sys::fcntl::FD_CLOEXEC;
 use crate::types::sys::fcntl::O_CLOEXEC;
 
@@ -43,6 +44,10 @@ pub fn sys_fcntl(
         F_SETFL => {
             let file = fd_table.get(fd)?;
             file.set_status_flags(arg as c_int)?;
+            0
+        }
+        F_SETOWN => {
+            // TODO: We don't support SIGIO, but nginx requires this to succeed.
             0
         }
         _ => {

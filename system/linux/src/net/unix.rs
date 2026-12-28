@@ -5,8 +5,11 @@ use alloc::vec::Vec;
 use ftl::mutex::Mutex;
 
 use crate::types::c_int;
+use crate::types::c_long;
 use crate::types::c_short;
+use crate::types::c_ulong;
 use crate::types::errno::Errno;
+use crate::types::sys::ioctl::FIOASYNC;
 use crate::types::sys::poll::POLLERR;
 use crate::types::sys::poll::POLLHUP;
 use crate::types::sys::poll::POLLIN;
@@ -833,6 +836,14 @@ impl FileLike for UnixSocket {
                 self.wait_queue.notify(None);
             }
             State::Init | State::Connecting | State::Closed => {}
+        }
+    }
+
+    fn ioctl(&self, cmd: c_ulong, _arg: usize) -> Result<c_long, Errno> {
+        match cmd {
+            // TODO: We don't support SIGIO, but nginx requires this to succeed.
+            FIOASYNC => Ok(0),
+            _ => Err(Errno::ENOTTY),
         }
     }
 
