@@ -11,3 +11,4 @@ pub mod reserve_slot;
 pub mod ring_buffer;
 pub mod spinlock;
 pub mod static_assert;
+pub mod uninit_buf;
