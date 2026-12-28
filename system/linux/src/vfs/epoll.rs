@@ -2,6 +2,7 @@ use alloc::collections::VecDeque;
 use alloc::sync::Arc;
 use alloc::sync::Weak;
 use core::cmp::min;
+use core::ptr;
 
 use ftl::mutex::Mutex;
 use ftl::time::MonoTime;
@@ -20,6 +21,7 @@ use crate::types::sys::epoll::EPOLLONESHOT;
 use crate::types::sys::epoll::EpollEvent;
 use crate::types::sys::poll::POLLERR;
 use crate::types::sys::poll::POLLHUP;
+use crate::types::sys::poll::POLLIN;
 use crate::vfs::ANON_FS;
 use crate::vfs::Context;
 use crate::vfs::FileLike;
@@ -119,6 +121,32 @@ impl Inner {
         Ok(())
     }
 
+    /// Checks if a cycle would be created if `watcher` watched `self`.
+    fn would_create_cycle(&self, watcher: &Inner) -> bool {
+        if ptr::eq(self, watcher) {
+            // Epoll must not watch itself.
+            return true;
+        }
+
+        // Check if we already watch `watcher`, directly or indirectly.
+        let watches = self.mutable.lock().watches.clone();
+        for watch in watches.values() {
+            let Some(file) = watch.file.upgrade() else {
+                continue;
+            };
+
+            let Some(epoll) = file.as_epoll() else {
+                continue;
+            };
+
+            if epoll.inner.would_create_cycle(watcher) {
+                return true;
+            }
+        }
+
+        false
+    }
+
     /// Takes up to `max_events` watches from the ready list.
     fn take_ready(&self, max_events: usize) -> ArrayVec<Arc<Watch>, 64> {
         let mut mutable = self.mutable.lock();
@@ -213,6 +241,13 @@ impl Epoll {
     }
 
     pub fn add(&self, fd: c_int, mut event: EpollEvent, file: Arc<OpenFile>) -> Result<(), Errno> {
+        // Prevent circular dependencies between epolls.
+        if let Some(epoll) = file.as_epoll()
+            && epoll.inner.would_create_cycle(&self.inner)
+        {
+            return Err(Errno::ELOOP);
+        }
+
         event.events |= POLLERR as u32 | POLLHUP as u32;
         let watch = Arc::new(Watch {
             fd,
@@ -321,6 +356,33 @@ impl Epoll {
 impl FileLike for Epoll {
     fn fs(&self) -> &dyn FileSystem {
         &ANON_FS
+    }
+
+    fn poll(&self) -> Result<c_short, Errno> {
+        // Check if there are any ready fds.
+        let ready_fds = self.inner.mutable.lock().ready_fds.clone();
+        for fd in ready_fds {
+            let watch = {
+                let mutable = self.inner.mutable.lock();
+                mutable.watches.get(&fd).cloned()
+            };
+
+            let Some(watch) = watch else {
+                continue;
+            };
+
+            if let Ok(Some(_)) = watch.poll() {
+                // This fd is still ready. Report this epoll as ready.
+                return Ok(POLLIN);
+            }
+        }
+
+        // No ready fds in this epoll.
+        Ok(0)
+    }
+
+    fn wait_queue(&self) -> Option<&WaitQueue> {
+        Some(&self.inner.wait_queue)
     }
 
     fn as_epoll(&self) -> Option<&Epoll> {
