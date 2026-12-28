@@ -43,7 +43,7 @@ pub fn sys_fcntl(
         }
         F_SETFL => {
             let file = fd_table.get(fd)?;
-            file.set_status_flags(arg as c_int)?;
+            file.set_status_flags(arg as c_int);
             0
         }
         F_SETOWN => {

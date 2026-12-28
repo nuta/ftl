@@ -40,6 +40,9 @@ use crate::vfs::INode;
 use crate::vfs::RecvFlags;
 use crate::vfs::RecvLen;
 
+/// The flags that `F_SETFL` can change.
+const STATUS_FLAGS: c_int = O_APPEND | O_NONBLOCK;
+
 enum PosLock<'a> {
     Seekable(MutexGuard<'a, usize>),
     Stream(usize),
@@ -117,15 +120,19 @@ impl OpenFile {
         self.mutable.lock().flags
     }
 
-    pub fn set_status_flags(&self, flags: c_int) -> Result<(), Errno> {
+    pub fn set_status_flags(&self, flags: c_int) {
         let mut mutable = self.mutable.lock();
-        if flags & O_NONBLOCK != 0 {
+        mutable.flags &= !STATUS_FLAGS;
+        mutable.flags |= flags & STATUS_FLAGS;
+    }
+
+    pub fn set_nonblocking(&self, nonblocking: bool) {
+        let mut mutable = self.mutable.lock();
+        if nonblocking {
             mutable.flags |= O_NONBLOCK;
         } else {
             mutable.flags &= !O_NONBLOCK;
         }
-
-        Ok(())
     }
 
     fn nonblocking(&self) -> bool {

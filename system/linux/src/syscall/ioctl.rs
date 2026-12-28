@@ -3,7 +3,6 @@ use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_ulong;
 use crate::types::errno::Errno;
-use crate::types::sys::fcntl::O_NONBLOCK;
 use crate::types::sys::ioctl::FIONBIO;
 use crate::user::UserPtr;
 
@@ -22,8 +21,7 @@ pub fn sys_ioctl(
     // Turns on/off the non-blocking mode.
     if cmd == FIONBIO {
         let nonblocking = UserPtr::<c_int>::new(arg).read()?;
-        let flags = if nonblocking != 0 { O_NONBLOCK } else { 0 };
-        file.set_status_flags(flags)?;
+        file.set_nonblocking(nonblocking != 0);
         return Ok(SyscallResult::Done(0));
     }
 
