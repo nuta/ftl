@@ -359,7 +359,8 @@ pub trait FileLike: Send + Sync {
     }
 
     fn stat(&self) -> Result<Stat, Errno> {
-        Err(Errno::ENOTSUP)
+        // The same as anonymous inodes in Linux.
+        Ok(Stat::new(1, 0o600, 0))
     }
 
     fn chmod(&self, mode: u32) -> Result<(), Errno> {
