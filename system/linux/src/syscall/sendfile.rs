@@ -1,4 +1,7 @@
-use alloc::vec;
+use core::cmp::min;
+use core::mem::MaybeUninit;
+
+use ftl_utils::uninit_buf::UninitBuf;
 
 use super::SyscallResult;
 use crate::open_file::OpenFile;
@@ -69,22 +72,23 @@ fn do_sendfile(
     start: usize,
     count: usize,
 ) -> Result<usize, Errno> {
-    let mut chunk = vec![0u8; count.min(CHUNK_SIZE)];
+    let mut chunk = [MaybeUninit::<u8>::uninit(); CHUNK_SIZE];
     let mut total = 0;
     while total < count {
-        let len = (count - total).min(chunk.len());
-        let mut dst = UserBufMut::from_slice(&mut chunk[..len]);
-        let read_len = match in_file.pread(ctx, &mut dst, start + total) {
-            Ok(n) => n,
+        let len = min(count - total, CHUNK_SIZE);
+        let mut buf = UninitBuf::new(&mut chunk[..len]);
+        match in_file.pread(ctx, &mut UserBufMut::Uninit(buf.cursor()), start + total) {
+            Ok(_) => {}
             Err(_) if total > 0 => break,
             Err(error) => return Err(error),
-        };
+        }
 
-        if read_len == 0 {
+        let filled = buf.filled();
+        if filled.is_empty() {
             break;
         }
 
-        let mut src = UserBuf::from_slice(&chunk[..read_len]);
+        let mut src = UserBuf::from_slice(filled);
         let written = match out_file.write(ctx, &mut src) {
             Ok(n) => n,
             Err(_) if total > 0 => break,

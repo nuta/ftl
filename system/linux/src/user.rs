@@ -6,6 +6,7 @@ use core::mem::MaybeUninit;
 
 use ftl::vmo::Vmo;
 use ftl_types::error::ErrorCode;
+use ftl_utils::uninit_buf::UninitCursor;
 
 use crate::arch::trigger_read_fault;
 use crate::arch::trigger_write_fault;
@@ -546,6 +547,7 @@ impl<'a> UserBuf<'a> {
 
 pub enum UserBufMut<'a> {
     Slice(&'a mut [u8]),
+    Uninit(UninitCursor<'a, u8>),
     IoVec(IoVecIter),
 }
 
@@ -567,6 +569,7 @@ impl<'a> UserBufMut<'a> {
     pub fn remaining(&self) -> usize {
         match self {
             Self::Slice(buf) => buf.len(),
+            Self::Uninit(buf) => buf.remaining(),
             Self::IoVec(chunks) => chunks.remaining,
         }
     }
@@ -601,6 +604,7 @@ impl<'a> UserBufMut<'a> {
                 head.copy_from_slice(&src[..len]);
                 Ok(Copied::All(len))
             }
+            Self::Uninit(buf) => Ok(Copied::All(buf.append(src))),
             Self::IoVec(chunks) => {
                 let mut copied = 0;
                 while let Some(chunk) = chunks.next(src.len() - copied)? {
@@ -642,6 +646,7 @@ impl<'a> UserBufMut<'a> {
 
                 Ok(head.len())
             }
+            Self::Uninit(buf) => Ok(buf.append_zeros(len)),
             Self::IoVec(chunks) => {
                 let mut skipped = 0;
                 while let Some(chunk) = chunks.next(len - skipped)? {
@@ -686,6 +691,15 @@ impl<'a> UserBufMut<'a> {
                 };
 
                 vmo.read_exact(offset, head)?;
+                Ok(Copied::All(len))
+            }
+            Self::Uninit(buf) => {
+                let len = min(len, buf.remaining());
+                vmo.read_exact_uninit(offset, &mut buf.unfilled_mut()[..len])?;
+
+                // SAFETY: `read_exact_uninit` fills `len` bytes.
+                unsafe { buf.advance(len) };
+
                 Ok(Copied::All(len))
             }
             Self::IoVec(chunks) => {
