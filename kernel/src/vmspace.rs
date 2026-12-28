@@ -37,6 +37,34 @@ impl Mapping {
     pub fn contains(&self, uaddr: UAddr) -> bool {
         self.start <= uaddr && uaddr < self.end
     }
+
+    /// Merges `next` into this mapping if possible. Returns `true` if merged.
+    fn try_merge(&mut self, next: &Mapping) -> bool {
+        if self.end != next.start {
+            return false;
+        }
+
+        if !SharedRef::ptr_eq(self.vmo.object(), next.vmo.object()) {
+            return false;
+        }
+
+        let len = self.end.as_usize() - self.start.as_usize();
+        if self.offset + len != next.offset {
+            return false;
+        }
+
+        if self.vmo.rights() != next.vmo.rights() {
+            return false;
+        }
+
+        if self.attrs != next.attrs {
+            return false;
+        }
+
+        // The `next` is mergeable. Extend the range of this mapping.
+        self.end = next.end;
+        true
+    }
 }
 
 fn check_vmo_attrs(allowed: HandleRight, requested: PageAttrs) -> Result<(), ErrorCode> {
@@ -86,6 +114,10 @@ impl Mutable {
     fn overlapping_mut(&mut self, start: UAddr, end: UAddr) -> &mut [Mapping] {
         let range = self.overlapping_range(start, end);
         &mut self.mappings[range]
+    }
+
+    fn merge_adjacent(&mut self) {
+        self.mappings.dedup_by(|next, prev| prev.try_merge(next));
     }
 
     /// Splits a mapping at `uaddr` into two mappings.
@@ -258,6 +290,8 @@ impl VmSpace {
         for mapping in mutable.overlapping_mut(uaddr, end) {
             mapping.attrs = attrs;
         }
+
+        mutable.merge_adjacent();
 
         // Release the lock, and flush TLB so that CPUs won't see old
         // attributes.
