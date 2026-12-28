@@ -92,6 +92,8 @@ struct Mutable {
     state: State,
     write_closed: bool,
     read_closed: bool,
+    /// The file descriptor has been closed.
+    fd_closed: bool,
     snd_una: u32,
     snd_nxt: u32,
     snd_wnd: u16,
@@ -150,6 +152,7 @@ impl TcpConn {
             state: State::SynSent,
             write_closed: false,
             read_closed: false,
+            fd_closed: false,
             snd_una: local_iss,
             snd_nxt: local_iss.wrapping_add(1),
             snd_wnd: 0,
@@ -603,7 +606,15 @@ impl TcpConn {
         mutable.rto_deadline = None;
 
         mutable.state = match mutable.state {
-            State::FinWait1 => State::FinWait2,
+            State::FinWait1 => {
+                // The application closed the socket file. Wait for the peer to
+                // send a FIN, up to CLOSING_TIMEOUT.
+                if mutable.fd_closed {
+                    mutable.closing_deadline = Some(MonoTime::now() + CLOSING_TIMEOUT);
+                }
+
+                State::FinWait2
+            }
             State::Closing | State::LastAck => State::Closed,
             state => state,
         };
@@ -724,6 +735,12 @@ impl TcpConn {
     pub fn do_close(&self) {
         let mut mutable = self.mutable.lock();
         mutable.write_closed = true;
+        mutable.fd_closed = true;
+
+        // Don't wait for the peer's FIN forever.
+        if mutable.state == State::FinWait2 {
+            mutable.closing_deadline = Some(MonoTime::now() + CLOSING_TIMEOUT);
+        }
 
         if mutable.state == State::SynSent {
             // The connection is not established yet, and it is safe to close
