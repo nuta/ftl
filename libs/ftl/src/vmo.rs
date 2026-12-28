@@ -1,3 +1,5 @@
+use core::mem::MaybeUninit;
+
 use ftl_types::error::ErrorCode;
 use ftl_types::handle::HandleId;
 use ftl_types::handle::HandleRight;
@@ -83,6 +85,34 @@ impl Vmo {
     }
 
     pub fn read(&self, offset: usize, buf: &mut [u8]) -> Result<usize, ErrorCode> {
+        syscall4(
+            Syscall::VmoRead,
+            self.handle.id().as_usize(),
+            offset,
+            buf.as_mut_ptr() as usize,
+            buf.len(),
+        )
+    }
+
+    pub fn read_exact_uninit(
+        &self,
+        offset: usize,
+        buf: &mut [MaybeUninit<u8>],
+    ) -> Result<(), ErrorCode> {
+        let mut total_len = 0;
+        while total_len < buf.len() {
+            let rest = &mut buf[total_len..];
+            total_len += self.read_uninit(offset + total_len, rest)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn read_uninit(
+        &self,
+        offset: usize,
+        buf: &mut [MaybeUninit<u8>],
+    ) -> Result<usize, ErrorCode> {
         syscall4(
             Syscall::VmoRead,
             self.handle.id().as_usize(),
