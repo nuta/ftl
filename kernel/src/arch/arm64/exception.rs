@@ -257,15 +257,19 @@ impl Esr {
         (self.0 >> 26) & 0x3f
     }
 
-    /// Checks if the exception is a translation fault (i.e. not present),
-    /// from ISS.DFSC/IFSC.
+    /// Checks if the exception is a translation fault (i.e. not present).
     fn is_translation_fault(self) -> bool {
         self.0 & 0b11_1100 == 0b00_0100
     }
 
-    /// Determines the access type of a data abort from ISS.WnR.
+    /// Determines the access type.
     fn data_abort_access(self) -> PageAttrs {
-        if self.0 & (1 << 6) != 0 {
+        // Cache flush instructions can cause page faults, and it always
+        // set WnR (Write-not-Read). Handle them as read operations.
+        let is_cache_maintenance = self.0 & (1 << 8) != 0;
+
+        let is_write = self.0 & (1 << 6) != 0;
+        if is_write && !is_cache_maintenance {
             PageAttrs::WRITE
         } else {
             PageAttrs::READ
