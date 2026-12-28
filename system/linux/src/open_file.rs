@@ -17,8 +17,12 @@ use crate::types::dirent::DT_REG;
 use crate::types::dirent::Dirent64;
 use crate::types::errno::Errno;
 use crate::types::off_t;
+use crate::types::sys::fcntl::O_ACCMODE;
 use crate::types::sys::fcntl::O_APPEND;
 use crate::types::sys::fcntl::O_NONBLOCK;
+use crate::types::sys::fcntl::O_RDONLY;
+use crate::types::sys::fcntl::O_RDWR;
+use crate::types::sys::fcntl::O_WRONLY;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::SockAddr;
@@ -140,7 +144,22 @@ impl OpenFile {
         self.flags() & O_APPEND != 0
     }
 
+    fn check_readable(&self) -> Result<(), Errno> {
+        match self.flags() & O_ACCMODE {
+            O_RDONLY | O_RDWR => Ok(()),
+            _ => Err(Errno::EBADF),
+        }
+    }
+
+    fn check_writable(&self) -> Result<(), Errno> {
+        match self.flags() & O_ACCMODE {
+            O_WRONLY | O_RDWR => Ok(()),
+            _ => Err(Errno::EBADF),
+        }
+    }
+
     pub fn read(&self, ctx: Context<'_>, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+        self.check_readable()?;
         let mut pos = self.lock_pos();
         self.file.read(ctx, buf, &mut pos, self.nonblocking())
     }
@@ -155,6 +174,7 @@ impl OpenFile {
             return Err(Errno::ESPIPE);
         }
 
+        self.check_readable()?;
         let mut pos = offset;
         self.file.read(ctx, buf, &mut pos, self.nonblocking())
     }
@@ -169,12 +189,14 @@ impl OpenFile {
             return Err(Errno::ESPIPE);
         }
 
+        self.check_writable()?;
         let mut pos = offset;
         self.file
             .write(ctx, buf, &mut pos, false, self.nonblocking())
     }
 
     fn do_write(&self, ctx: Context<'_>, buf: &mut UserBuf<'_>) -> Result<usize, Errno> {
+        self.check_writable()?;
         let mut pos = self.lock_pos();
         self.file
             .write(ctx, buf, &mut pos, self.append(), self.nonblocking())
