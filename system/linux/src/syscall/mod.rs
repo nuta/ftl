@@ -58,6 +58,7 @@ mod getpriority;
 mod getrandom;
 mod getresgid;
 mod getresuid;
+mod getrusage;
 mod getsockname;
 mod getsockopt;
 mod gettid;
@@ -208,6 +209,7 @@ use self::getpriority::sys_getpriority;
 use self::getrandom::sys_getrandom;
 use self::getresgid::sys_getresgid;
 use self::getresuid::sys_getresuid;
+use self::getrusage::sys_getrusage;
 use self::getsockname::sys_getsockname;
 use self::getsockopt::sys_getsockopt;
 use self::gettid::sys_gettid;
@@ -371,6 +373,7 @@ use crate::types::sys::syscall::SYS_GETPRIORITY;
 use crate::types::sys::syscall::SYS_GETRANDOM;
 use crate::types::sys::syscall::SYS_GETRESGID;
 use crate::types::sys::syscall::SYS_GETRESUID;
+use crate::types::sys::syscall::SYS_GETRUSAGE;
 use crate::types::sys::syscall::SYS_GETSOCKNAME;
 use crate::types::sys::syscall::SYS_GETSOCKOPT;
 use crate::types::sys::syscall::SYS_GETTID;
@@ -843,6 +846,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_SCHED_GETAFFINITY => {
             sys_sched_getaffinity(current, arg0 as c_int, arg1, UserPtr::new(arg2))
         }
+        SYS_GETRUSAGE => sys_getrusage(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_GETRANDOM => sys_getrandom(current, arg0, arg1, arg2 as c_unsigned),
         SYS_CLOCK_GETTIME => sys_clock_gettime(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_GETTIMEOFDAY => sys_gettimeofday(current, UserPtr::new(arg0), UserPtr::new(arg1)),

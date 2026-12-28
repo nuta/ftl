@@ -138,6 +138,7 @@ mod x64 {
     pub const SYS_GETGROUPS: usize = 115;
     pub const SYS_CAPGET: usize = 125;
     pub const SYS_GETPRIORITY: usize = 140;
+    pub const SYS_GETRUSAGE: usize = 98;
     pub const SYS_PRCTL: usize = 157;
     pub const SYS_ARCH_PRCTL: usize = 158;
     pub const SYS_SYNC: usize = 162;
@@ -275,6 +276,7 @@ mod arm64 {
     pub const SYS_GETGROUPS: usize = 158;
     pub const SYS_CAPGET: usize = 90;
     pub const SYS_GETPRIORITY: usize = 141;
+    pub const SYS_GETRUSAGE: usize = 165;
     pub const SYS_PRCTL: usize = 167;
     pub const SYS_SYNC: usize = 81;
     pub const SYS_GETTID: usize = 178;
