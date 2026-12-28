@@ -259,6 +259,11 @@ impl OpenFile {
             let unpadded_len = size_of::<Dirent64>() + entry.name.len();
             let reclen = align_up(unpadded_len + 1, DIRENT64_ALIGN);
             if reclen > buf.remaining() {
+                if written == 0 {
+                    // The buffer is too small for even one entry.
+                    return Err(Errno::EINVAL);
+                }
+
                 break;
             }
 
