@@ -43,6 +43,7 @@ mod fstatfs;
 mod fsync;
 mod ftruncate;
 mod futex;
+mod getcpu;
 mod getcwd;
 mod getdents64;
 mod getgroups;
@@ -185,6 +186,7 @@ use self::fstatfs::sys_fstatfs;
 use self::fsync::sys_fsync;
 use self::ftruncate::sys_ftruncate;
 use self::futex::sys_futex;
+use self::getcpu::sys_getcpu;
 use self::getcwd::sys_getcwd;
 use self::getdents64::sys_getdents64;
 use self::getgroups::sys_getgroups;
@@ -340,6 +342,7 @@ use crate::types::sys::syscall::SYS_FSTATFS;
 use crate::types::sys::syscall::SYS_FSYNC;
 use crate::types::sys::syscall::SYS_FTRUNCATE;
 use crate::types::sys::syscall::SYS_FUTEX;
+use crate::types::sys::syscall::SYS_GETCPU;
 use crate::types::sys::syscall::SYS_GETCWD;
 use crate::types::sys::syscall::SYS_GETDENTS64;
 use crate::types::sys::syscall::SYS_GETEGID;
@@ -811,6 +814,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             )
         }
         SYS_SCHED_YIELD => sys_sched_yield(current),
+        SYS_GETCPU => sys_getcpu(current, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_SCHED_GETAFFINITY => {
             sys_sched_getaffinity(current, arg0 as c_int, arg1, UserPtr::new(arg2))
         }
