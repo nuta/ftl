@@ -81,6 +81,12 @@ impl Brk {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum MapType {
+    Private,
+    Shared,
+}
+
 // TODO: Do we really need to track mappings in the system? Can't we just use
 //       kernel's mappings?
 #[derive(Clone)]
@@ -88,6 +94,7 @@ struct Mapping {
     start: usize,
     len: usize,
     attrs: PageAttrs,
+    map_type: MapType,
     vmo: Arc<Vmo>,
     /// The offset in the VMO.
     offset: usize,
@@ -110,6 +117,7 @@ impl Mapping {
             start,
             len,
             attrs,
+            map_type: MapType::Private,
             vmo: Arc::new(vmo),
             offset: 0,
             file: None,
@@ -198,6 +206,7 @@ impl Mutable {
             start: addr,
             len: left.end() - addr,
             attrs: left.attrs,
+            map_type: left.map_type,
             vmo: left.vmo.clone(),
             offset: left.offset + (addr - left.start),
             file,
@@ -336,8 +345,9 @@ impl Vm {
         len: usize,
         prot: c_int,
         fixed: bool,
+        map_type: MapType,
     ) -> Result<usize, Errno> {
-        self.mmap(addr, len, prot, fixed, None)
+        self.mmap(addr, len, prot, fixed, map_type, None)
     }
 
     pub fn mmap_file(
@@ -366,7 +376,8 @@ impl Vm {
             offset_end: max(offset, offset_end),
         };
 
-        self.mmap(addr, len, prot, fixed, Some(backing_file))
+        // TODO: Support MAP_SHARED.
+        self.mmap(addr, len, prot, fixed, MapType::Private, Some(backing_file))
     }
 
     fn mmap(
@@ -375,6 +386,7 @@ impl Vm {
         len: usize,
         prot: c_int,
         fixed: bool,
+        map_type: MapType,
         file: Option<BackingFile>,
     ) -> Result<usize, Errno> {
         if len == 0 {
@@ -434,6 +446,7 @@ impl Vm {
 
         self.vmspace.map(&vmo, uaddr, 0, len, attrs)?;
         let mut mapping = Mapping::new(uaddr, len, attrs, vmo);
+        mapping.map_type = map_type;
         mapping.file = file;
         insert_mapping(&mut mutable.mappings, mapping);
 
@@ -472,19 +485,26 @@ impl Vm {
                 continue;
             }
 
-            // Replace the VMO with a fresh one. The split_at above ensures
-            // that the mapping is fully within the range.
-            let vmo = match mapping.file {
-                Some(_) => Vmo::create_user(&self.quota, mapping.len)?,
-                None => Vmo::create_zeroed(&self.quota, mapping.len)?,
-            };
+            match mapping.map_type {
+                MapType::Private => {
+                    // Replace the VMO with a fresh one. The split_at above ensures
+                    // that the mapping is fully within the range.
+                    let vmo = match mapping.file {
+                        Some(_) => Vmo::create_user(&self.quota, mapping.len)?,
+                        None => Vmo::create_zeroed(&self.quota, mapping.len)?,
+                    };
 
-            // Remap the VMO.
-            self.vmspace.unmap(mapping.start, mapping.len)?;
-            self.vmspace
-                .map(&vmo, mapping.start, 0, mapping.len, mapping.attrs)?;
-            mapping.vmo = Arc::new(vmo);
-            mapping.offset = 0;
+                    // Remap the VMO.
+                    self.vmspace.unmap(mapping.start, mapping.len)?;
+                    self.vmspace
+                        .map(&vmo, mapping.start, 0, mapping.len, mapping.attrs)?;
+                    mapping.vmo = Arc::new(vmo);
+                    mapping.offset = 0;
+                }
+                MapType::Shared => {
+                    // Other processes may still use the pages.
+                }
+            }
         }
 
         Ok(())
@@ -676,13 +696,20 @@ impl Vm {
         let brk = mutable.brk;
         let mut mappings = Vec::with_capacity(mutable.mappings.len());
         for mapping in &mutable.mappings {
-            let new_vmo = mapping
-                .vmo
-                .snapshot(&self.quota, mapping.offset, mapping.len)?;
-            vmspace.map(&new_vmo, mapping.start, 0, mapping.len, mapping.attrs)?;
+            let (vmo, offset) = match mapping.map_type {
+                MapType::Private => {
+                    let vmo = mapping
+                        .vmo
+                        .snapshot(&self.quota, mapping.offset, mapping.len)?;
+                    (Arc::new(vmo), 0)
+                }
+                MapType::Shared => (mapping.vmo.clone(), mapping.offset),
+            };
+
+            vmspace.map(&vmo, mapping.start, offset, mapping.len, mapping.attrs)?;
             mappings.push(Mapping {
-                vmo: Arc::new(new_vmo),
-                offset: 0,
+                vmo,
+                offset,
                 ..mapping.clone()
             });
         }

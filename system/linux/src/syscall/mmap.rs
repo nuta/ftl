@@ -5,6 +5,8 @@ use crate::types::c_long;
 use crate::types::errno::Errno;
 use crate::types::sys::mman::MAP_ANONYMOUS;
 use crate::types::sys::mman::MAP_FIXED;
+use crate::types::sys::mman::MAP_SHARED;
+use crate::vm::MapType;
 
 pub fn sys_mmap(
     current: &Thread,
@@ -17,7 +19,15 @@ pub fn sys_mmap(
 ) -> Result<SyscallResult, Errno> {
     let fixed = flags & MAP_FIXED != 0;
     let addr = if flags & MAP_ANONYMOUS != 0 {
-        current.vm().mmap_anonymous(addr, len, prot, fixed)?
+        let map_type = if flags & MAP_SHARED != 0 {
+            MapType::Shared
+        } else {
+            MapType::Private
+        };
+
+        current
+            .vm()
+            .mmap_anonymous(addr, len, prot, fixed, map_type)?
     } else {
         let file = {
             let process = current.process();
