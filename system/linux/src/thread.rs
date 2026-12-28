@@ -87,6 +87,7 @@ struct Mutable {
     exit_status: Option<c_int>,
     clear_child_tid: Option<usize>,
     name: [u8; TASK_COMM_LEN],
+    killed: bool,
 }
 
 impl Mutable {
@@ -177,6 +178,7 @@ impl Thread {
                     exit_status: None,
                     clear_child_tid: None,
                     name: [0; TASK_COMM_LEN],
+                    killed: false,
                 }),
                 system_stack: unsafe { system_stack.assume_init() },
                 handling_fault: AtomicBool::new(false),
@@ -419,8 +421,19 @@ impl Thread {
         self.check_interrupt().is_some()
     }
 
+    /// Kills a thread.
+    ///
+    /// The thread notices and exits when it next checks for interrupts.
+    pub fn kill(&self) {
+        self.mutable.lock().killed = true;
+    }
+
     pub fn check_interrupt(&self) -> Option<Interrupt> {
         let mutable = self.mutable.lock();
+        if mutable.killed {
+            return Some(Interrupt::Exit);
+        }
+
         let blocked = mutable.sigmask;
         let has_signal = !mutable.pending_signals.difference(blocked).is_empty();
         drop(mutable);

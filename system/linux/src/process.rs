@@ -193,16 +193,17 @@ impl Process {
             *action = action.reset_on_exec();
         }
 
-        // FIXME: Remove existing threads.
-
         // This should be done while locking the process's mutable, because the
         // new thread is not yet added to `mutable.threads`, and the thread
         // starts immediately in add_thread.
         self.global.add_thread(thread.clone(), entry, sp)?;
 
-        mutable
-            .threads
-            .retain(|thread| !core::ptr::eq(thread.as_ref(), current));
+        // Terminate other threads.
+        for old_thread in &mutable.threads {
+            old_thread.kill();
+        }
+
+        mutable.threads.clear();
         mutable.threads.push(thread);
 
         // Wake up the parent process blocked in vfork.
@@ -213,6 +214,10 @@ impl Process {
             parent.child_exit.notify(None);
         }
 
+        drop(mutable);
+
+        // Wake up the killed threads.
+        self.signal_wait.notify(None);
         Ok(())
     }
 
