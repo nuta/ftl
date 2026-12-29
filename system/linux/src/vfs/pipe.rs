@@ -202,18 +202,6 @@ impl FileLike for Pipe {
         Ok(n)
     }
 
-    fn close(&self) {
-        {
-            let mut mutable = self.inner.mutable.lock();
-            match self.end {
-                End::Read => mutable.reader_open = false,
-                End::Write => mutable.writer_open = false,
-            }
-        }
-
-        self.notify(POLLIN | POLLOUT | POLLERR | POLLHUP);
-    }
-
     fn readable_len(&self) -> Result<usize, Errno> {
         Ok(self.inner.mutable.lock().buffer.len())
     }
@@ -252,5 +240,19 @@ impl FileLike for Pipe {
     fn stat(&self) -> Result<Stat, Errno> {
         let ino = addr_as_ino(&*self.inner);
         Ok(Stat::new(ino, S_IFIFO | 0o600, 0))
+    }
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        {
+            let mut mutable = self.inner.mutable.lock();
+            match self.end {
+                End::Read => mutable.reader_open = false,
+                End::Write => mutable.writer_open = false,
+            }
+        }
+
+        self.notify(POLLIN | POLLOUT | POLLERR | POLLHUP);
     }
 }
