@@ -173,6 +173,7 @@ mod x64 {
     pub const SYS_GETRANDOM: usize = 318;
     pub const SYS_GETRLIMIT: usize = 97;
     pub const SYS_UTIME: usize = 132;
+    pub const SYS_FUTIMESAT: usize = 261;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -351,4 +352,5 @@ mod arm64 {
     pub const SYS_TIME: usize = LEGACY_BASE + 201;
     pub const SYS_GETRLIMIT: usize = 163;
     pub const SYS_UTIME: usize = LEGACY_BASE + 132;
+    pub const SYS_FUTIMESAT: usize = LEGACY_BASE + 261;
 }
