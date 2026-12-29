@@ -108,6 +108,7 @@ impl ExitStatus {
 /// 1. Parent's `mutable`
 /// 2. Child's `mutable`
 /// 3. `Global::processes`
+/// 4. `fd_table`
 pub struct Process {
     tgid: PId,
     child_exit: WaitQueue,
@@ -506,6 +507,9 @@ impl Process {
         mutable.exit_status = Some(status);
         mutable.threads.clear();
 
+        // Close all file descriptors before wait(2) in the parent returns.
+        self.fd_table.lock().clear();
+
         // Reap this process if its parent is gone.
         if parent.is_none() {
             self.global.processes.lock().remove(self.tgid);
@@ -531,9 +535,6 @@ impl Process {
 
         // Wake up and interrupt other threads in the same process.
         self.signal_wait.notify(None);
-
-        // Close all file descriptors.
-        self.fd_table.lock().clear();
         Ok(())
     }
 
