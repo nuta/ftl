@@ -1,3 +1,6 @@
+use ftl::sysinfo::CpuInfo;
+use ftl::sysinfo::SysInfoExt;
+
 use super::SyscallResult;
 use crate::thread::Thread;
 use crate::types::c_int;
@@ -17,8 +20,13 @@ pub fn sys_sched_getaffinity(
         return Err(Errno::EINVAL);
     }
 
-    // TODO: FTL does not support SMP. Mark only CPU 0 as available.
-    mask.write(&1)?;
+    let cpu_info = CpuInfo::read()?;
+    let mut online_mask: c_ulong = 0;
+    for cpu in 0..cpu_info.num_online_cpus {
+        online_mask |= 1 << cpu;
+    }
+
+    mask.write(&online_mask)?;
     let written_len = size_of::<c_ulong>();
 
     Ok(SyscallResult::Done(written_len as c_long))
