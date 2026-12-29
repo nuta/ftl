@@ -5,6 +5,7 @@ use crate::types::c_int;
 use crate::types::c_ulong;
 use crate::types::errno::Errno;
 use crate::types::sys::prctl::PR_GET_NAME;
+use crate::types::sys::prctl::PR_SET_DUMPABLE;
 use crate::types::sys::prctl::PR_SET_NAME;
 use crate::types::sys::prctl::PR_SET_PDEATHSIG;
 use crate::types::sys::sched::TASK_COMM_LEN;
@@ -37,6 +38,8 @@ pub fn sys_prctl(current: &Thread, option: c_int, arg2: c_ulong) -> Result<Sysca
             current.process().set_parent_death_signal(signal);
             Ok(SyscallResult::Done(0))
         }
+        // We don't support core dumps.
+        PR_SET_DUMPABLE => Ok(SyscallResult::Done(0)),
         _ => Err(Errno::EINVAL),
     }
 }
