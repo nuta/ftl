@@ -323,7 +323,7 @@ pub struct UnixSocket {
 impl UnixSocket {
     /// Creates an unconnected socket.
     pub fn new() -> Result<Arc<Self>, Errno> {
-        let wait_queue = Arc::new(WaitQueue::new()?);
+        let wait_queue = Arc::new(WaitQueue::new());
         Ok(Self::do_new(
             UnixSocketKind::Stream,
             wait_queue,
@@ -334,8 +334,8 @@ impl UnixSocket {
 
     /// Creates a pair of sockets connected to each other.
     pub fn pair(kind: UnixSocketKind) -> Result<(Arc<Self>, Arc<Self>), Errno> {
-        let wq_a = Arc::new(WaitQueue::new()?);
-        let wq_b = Arc::new(WaitQueue::new()?);
+        let wq_a = Arc::new(WaitQueue::new());
+        let wq_b = Arc::new(WaitQueue::new());
         let (conn_a, conn_b) = Connection::pair(
             kind,
             wq_a.clone(),
@@ -559,7 +559,7 @@ impl UnixSocket {
             return Err(Errno::EAGAIN);
         }
 
-        let server_wq = Arc::new(WaitQueue::new()?);
+        let server_wq = Arc::new(WaitQueue::new());
         let server_path = self.bound_path();
         let (client_conn, server_conn) = Connection::pair(
             UnixSocketKind::Stream,

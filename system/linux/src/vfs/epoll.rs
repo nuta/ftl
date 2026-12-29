@@ -235,7 +235,7 @@ impl Epoll {
                     watches: FxHashMap::new(),
                     ready_fds: VecDeque::new(),
                 }),
-                wait_queue: WaitQueue::new()?,
+                wait_queue: WaitQueue::new(),
             }),
         })
     }

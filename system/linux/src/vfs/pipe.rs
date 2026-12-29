@@ -56,7 +56,7 @@ impl Pipe {
                 reader_open: true,
                 writer_open: true,
             }),
-            wait_queue: WaitQueue::new()?,
+            wait_queue: WaitQueue::new(),
         });
 
         Ok((

@@ -158,7 +158,7 @@ impl<'a> Context<'a> {
             Context::System => {
                 SleepGuard::Uninterruptible {
                     wq,
-                    guard: OnceCell::new(),
+                    set: OnceCell::new(),
                 }
             }
             Context::Thread { thread, process } => {

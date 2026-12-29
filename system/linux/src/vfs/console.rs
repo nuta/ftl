@@ -29,7 +29,7 @@ impl Console {
         Ok(Self {
             device,
             pending: Mutex::new(Vec::new()),
-            wait_queue: WaitQueue::new()?,
+            wait_queue: WaitQueue::new(),
         })
     }
 

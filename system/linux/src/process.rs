@@ -243,8 +243,8 @@ impl Process {
     where
         F: FnOnce(&Arc<Thread>) -> Result<usize, Errno>,
     {
-        let child_exit = WaitQueue::new()?;
-        let signal_wait = WaitQueue::new()?;
+        let child_exit = WaitQueue::new();
+        let signal_wait = WaitQueue::new();
         let process = Arc::new(Self {
             tgid,
             child_exit,

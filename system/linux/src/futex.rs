@@ -54,7 +54,7 @@ impl FutexTable {
             return Err(Errno::EAGAIN);
         }
 
-        let wq = Arc::new(WaitQueue::new()?);
+        let wq = Arc::new(WaitQueue::new());
         let guard = ctx.guard(&wq);
 
         let mut waiters = self.waiters.lock();

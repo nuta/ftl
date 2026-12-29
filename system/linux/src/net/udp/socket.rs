@@ -69,7 +69,7 @@ pub struct UdpSocket {
 
 impl UdpSocket {
     pub fn new(tcpip: Arc<TcpIp>) -> Result<Arc<Self>, ErrorCode> {
-        let wait_queue = Arc::new(WaitQueue::new()?);
+        let wait_queue = Arc::new(WaitQueue::new());
         Ok(Arc::new(Self {
             tcpip,
             rx_queue: Arc::new(RxQueue::new(wait_queue.clone())),

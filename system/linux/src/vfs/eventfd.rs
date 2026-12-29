@@ -33,7 +33,7 @@ impl EventFd {
         Ok(Self {
             semaphore,
             counter: Mutex::new(initval),
-            wait_queue: WaitQueue::new()?,
+            wait_queue: WaitQueue::new(),
         })
     }
 

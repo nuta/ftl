@@ -73,7 +73,7 @@ pub struct TcpSocket {
 
 impl TcpSocket {
     pub fn new(tcpip: Arc<TcpIp>) -> Result<Arc<Self>, ErrorCode> {
-        let wait_queue = Arc::new(WaitQueue::new()?);
+        let wait_queue = Arc::new(WaitQueue::new());
         Ok(Arc::new(Self {
             tcpip,
             wait_queue,

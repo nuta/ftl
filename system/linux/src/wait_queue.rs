@@ -2,8 +2,6 @@ use alloc::sync::Arc;
 use alloc::sync::Weak;
 use alloc::vec::Vec;
 use core::cell::OnceCell;
-use core::sync::atomic::AtomicUsize;
-use core::sync::atomic::Ordering;
 
 use ftl::mutex::Mutex;
 use ftl::poll::Poll;
@@ -21,24 +19,6 @@ pub trait WaitListener: Send + Sync {
     fn notify(&self, events: Option<c_short>);
 }
 
-struct Inner {
-    poll: Poll,
-    wait_ones: AtomicUsize,
-    wait_sets: Mutex<Vec<Arc<Poll>>>,
-    listeners: Mutex<Vec<Weak<dyn WaitListener>>>,
-}
-
-impl Inner {
-    fn new(poll: Poll) -> Self {
-        Self {
-            poll,
-            wait_ones: AtomicUsize::new(0),
-            wait_sets: Mutex::new(Vec::new()),
-            listeners: Mutex::new(Vec::new()),
-        }
-    }
-}
-
 fn poll_wait_until(poll: &Poll, deadline: MonoTime) -> Result<bool, ErrorCode> {
     match poll.wait_until(deadline) {
         Ok(_) => Ok(false),
@@ -49,20 +29,24 @@ fn poll_wait_until(poll: &Poll, deadline: MonoTime) -> Result<bool, ErrorCode> {
 
 pub struct WaitSet<'a> {
     poll: Arc<Poll>,
-    queues: Vec<&'a Inner>,
+    queues: Vec<&'a WaitQueue>,
 }
 
 impl<'a> WaitSet<'a> {
     pub fn new(current: &Thread) -> Self {
+        Self::with_poll(current.sleep_poll().clone())
+    }
+
+    fn with_poll(poll: Arc<Poll>) -> Self {
         Self {
-            poll: current.sleep_poll().clone(),
+            poll,
             queues: Vec::new(),
         }
     }
 
     pub fn subscribe(&mut self, wq: &'a WaitQueue) {
-        wq.inner.wait_sets.lock().push(self.poll.clone());
-        self.queues.push(&wq.inner);
+        wq.wait_sets.lock().push(self.poll.clone());
+        self.queues.push(wq);
     }
 
     pub fn wait(&self) -> Result<(), ErrorCode> {
@@ -77,8 +61,8 @@ impl<'a> WaitSet<'a> {
 
 impl Drop for WaitSet<'_> {
     fn drop(&mut self) {
-        for inner in &self.queues {
-            let mut polls = inner.wait_sets.lock();
+        for wq in &self.queues {
+            let mut polls = wq.wait_sets.lock();
             if let Some(index) = polls
                 .iter()
                 .position(|other| Arc::ptr_eq(other, &self.poll))
@@ -89,40 +73,21 @@ impl Drop for WaitSet<'_> {
     }
 }
 
-pub struct WaitGuard<'a>(&'a Inner);
-
-impl<'a> WaitGuard<'a> {
-    /// Returns `Ok(true)` if the deadline was reached, `Ok(false)` if the
-    /// poll returned an event.
-    pub fn wait_with_deadline(&self, deadline: MonoTime) -> Result<bool, ErrorCode> {
-        poll_wait_until(&self.0.poll, deadline)
-    }
-}
-
-impl<'a> Drop for WaitGuard<'a> {
-    fn drop(&mut self) {
-        self.0.wait_ones.fetch_sub(1, Ordering::Relaxed);
-    }
-}
-
 pub struct WaitQueue {
-    inner: Inner,
+    wait_sets: Mutex<Vec<Arc<Poll>>>,
+    listeners: Mutex<Vec<Weak<dyn WaitListener>>>,
 }
 
 impl WaitQueue {
-    pub fn new() -> Result<Self, ErrorCode> {
-        Ok(Self {
-            inner: Inner::new(Poll::create()?),
-        })
-    }
-
-    pub fn subscribe(&self) -> WaitGuard<'_> {
-        self.inner.wait_ones.fetch_add(1, Ordering::Relaxed);
-        WaitGuard(&self.inner)
+    pub const fn new() -> Self {
+        Self {
+            wait_sets: Mutex::new(Vec::new()),
+            listeners: Mutex::new(Vec::new()),
+        }
     }
 
     pub fn add_listener(&self, listener: Weak<dyn WaitListener>) {
-        let mut listeners = self.inner.listeners.lock();
+        let mut listeners = self.listeners.lock();
         listeners.push(listener);
     }
 
@@ -139,21 +104,17 @@ impl WaitQueue {
     }
 
     fn do_notify(&self, events: Option<c_short>) -> Result<(), ErrorCode> {
-        for _ in 0..self.inner.wait_ones.load(Ordering::Relaxed) {
-            self.inner.poll.notify(WAKE_COOKIE)?;
-        }
-
         // Notify threads that are waiting on this queue. Clone the list to
         // avoid holding the lock while notifying. Woken threads will acquire
         // the same lock.
-        let polls = self.inner.wait_sets.lock().clone();
+        let polls = self.wait_sets.lock().clone();
         for poll in &polls {
             poll.notify(WAKE_COOKIE)?;
         }
 
         // Get the list of listeners that are still alive.
         let listeners = {
-            let mut listeners = self.inner.listeners.lock();
+            let mut listeners = self.listeners.lock();
             listeners.retain(|listener| listener.strong_count() > 0);
             listeners.clone()
         };
@@ -172,7 +133,7 @@ impl WaitQueue {
 pub enum SleepGuard<'a> {
     Uninterruptible {
         wq: &'a WaitQueue,
-        guard: OnceCell<WaitGuard<'a>>,
+        set: OnceCell<WaitSet<'a>>,
     },
     Interruptible {
         wq: &'a WaitQueue,
@@ -192,15 +153,18 @@ impl SleepGuard<'_> {
 
     pub fn is_subscribed(&self) -> bool {
         match self {
-            SleepGuard::Uninterruptible { guard, .. } => guard.get().is_some(),
+            SleepGuard::Uninterruptible { set, .. } => set.get().is_some(),
             SleepGuard::Interruptible { set, .. } => set.get().is_some(),
         }
     }
 
     pub fn subscribe(&self) -> Result<(), ErrorCode> {
         match self {
-            SleepGuard::Uninterruptible { wq, guard } => {
-                if guard.set(wq.subscribe()).is_err() {
+            SleepGuard::Uninterruptible { wq, set } => {
+                let poll = Arc::new(Poll::create()?);
+                let mut new_set = WaitSet::with_poll(poll);
+                new_set.subscribe(wq);
+                if set.set(new_set).is_err() {
                     unreachable!();
                 }
             }
@@ -225,8 +189,8 @@ impl SleepGuard<'_> {
 
     fn poll(&self) -> &Poll {
         match self {
-            SleepGuard::Uninterruptible { guard, .. } => {
-                &guard.get().expect("wait before subscribe").0.poll
+            SleepGuard::Uninterruptible { set, .. } => {
+                &set.get().expect("wait before subscribe").poll
             }
             SleepGuard::Interruptible { set, .. } => {
                 &set.get().expect("wait before subscribe").poll

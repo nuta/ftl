@@ -131,7 +131,7 @@ impl TcpConn {
         remote_rcv_wnd: u16,
         bind_guard: Arc<BindGuard>,
     ) -> Result<Arc<Self>, ErrorCode> {
-        let wq = WaitQueue::new()?;
+        let wq = WaitQueue::new();
         let conn = Self::new_active(tcpip, Arc::new(wq), remote, local_iss, bind_guard)?;
         let mut mutable = conn.mutable.lock();
         mutable.state = State::Established;

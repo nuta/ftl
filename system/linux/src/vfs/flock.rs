@@ -1,5 +1,3 @@
-use alloc::sync::Arc;
-
 use ftl::mutex::Mutex;
 
 use crate::types::errno::Errno;
@@ -15,7 +13,6 @@ pub enum FileLockMode {
 struct State {
     exclusive: bool,
     num_shared: usize,
-    wait_queue: Option<Arc<WaitQueue>>,
 }
 
 impl State {
@@ -64,6 +61,7 @@ impl FileLockHolder {
 
 pub struct FileLock {
     state: Mutex<State>,
+    wait_queue: WaitQueue,
 }
 
 impl FileLock {
@@ -72,8 +70,8 @@ impl FileLock {
             state: Mutex::new(State {
                 exclusive: false,
                 num_shared: 0,
-                wait_queue: None,
             }),
+            wait_queue: WaitQueue::new(),
         }
     }
 
@@ -94,8 +92,7 @@ impl FileLock {
         self.unlock(holder);
 
         // Try locking, or sleep if it fails.
-        let wait_queue = self.wait_queue()?;
-        let sleep_guard = ctx.guard(&wait_queue);
+        let sleep_guard = ctx.guard(&self.wait_queue);
         loop {
             if self.try_lock(holder, mode) {
                 return Ok(());
@@ -131,14 +128,11 @@ impl FileLock {
         state.release(mode);
 
         // Release state locks before notifying other threads.
-        let wait_queue = state.wait_queue.clone();
         drop(held);
         drop(state);
 
         // Notify lock waiters.
-        if let Some(wait_queue) = wait_queue {
-            wait_queue.notify(None);
-        }
+        self.wait_queue.notify(None);
     }
 
     fn try_lock(&self, holder: &FileLockHolder, mode: FileLockMode) -> bool {
@@ -157,20 +151,5 @@ impl FileLock {
 
         *held = Some(mode);
         true
-    }
-
-    /// Returns the wait queue for this lock.
-    fn wait_queue(&self) -> Result<Arc<WaitQueue>, Errno> {
-        let mut state = self.state.lock();
-
-        if let Some(wait_queue) = &state.wait_queue {
-            // The wait queue is already created.
-            return Ok(wait_queue.clone());
-        }
-
-        // Create a wait queue lazily.
-        let wait_queue = Arc::new(WaitQueue::new()?);
-        state.wait_queue = Some(wait_queue.clone());
-        Ok(wait_queue)
     }
 }

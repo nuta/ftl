@@ -15,6 +15,7 @@ use crate::types::sys::time::CLOCK_REALTIME;
 use crate::types::sys::time::TIMER_ABSTIME;
 use crate::types::sys::time::TimeSpec;
 use crate::user::UserPtr;
+use crate::wait_queue::WaitSet;
 
 const SUPPORTED_FLAGS: c_int = TIMER_ABSTIME;
 
@@ -61,7 +62,8 @@ pub fn sys_clock_nanosleep(
     };
 
     let process = current.process();
-    let guard = process.signal_wait_queue().subscribe();
+    let mut wait = WaitSet::new(current);
+    wait.subscribe(process.signal_wait_queue());
     loop {
         if current.is_interrupted() {
             if !absolute_time && !remain.is_null() {
@@ -82,7 +84,7 @@ pub fn sys_clock_nanosleep(
             return Err(Errno::EINTR);
         }
 
-        if guard.wait_with_deadline(deadline)? {
+        if wait.wait_until(deadline)? {
             return Ok(SyscallResult::Done(0));
         }
     }

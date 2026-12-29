@@ -516,7 +516,7 @@ impl TcpIp {
             ip: addr.ip().to_bits(),
             port: addr.port(),
         };
-        let wait_queue = Arc::new(WaitQueue::new()?);
+        let wait_queue = Arc::new(WaitQueue::new());
         self.connect_tcp(remote, None, wait_queue)
     }
 
