@@ -1,8 +1,9 @@
 use alloc::borrow::Cow;
 use core::ops::Range;
-use core::slice;
+use core::{hint, slice};
 
 use ftl_arrayvec::ArrayVec;
+use ftl_types::time::Duration;
 
 use crate::address::PAddr;
 use crate::arch;
@@ -73,15 +74,38 @@ pub fn boot(mut bootinfo: BootInfo) {
         crate::memory::PAGE_ALLOCATOR.add_region(module.start, module.end);
     }
 
-    crate::arch::start_secondary_cpus();
+    arch::start_secondary_cpus();
+    wait_for_secondary_cpus();
 
-    let now = crate::arch::monotime_read();
+    let now = arch::monotime_read();
     let micros = now.as_nanos() / 1_000;
     info!(
         "kernel is ready ({}.{:02} ms)",
         micros / 1_000,
         micros % 1_000 / 10
     );
+}
+
+/// Waits until all CPUs are online.
+///
+/// Otherwise, the userspace might see partial CPUs online.
+fn wait_for_secondary_cpus() {
+    const TIMEOUT: Duration = Duration::from_secs(1);
+
+    let deadline = arch::monotime_read() + TIMEOUT;
+    while arch::monotime_read()
+        .duration_since(deadline)
+        .is_none()
+    {
+        let cpu_info = arch::cpu_info();
+        if cpu_info.num_online_cpus == cpu_info.num_all_cpus {
+            return;
+        }
+
+        hint::spin_loop();
+    }
+
+    warn!("some CPUs did not come online");
 }
 
 /// The entry point for secondary CPUs.
