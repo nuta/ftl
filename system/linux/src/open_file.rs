@@ -1,9 +1,9 @@
 use alloc::sync::Arc;
 use alloc::sync::Weak;
 use alloc::vec::Vec;
+use core::mem::size_of;
 use core::ops::Deref;
 use core::ops::DerefMut;
-use core::mem::size_of;
 
 use ftl::mutex::Mutex;
 use ftl::mutex::MutexGuard;

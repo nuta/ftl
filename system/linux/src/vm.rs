@@ -337,8 +337,8 @@ impl Vm {
         let index = mutable.mappings.partition_point(|m| m.end() <= addr);
 
         if let Some(mapping) = mutable.mappings.get(index)
-        && let MapType::Shared { futexes } = &mapping.map_type
-        && mapping.start <= addr
+            && let MapType::Shared { futexes } = &mapping.map_type
+            && mapping.start <= addr
         {
             // The addr is in a shared mapping.
             let offset = mapping.offset + (addr - mapping.start);

@@ -1,6 +1,7 @@
 use alloc::borrow::Cow;
+use core::hint;
 use core::ops::Range;
-use core::{hint, slice};
+use core::slice;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_types::time::Duration;
@@ -93,10 +94,7 @@ fn wait_for_secondary_cpus() {
     const TIMEOUT: Duration = Duration::from_secs(1);
 
     let deadline = arch::monotime_read() + TIMEOUT;
-    while arch::monotime_read()
-        .duration_since(deadline)
-        .is_none()
-    {
+    while arch::monotime_read().duration_since(deadline).is_none() {
         let cpu_info = arch::cpu_info();
         if cpu_info.num_online_cpus == cpu_info.num_all_cpus {
             return;

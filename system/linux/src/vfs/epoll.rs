@@ -169,11 +169,7 @@ impl Inner {
         ready
     }
 
-    fn drain(
-        &self,
-        events: &mut ArrayVec<EpollEvent, 64>,
-        max_events: usize,
-    ) -> Result<(), Errno> {
+    fn drain(&self, events: &mut ArrayVec<EpollEvent, 64>, max_events: usize) -> Result<(), Errno> {
         let max_events = min(max_events, 64);
 
         // Exit early once we have events to return. Otherwise, we might return
