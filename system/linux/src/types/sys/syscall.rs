@@ -68,6 +68,8 @@ mod x64 {
     pub const SYS_READV: usize = 19;
     pub const SYS_WRITEV: usize = 20;
     pub const SYS_PWRITEV: usize = 296;
+    pub const SYS_PREADV2: usize = 327;
+    pub const SYS_PWRITEV2: usize = 328;
     pub const SYS_PIPE: usize = 22;
     pub const SYS_SCHED_YIELD: usize = 24;
     pub const SYS_GETCPU: usize = 309;
@@ -230,6 +232,8 @@ mod arm64 {
     pub const SYS_READV: usize = 65;
     pub const SYS_WRITEV: usize = 66;
     pub const SYS_PWRITEV: usize = 70;
+    pub const SYS_PREADV2: usize = 286;
+    pub const SYS_PWRITEV2: usize = 287;
     pub const SYS_SCHED_YIELD: usize = 124;
     pub const SYS_GETCPU: usize = 168;
     pub const SYS_MADVISE: usize = 233;

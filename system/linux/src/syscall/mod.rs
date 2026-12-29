@@ -89,10 +89,12 @@ mod poll;
 mod ppoll;
 mod prctl;
 mod pread64;
+mod preadv2;
 mod prlimit64;
 mod pselect6;
 mod pwrite64;
 mod pwritev;
+mod pwritev2;
 mod read;
 mod readlink;
 mod readlinkat;
@@ -242,10 +244,12 @@ use self::poll::sys_poll;
 use self::ppoll::sys_ppoll;
 use self::prctl::sys_prctl;
 use self::pread64::sys_pread64;
+use self::preadv2::sys_preadv2;
 use self::prlimit64::sys_prlimit64;
 use self::pselect6::sys_pselect6;
 use self::pwrite64::sys_pwrite64;
 use self::pwritev::sys_pwritev;
+use self::pwritev2::sys_pwritev2;
 use self::read::sys_read;
 use self::readlink::sys_readlink;
 use self::readlinkat::sys_readlinkat;
@@ -414,10 +418,12 @@ use crate::types::sys::syscall::SYS_POLL;
 use crate::types::sys::syscall::SYS_PPOLL;
 use crate::types::sys::syscall::SYS_PRCTL;
 use crate::types::sys::syscall::SYS_PREAD64;
+use crate::types::sys::syscall::SYS_PREADV2;
 use crate::types::sys::syscall::SYS_PRLIMIT64;
 use crate::types::sys::syscall::SYS_PSELECT6;
 use crate::types::sys::syscall::SYS_PWRITE64;
 use crate::types::sys::syscall::SYS_PWRITEV;
+use crate::types::sys::syscall::SYS_PWRITEV2;
 use crate::types::sys::syscall::SYS_READ;
 use crate::types::sys::syscall::SYS_READLINK;
 use crate::types::sys::syscall::SYS_READLINKAT;
@@ -781,6 +787,27 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg1,
                 arg2 as c_int,
                 frame.arg3() as off_t,
+            )
+        }
+        // The 5th argument is the upper half of the offset. It is unused in 64-bit.
+        SYS_PREADV2 => {
+            sys_preadv2(
+                current,
+                arg0 as c_int,
+                arg1,
+                arg2 as c_int,
+                frame.arg3() as off_t,
+                frame.arg5() as c_int,
+            )
+        }
+        SYS_PWRITEV2 => {
+            sys_pwritev2(
+                current,
+                arg0 as c_int,
+                arg1,
+                arg2 as c_int,
+                frame.arg3() as off_t,
+                frame.arg5() as c_int,
             )
         }
         SYS_CLONE => {

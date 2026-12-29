@@ -1,4 +1,5 @@
 use super::SyscallResult;
+use crate::open_file::RwFlags;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -31,6 +32,6 @@ pub fn sys_pread64(
 
     let mut buf = UserBufMut::new_user(buf, count)?;
     let ctx = Context::from_thread(current, &process);
-    let n = file.pread(ctx, &mut buf, offset)?;
+    let n = file.pread(ctx, &mut buf, offset, RwFlags::empty())?;
     Ok(SyscallResult::Done(n as c_long))
 }

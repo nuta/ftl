@@ -5,6 +5,7 @@ use ftl_utils::uninit_buf::UninitBuf;
 
 use super::SyscallResult;
 use crate::open_file::OpenFile;
+use crate::open_file::RwFlags;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -81,7 +82,8 @@ fn do_sendfile(
     while total < count {
         let len = min(count - total, CHUNK_SIZE);
         let mut buf = UninitBuf::new(&mut chunk[..len]);
-        match in_file.pread(ctx, &mut UserBufMut::Uninit(buf.cursor()), start + total) {
+        let mut dst = UserBufMut::Uninit(buf.cursor());
+        match in_file.pread(ctx, &mut dst, start + total, RwFlags::empty()) {
             Ok(_) => {}
             Err(_) if total > 0 => break,
             Err(error) => return Err(error),
@@ -93,7 +95,7 @@ fn do_sendfile(
         }
 
         let mut src = UserBuf::from_slice(filled);
-        let written = match out_file.write(ctx, &mut src) {
+        let written = match out_file.write(ctx, &mut src, RwFlags::empty()) {
             Ok(n) => n,
             Err(_) if total > 0 => break,
             Err(error) => return Err(error),

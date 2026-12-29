@@ -26,6 +26,12 @@ use crate::types::sys::fcntl::O_WRONLY;
 use crate::types::sys::socket::MSG_DONTWAIT;
 use crate::types::sys::socket::MSG_NOSIGNAL;
 use crate::types::sys::socket::SockAddr;
+use crate::types::sys::uio::RWF_APPEND;
+use crate::types::sys::uio::RWF_DSYNC;
+use crate::types::sys::uio::RWF_HIPRI;
+use crate::types::sys::uio::RWF_NOAPPEND;
+use crate::types::sys::uio::RWF_NOWAIT;
+use crate::types::sys::uio::RWF_SYNC;
 use crate::types::unistd::SEEK_CUR;
 use crate::types::unistd::SEEK_END;
 use crate::types::unistd::SEEK_SET;
@@ -42,6 +48,48 @@ use crate::vfs::RecvLen;
 
 /// The flags that `F_SETFL` can change.
 const STATUS_FLAGS: c_int = O_APPEND | O_NONBLOCK;
+
+/// Per-call flags (`RWF_*`) for `preadv2(2)` and `pwritev2(2)`.
+#[derive(Clone, Copy)]
+pub struct RwFlags(c_int);
+
+impl RwFlags {
+    const SUPPORTED: c_int =
+        RWF_HIPRI | RWF_DSYNC | RWF_SYNC | RWF_NOWAIT | RWF_APPEND | RWF_NOAPPEND;
+
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub fn from_raw(raw: c_int) -> Result<Self, Errno> {
+        if raw & !Self::SUPPORTED != 0 {
+            return Err(Errno::ENOTSUP);
+        }
+
+        let flags = Self(raw);
+        if flags.append() && flags.noappend() {
+            return Err(Errno::EINVAL);
+        }
+
+        Ok(flags)
+    }
+
+    pub const fn sync(self) -> bool {
+        self.0 & (RWF_DSYNC | RWF_SYNC) != 0
+    }
+
+    const fn nowait(self) -> bool {
+        self.0 & RWF_NOWAIT != 0
+    }
+
+    const fn append(self) -> bool {
+        self.0 & RWF_APPEND != 0
+    }
+
+    const fn noappend(self) -> bool {
+        self.0 & RWF_NOAPPEND != 0
+    }
+}
 
 enum PosLock<'a> {
     Seekable(MutexGuard<'a, usize>),
@@ -165,10 +213,16 @@ impl OpenFile {
         }
     }
 
-    pub fn read(&self, ctx: Context<'_>, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+    pub fn read(
+        &self,
+        ctx: Context<'_>,
+        buf: &mut UserBufMut<'_>,
+        flags: RwFlags,
+    ) -> Result<usize, Errno> {
         self.check_readable()?;
+        let nonblocking = self.nonblocking() || flags.nowait();
         let mut pos = self.lock_pos();
-        self.file.read(ctx, buf, &mut pos, self.nonblocking())
+        self.file.read(ctx, buf, &mut pos, nonblocking)
     }
 
     pub fn pread(
@@ -176,14 +230,16 @@ impl OpenFile {
         ctx: Context<'_>,
         buf: &mut UserBufMut<'_>,
         offset: usize,
+        flags: RwFlags,
     ) -> Result<usize, Errno> {
         if !self.file.is_seekable() {
             return Err(Errno::ESPIPE);
         }
 
         self.check_readable()?;
+        let nonblocking = self.nonblocking() || flags.nowait();
         let mut pos = offset;
-        self.file.read(ctx, buf, &mut pos, self.nonblocking())
+        self.file.read(ctx, buf, &mut pos, nonblocking)
     }
 
     pub fn pwrite(
@@ -191,26 +247,39 @@ impl OpenFile {
         ctx: Context<'_>,
         buf: &mut UserBuf<'_>,
         offset: usize,
+        flags: RwFlags,
     ) -> Result<usize, Errno> {
         if !self.file.is_seekable() {
             return Err(Errno::ESPIPE);
         }
 
         self.check_writable()?;
+        let nonblocking = self.nonblocking() || flags.nowait();
         let mut pos = offset;
         self.file
-            .write(ctx, buf, &mut pos, false, self.nonblocking())
+            .write(ctx, buf, &mut pos, flags.append(), nonblocking)
     }
 
-    fn do_write(&self, ctx: Context<'_>, buf: &mut UserBuf<'_>) -> Result<usize, Errno> {
+    fn do_write(
+        &self,
+        ctx: Context<'_>,
+        buf: &mut UserBuf<'_>,
+        flags: RwFlags,
+    ) -> Result<usize, Errno> {
         self.check_writable()?;
+        let nonblocking = self.nonblocking() || flags.nowait();
+        let append = (self.append() || flags.append()) && !flags.noappend();
         let mut pos = self.lock_pos();
-        self.file
-            .write(ctx, buf, &mut pos, self.append(), self.nonblocking())
+        self.file.write(ctx, buf, &mut pos, append, nonblocking)
     }
 
-    pub fn write(&self, ctx: Context<'_>, buf: &mut UserBuf<'_>) -> Result<usize, Errno> {
-        match self.do_write(ctx, buf) {
+    pub fn write(
+        &self,
+        ctx: Context<'_>,
+        buf: &mut UserBuf<'_>,
+        flags: RwFlags,
+    ) -> Result<usize, Errno> {
+        match self.do_write(ctx, buf, flags) {
             Ok(n) => Ok(n),
             Err(Errno::EPIPE) => {
                 // On EPIPE, trigger PIPE signal before returning the error.

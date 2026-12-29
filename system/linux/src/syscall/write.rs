@@ -1,4 +1,5 @@
 use super::SyscallResult;
+use crate::open_file::RwFlags;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -25,6 +26,6 @@ pub fn sys_write(
 
     let mut buf = UserBuf::new_user(buf, count)?;
     let ctx = Context::from_thread(current, &process);
-    let n = file.write(ctx, &mut buf)?;
+    let n = file.write(ctx, &mut buf, RwFlags::empty())?;
     Ok(SyscallResult::Done(n as c_long))
 }
