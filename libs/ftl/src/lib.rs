@@ -18,6 +18,7 @@ pub mod quota;
 pub mod random;
 #[cfg(target_os = "none")]
 mod start;
+pub mod sysinfo;
 pub mod thread;
 pub mod time;
 pub mod vmo;

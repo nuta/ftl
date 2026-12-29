@@ -6,6 +6,7 @@ pub mod handle;
 pub mod nic;
 pub mod quota;
 pub mod syscall;
+pub mod sysinfo;
 pub mod thread;
 pub mod time;
 pub mod vmo;

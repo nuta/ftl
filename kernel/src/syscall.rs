@@ -76,6 +76,7 @@ pub fn handle_syscall() -> Resched {
         Some(Syscall::BlkShare) => crate::blk::sys_blk_share(&thread, &regs),
         Some(Syscall::BlkInfo) => crate::blk::sys_blk_info(&thread, &regs),
         Some(Syscall::ThreadJump) => crate::thread::sys_thread_jump(&thread, arch_thread, &regs),
+        Some(Syscall::SysInfoRead) => crate::sysinfo::sys_sysinfo_read(&thread, &regs),
         None => Err(ErrorCode::UnknownSyscall),
     };
 

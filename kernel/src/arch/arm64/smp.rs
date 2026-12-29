@@ -1,7 +1,11 @@
 use core::arch::asm;
+use core::cmp::max;
+use core::sync::atomic::AtomicUsize;
+use core::sync::atomic::Ordering;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_dtb_parser::Dtb;
+use ftl_types::sysinfo::CpuInfo;
 use ftl_utils::spinlock::SpinLock;
 
 use super::NUM_CPUS_MAX;
@@ -12,6 +16,7 @@ use super::vmspace::vaddr2paddr;
 use crate::address::PAddr;
 use crate::address::VAddr;
 use crate::cpuvar::CpuId;
+use crate::cpuvar::CpuSet;
 
 const PSCI_CPU_ON: usize = 0xc400_0003;
 const PSCI_ALREADY_ON: i32 = -4;
@@ -32,6 +37,11 @@ impl Mpidr {
 
 /// The CPUs found in the device tree, including BSP.
 static CPUS: SpinLock<Option<ArrayVec<Mpidr, NUM_CPUS_MAX>>> = SpinLock::new(None);
+
+/// The number of all CPUs, including ones might not be usable/started yet.
+static NUM_ALL_CPUS: AtomicUsize = AtomicUsize::new(1);
+/// The online CPUs.
+static ONLINE_CPUS: SpinLock<CpuSet> = SpinLock::new(CpuSet::empty());
 
 /// Turns on a CPU using Power State Coordination Interface (PSCI).
 fn psci_cpu_on(mpidr: Mpidr, entry: PAddr, cpu_id: CpuId) -> Result<(), i32> {
@@ -86,7 +96,10 @@ pub fn start_secondary_cpus() {
     }
 }
 
-pub fn set_cpu_online(_cpu_id: CpuId) {}
+/// Marks a CPU as online.
+pub fn set_cpu_online(cpu_id: CpuId) {
+    ONLINE_CPUS.lock().insert(cpu_id);
+}
 
 /// Sends an IPI to a CPU.
 pub fn cpu_kick(cpu_id: CpuId) {
@@ -100,6 +113,16 @@ pub fn cpu_kick(cpu_id: CpuId) {
     }
 }
 
+pub fn cpu_info() -> CpuInfo {
+    CpuInfo {
+        num_all_cpus: NUM_ALL_CPUS.load(Ordering::Relaxed),
+        num_online_cpus: ONLINE_CPUS.lock().len(),
+    }
+}
+
 pub(super) fn init(dtb: Dtb<'static>) {
-    *CPUS.lock() = Some(super::dtb::find_cpus(dtb));
+    let cpus = super::dtb::find_cpus(dtb);
+    let num_all_cpus = max(cpus.len(), 1); // At least 1 CPU - this one!
+    NUM_ALL_CPUS.store(num_all_cpus, Ordering::Relaxed);
+    *CPUS.lock() = Some(cpus);
 }

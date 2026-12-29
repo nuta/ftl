@@ -2,6 +2,7 @@ use alloc::borrow::Cow;
 
 use ftl_arrayvec::ArrayVec;
 use ftl_types::error::ErrorCode;
+use ftl_types::sysinfo::CpuInfo;
 use ftl_types::thread::PageFaultInfo;
 use ftl_types::thread::RegsKind;
 use ftl_types::thread::SyscallRegs;
@@ -24,6 +25,13 @@ pub const DIRECT_MAP_END: PAddr = PAddr::new(usize::MAX);
 pub fn cpu_kick(_cpu_id: CpuId) {}
 
 pub fn start_secondary_cpus() {}
+
+pub fn cpu_info() -> CpuInfo {
+    CpuInfo {
+        num_all_cpus: NUM_CPUS_MAX,
+        num_online_cpus: NUM_CPUS_MAX,
+    }
+}
 
 pub fn set_cpu_online(_cpu_id: CpuId) {}
 

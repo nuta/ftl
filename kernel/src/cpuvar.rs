@@ -36,6 +36,10 @@ impl CpuSet {
         self.0 == 0
     }
 
+    pub fn len(&self) -> usize {
+        self.0.count_ones() as usize
+    }
+
     pub fn contains(&self, cpu_id: CpuId) -> bool {
         self.0 & (1 << cpu_id.as_usize()) != 0
     }

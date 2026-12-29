@@ -22,6 +22,7 @@ pub use cpuvar::set_cpuvar;
 pub use gic::interrupt_acquire;
 pub use idle::idle;
 pub use random::random_read;
+pub use smp::cpu_info;
 pub use smp::cpu_kick;
 pub use smp::set_cpu_online;
 pub use smp::start_secondary_cpus;

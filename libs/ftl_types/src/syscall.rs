@@ -47,12 +47,13 @@ pub enum Syscall {
     BlkShare = 44,
     BlkInfo = 45,
     ThreadJump = 46,
+    SysInfoRead = 47,
     // Note: Do not forget to update Syscall::END when adding a new syscall.
 }
 
 impl Syscall {
     pub const BASE: usize = usize::MAX - 0x1000;
-    const END: usize = Self::BASE + Self::ThreadJump as usize;
+    const END: usize = Self::BASE + Self::SysInfoRead as usize;
 
     pub const fn as_usize(self) -> usize {
         Self::BASE + self as usize

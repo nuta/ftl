@@ -2,6 +2,7 @@ use core::sync::atomic::AtomicU8;
 use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::Ordering;
 
+use ftl_types::sysinfo::CpuInfo;
 use ftl_utils::spinlock::SpinLock;
 
 use super::NUM_CPUS_MAX;
@@ -13,8 +14,8 @@ use crate::cpuvar::CpuSet;
 
 pub(super) const IPI_VECTOR: u8 = 0xf0;
 
-/// The number of CPUs found in the MP table. Some CPUs may not be online. Set
-/// to 1 for BSP.
+/// The number of all CPUs, including ones that are not usable. Set to 1 for
+/// BSP.
 static NUM_ALL_CPUS: AtomicUsize = AtomicUsize::new(1);
 /// The online CPUs.
 static ONLINE_CPUS: SpinLock<CpuSet> = SpinLock::new(CpuSet::empty());
@@ -64,6 +65,13 @@ pub(super) fn online_cpus() -> CpuSet {
 /// Returns the number of all CPUs. Some CPUs may not be online.
 pub(super) fn num_all_cpus() -> usize {
     NUM_ALL_CPUS.load(Ordering::Relaxed)
+}
+
+pub fn cpu_info() -> CpuInfo {
+    CpuInfo {
+        num_all_cpus: num_all_cpus(),
+        num_online_cpus: online_cpus().len(),
+    }
 }
 
 /// Marks a CPU as online.

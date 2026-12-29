@@ -27,6 +27,7 @@ mod random;
 mod scheduler;
 mod shared_ref;
 mod syscall;
+mod sysinfo;
 mod thread;
 mod timer;
 mod vmobject;
