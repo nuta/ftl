@@ -255,9 +255,9 @@ impl OpenFile {
 
         self.check_writable()?;
         let nonblocking = self.nonblocking() || flags.nowait();
+        let append = (self.append() || flags.append()) && !flags.noappend();
         let mut pos = offset;
-        self.file
-            .write(ctx, buf, &mut pos, flags.append(), nonblocking)
+        self.file.write(ctx, buf, &mut pos, append, nonblocking)
     }
 
     fn do_write(
