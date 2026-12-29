@@ -62,7 +62,7 @@ impl Timer {
     pub fn wake_expired(&mut self, now: MonoTime) {
         // TODO: Avoid scanning the entire entries.
         self.entries.retain(|entry| {
-            if now.duration_since(entry.deadline).is_none() {
+            if !entry.deadline.is_elapsed(now) {
                 // The deadline has not been reached yet.
                 arm(entry.deadline);
                 return true;

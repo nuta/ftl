@@ -54,7 +54,7 @@ impl Mutable {
     fn evict_expired_handshakes(&mut self, now: MonoTime) {
         let mut index = 0;
         while index < self.inflights.len() {
-            if now.duration_since(self.inflights[index].deadline).is_some() {
+            if self.inflights[index].deadline.is_elapsed(now) {
                 self.inflights.remove(index);
             } else {
                 index += 1;

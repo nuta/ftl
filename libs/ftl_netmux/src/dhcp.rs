@@ -84,7 +84,7 @@ impl Client {
             return;
         };
 
-        if now.duration_since(deadline).is_none() {
+        if !deadline.is_elapsed(now) {
             // Too early to retry.
             return;
         }

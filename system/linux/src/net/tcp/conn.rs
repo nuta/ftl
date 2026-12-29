@@ -221,7 +221,7 @@ impl TcpConn {
         // Active open connections.
         if mutable.state == State::SynSent {
             let expired = match mutable.syn_deadline {
-                Some(deadline) => now.duration_since(deadline).is_some(),
+                Some(deadline) => deadline.is_elapsed(now),
                 None => false,
             };
 
@@ -247,7 +247,7 @@ impl TcpConn {
         // Check retransmission timeout.
         if mutable.state != State::Closed
             && let Some(deadline) = mutable.rto_deadline
-            && now.duration_since(deadline).is_some()
+            && deadline.is_elapsed(now)
         {
             if mutable.rto_retries >= MAX_RTO_RETRIES {
                 // Too many retransmissions. Give up and destroy the
@@ -264,13 +264,13 @@ impl TcpConn {
         // Check zero window probe timeout.
         if mutable.state != State::Closed
             && let Some(deadline) = mutable.zwp_deadline
-            && now.duration_since(deadline).is_some()
+            && deadline.is_elapsed(now)
         {
             self.send_zwp(&mut mutable);
         }
 
         if let Some(deadline) = mutable.ack_deadline
-            && now.duration_since(deadline).is_some()
+            && deadline.is_elapsed(now)
         {
             self.send_ack(&mut mutable);
         }
@@ -279,7 +279,7 @@ impl TcpConn {
             return;
         };
 
-        if now.duration_since(deadline).is_none() {
+        if !deadline.is_elapsed(now) {
             return;
         }
 

@@ -94,7 +94,7 @@ fn wait_for_secondary_cpus() {
     const TIMEOUT: Duration = Duration::from_secs(1);
 
     let deadline = arch::monotime_read() + TIMEOUT;
-    while arch::monotime_read().duration_since(deadline).is_none() {
+    while !deadline.is_elapsed(arch::monotime_read()) {
         let cpu_info = arch::cpu_info();
         if cpu_info.num_online_cpus == cpu_info.num_all_cpus {
             return;

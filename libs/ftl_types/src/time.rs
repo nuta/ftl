@@ -27,6 +27,11 @@ impl MonoTime {
             None
         }
     }
+
+    /// Returns true if `now` is at or after this time.
+    pub const fn is_elapsed(&self, now: Self) -> bool {
+        now.duration_since(*self).is_some()
+    }
 }
 
 impl Add<Duration> for MonoTime {

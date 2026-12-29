@@ -83,12 +83,10 @@ impl Poll {
             return Ok(Some(cookie.as_usize()));
         }
 
-        if let Some(deadline) = deadline {
-            // Check if the deadline has been reached.
-            let now = arch::monotime_read();
-            if now.duration_since(deadline).is_some() {
-                return Err(ErrorCode::TimedOut);
-            }
+        if let Some(deadline) = deadline
+            && deadline.is_elapsed(arch::monotime_read())
+        {
+            return Err(ErrorCode::TimedOut);
         }
 
         // Reserve a space for the new waiter.
