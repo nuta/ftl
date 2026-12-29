@@ -47,6 +47,7 @@ mod futex;
 mod futimesat;
 mod getcpu;
 mod getcwd;
+mod getdents;
 mod getdents64;
 mod getegid;
 mod geteuid;
@@ -209,6 +210,7 @@ use self::futex::sys_futex;
 use self::futimesat::sys_futimesat;
 use self::getcpu::sys_getcpu;
 use self::getcwd::sys_getcwd;
+use self::getdents::sys_getdents;
 use self::getdents64::sys_getdents64;
 use self::getegid::sys_getegid;
 use self::geteuid::sys_geteuid;
@@ -384,6 +386,7 @@ use crate::types::sys::syscall::SYS_FUTEX;
 use crate::types::sys::syscall::SYS_FUTIMESAT;
 use crate::types::sys::syscall::SYS_GETCPU;
 use crate::types::sys::syscall::SYS_GETCWD;
+use crate::types::sys::syscall::SYS_GETDENTS;
 use crate::types::sys::syscall::SYS_GETDENTS64;
 use crate::types::sys::syscall::SYS_GETEGID;
 use crate::types::sys::syscall::SYS_GETEUID;
@@ -734,6 +737,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_CHDIR => sys_chdir(current, UserCStr::new(arg0)),
         SYS_FCHDIR => sys_fchdir(current, arg0 as c_int),
         SYS_GETCWD => sys_getcwd(current, arg0, arg1),
+        SYS_GETDENTS => sys_getdents(current, arg0 as c_int, arg1, arg2),
         SYS_GETDENTS64 => sys_getdents64(current, arg0 as c_int, arg1, arg2),
         SYS_DUP => sys_dup(current, arg0 as c_int),
         SYS_DUP2 => sys_dup2(current, arg0 as c_int, arg1 as c_int),

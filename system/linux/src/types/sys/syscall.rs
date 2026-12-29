@@ -175,6 +175,7 @@ mod x64 {
     pub const SYS_UTIME: usize = 132;
     pub const SYS_FUTIMESAT: usize = 261;
     pub const SYS_UTIMES: usize = 235;
+    pub const SYS_GETDENTS: usize = 78;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -355,4 +356,5 @@ mod arm64 {
     pub const SYS_UTIME: usize = LEGACY_BASE + 132;
     pub const SYS_FUTIMESAT: usize = LEGACY_BASE + 261;
     pub const SYS_UTIMES: usize = LEGACY_BASE + 235;
+    pub const SYS_GETDENTS: usize = LEGACY_BASE + 78;
 }

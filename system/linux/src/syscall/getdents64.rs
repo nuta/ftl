@@ -1,4 +1,5 @@
 use super::SyscallResult;
+use crate::open_file::DirentFormat;
 use crate::thread::Thread;
 use crate::types::c_int;
 use crate::types::c_long;
@@ -19,6 +20,6 @@ pub fn sys_getdents64(
     };
 
     let mut buf = UserBufMut::new_user(dirp, count)?;
-    let n = file.getdents(&mut buf)?;
+    let n = file.getdents(&mut buf, DirentFormat::Dirent64)?;
     Ok(SyscallResult::Done(n as c_long))
 }

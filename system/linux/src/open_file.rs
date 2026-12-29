@@ -3,6 +3,7 @@ use alloc::sync::Weak;
 use alloc::vec::Vec;
 use core::ops::Deref;
 use core::ops::DerefMut;
+use core::mem::size_of;
 
 use ftl::mutex::Mutex;
 use ftl::mutex::MutexGuard;
@@ -10,11 +11,11 @@ use ftl_utils::alignment::align_up;
 
 use crate::signal::Signal;
 use crate::types::c_int;
-use crate::types::dirent::DIRENT64_ALIGN;
+use crate::types::dirent::DIRENT_ALIGN;
 use crate::types::dirent::DT_DIR;
 use crate::types::dirent::DT_LNK;
 use crate::types::dirent::DT_REG;
-use crate::types::dirent::Dirent64;
+use crate::types::dirent::DirentHeader;
 use crate::types::errno::Errno;
 use crate::types::off_t;
 use crate::types::sys::fcntl::O_ACCMODE;
@@ -123,6 +124,14 @@ pub trait CloseListener: Send + Sync {
 struct Mutable {
     flags: c_int,
     close_listeners: Vec<Weak<dyn CloseListener>>,
+}
+
+#[derive(Clone, Copy)]
+pub enum DirentFormat {
+    /// `struct linux_dirent` in `getdents(2)`.
+    Dirent,
+    /// `struct linux_dirent64` in `getdents64(2)`.
+    Dirent64,
 }
 
 /// An opened file.
@@ -314,8 +323,8 @@ impl OpenFile {
         Ok(new_offset_i64)
     }
 
-    /// Writes directory entries (`struct dirent64`) to `buf`.
-    pub fn getdents(&self, buf: &mut UserBufMut<'_>) -> Result<usize, Errno> {
+    /// Writes directory entries to `buf`.
+    pub fn getdents(&self, buf: &mut UserBufMut<'_>, format: DirentFormat) -> Result<usize, Errno> {
         let mut pos = self.pos.lock();
         let mut written = 0;
         loop {
@@ -325,8 +334,9 @@ impl OpenFile {
             };
 
             // Calculate the length of this entry.
-            let unpadded_len = size_of::<Dirent64>() + entry.name.len();
-            let reclen = align_up(unpadded_len + 1, DIRENT64_ALIGN);
+            let name_len = entry.name.len() + 1;
+            let unpadded_len = size_of::<DirentHeader>() + size_of::<u8>() /* d_type */ + name_len;
+            let reclen = align_up(unpadded_len, DIRENT_ALIGN);
             if reclen > buf.remaining() {
                 if written == 0 {
                     // The buffer is too small for even one entry.
@@ -336,21 +346,34 @@ impl OpenFile {
                 break;
             }
 
-            let header = Dirent64 {
+            let d_type = match entry.inode {
+                INode::Dir(_) => DT_DIR,
+                INode::File(_) => DT_REG,
+                INode::Symlink(_) => DT_LNK,
+            };
+
+            buf.write_pod(&DirentHeader {
                 d_ino: *pos as u64 + 1,
                 d_off: next_offset.as_usize() as i64,
                 d_reclen: reclen as u16,
-                d_type: match entry.inode {
-                    INode::Dir(_) => DT_DIR,
-                    INode::File(_) => DT_REG,
-                    INode::Symlink(_) => DT_LNK,
-                },
-            };
+            })?;
 
-            buf.write_pod(&header)?;
-            buf.write(&entry.name)?;
-            buf.write(&[0])?;
-            buf.advance(reclen - unpadded_len - 1)?;
+            // The formats differ only in the position of `d_type`.
+            let padding_len = reclen - unpadded_len;
+            match format {
+                DirentFormat::Dirent => {
+                    buf.write(&entry.name)?;
+                    buf.write(&[0])?;
+                    buf.advance(padding_len)?;
+                    buf.write(&[d_type])?;
+                }
+                DirentFormat::Dirent64 => {
+                    buf.write(&[d_type])?;
+                    buf.write(&entry.name)?;
+                    buf.write(&[0])?;
+                    buf.advance(padding_len)?;
+                }
+            }
 
             written += reclen;
             *pos = next_offset.as_usize();
