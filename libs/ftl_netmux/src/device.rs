@@ -164,9 +164,21 @@ impl<'a> Device<'a> {
         let mut arp_table = self.arp_table.lock();
         let dst_mac = match arp_table.lookup(next_hop_ip) {
             Ok(dst_mac) => dst_mac,
-            Err(Some(inserter)) => {
+            Err(inserter) => {
                 // We don't know the destination MAC address.
-                inserter.enqueue(tx);
+                match inserter {
+                    Some(inserter) => inserter.enqueue(tx),
+                    None => {
+                        ftl_driver::trace!(
+                            self.env,
+                            "dropped a packet because the ARP table is full"
+                        );
+
+                        // Drop the packet, but send an ARP request anyway.
+                        drop(tx);
+                    }
+                }
+
                 drop(arp_table);
 
                 // Send an ARP request.
@@ -177,12 +189,6 @@ impl<'a> Device<'a> {
                 self.send(request)?;
 
                 // We'll send the enqueued packet later. Finish successfully.
-                return Ok(());
-            }
-            Err(None) => {
-                // The queue in the ARP table is full. Drop the packet.
-                ftl_driver::trace!(self.env, "dropped a packet because the ARP table is full");
-                drop(tx);
                 return Ok(());
             }
         };
