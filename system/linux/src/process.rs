@@ -72,6 +72,9 @@ struct Mutable {
     umask: u32,
     credentials: Credentials,
     has_execed: bool,
+    /// When the parent process exits, this signal will be sent to this
+    /// process.
+    parent_death_signal: Option<Signal>,
 }
 
 pub enum VmMode {
@@ -260,6 +263,7 @@ impl Process {
                 umask,
                 credentials,
                 has_execed: false,
+                parent_death_signal: None,
             }),
             fd_table: Mutex::new(fd_table),
             signal_wait,
@@ -524,6 +528,14 @@ impl Process {
 
             if child_mutable.exit_status.is_some() {
                 self.global.processes.lock().remove(child.tgid);
+                continue;
+            }
+
+            let death_signal = child_mutable.parent_death_signal;
+            drop(child_mutable);
+
+            if let Some(signal) = death_signal {
+                let _ = child.queue_signal(signal);
             }
         }
 
@@ -749,6 +761,10 @@ impl Process {
         let mutable = self.mutable.lock();
         let parent = mutable.parent.as_ref()?.upgrade()?;
         Some(parent.id())
+    }
+
+    pub fn set_parent_death_signal(&self, signal: Option<Signal>) {
+        self.mutable.lock().parent_death_signal = signal;
     }
 
     pub fn sigaction(&self, signal: Signal, new_action: Option<SigAction>) -> SigAction {
