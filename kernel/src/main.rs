@@ -1,5 +1,6 @@
 #![cfg_attr(target_os = "none", no_std)]
 #![no_main]
+#![feature(allocator_ext)]
 #![feature(arbitrary_self_types)]
 #![feature(derive_coerce_pointee)]
 

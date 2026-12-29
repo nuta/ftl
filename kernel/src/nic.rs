@@ -65,7 +65,9 @@ pub fn sys_nic_create_virtual(
     current: &SharedRef<Thread>,
     _ctx: &SyscallRegs,
 ) -> Result<SyscallOutput, ErrorCode> {
-    let nic = Arc::new(ftl_netmux::Nic::new_virtual(&DRIVER_ENV));
+    let Ok(nic) = Arc::try_new(ftl_netmux::Nic::new_virtual(&DRIVER_ENV)) else {
+        return Err(ErrorCode::OutOfMemory);
+    };
     let nic = SharedRef::new(Nic::new(nic))?;
     let handle = Handle::new(nic, HandleRight::READ | HandleRight::WRITE);
     let handle_id = current.hspace().insert(handle)?;

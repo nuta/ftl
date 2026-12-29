@@ -64,16 +64,20 @@ pub struct Blk {
 impl Blk {
     fn new(device: Arc<Device>) -> Result<Self, ErrorCode> {
         let inner = ftl_blkmux::Blk::new(device)?;
-        Ok(Self {
-            inner: Arc::new(inner),
-        })
+        let Ok(inner) = Arc::try_new(inner) else {
+            return Err(ErrorCode::OutOfMemory);
+        };
+
+        Ok(Self { inner })
     }
 
     fn share(&self) -> Result<Self, ErrorCode> {
         let inner = self.inner.share()?;
-        Ok(Self {
-            inner: Arc::new(inner),
-        })
+        let Ok(inner) = Arc::try_new(inner) else {
+            return Err(ErrorCode::OutOfMemory);
+        };
+
+        Ok(Self { inner })
     }
 
     fn submit(
