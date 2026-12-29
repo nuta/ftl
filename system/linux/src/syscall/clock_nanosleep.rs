@@ -31,29 +31,28 @@ pub fn sys_clock_nanosleep(
     }
 
     let ts = t.read()?;
-    let ts_ns = ts.to_nanos().ok_or(Errno::EINVAL)?;
+    let timeout = ts.to_duration().ok_or(Errno::EINVAL)?;
     let absolute_time = flags & TIMER_ABSTIME != 0;
     let now_mono = MonoTime::now();
     let deadline = match clockid {
         CLOCK_MONOTONIC => {
-            let deadline_ns = if absolute_time {
-                ts_ns
+            let since_origin = if absolute_time {
+                timeout
             } else {
-                now_mono.as_nanos().saturating_add(ts_ns)
+                now_mono.as_duration().saturating_add(timeout)
             };
 
-            MonoTime::from_nanos(deadline_ns)
+            MonoTime::from_duration(since_origin)
         }
         CLOCK_REALTIME => {
-            let now_wall = WallTime::now();
-            let deadline_ns = if absolute_time {
-                ts_ns
+            let now_wall = WallTime::now().since_unix_epoch();
+            let since_epoch = if absolute_time {
+                timeout
             } else {
-                now_wall.as_nanos().saturating_add(ts_ns)
+                now_wall.saturating_add(timeout)
             };
 
-            let duration_ns = deadline_ns.saturating_sub(now_wall.as_nanos());
-            now_mono + Duration::from_nanos(duration_ns)
+            now_mono + since_epoch.saturating_sub(now_wall)
         }
         _ => {
             warn!("clock_nanosleep: unsupported clockid: {}", clockid);

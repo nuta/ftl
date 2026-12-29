@@ -5,7 +5,6 @@ use ftl::time::MonoTimeExt;
 use ftl::time::WallTime;
 use ftl::time::WallTimeExt;
 use ftl::trace;
-use ftl_types::time::Duration;
 
 use super::SyscallResult;
 use crate::thread::Thread;
@@ -65,7 +64,7 @@ pub fn sys_futex(
                 None
             } else {
                 let ts = timeout.read()?;
-                let ns = ts.to_nanos().ok_or(Errno::EINVAL)?;
+                let timeout = ts.to_duration().ok_or(Errno::EINVAL)?;
 
                 let realtime = op & FUTEX_CLOCK_REALTIME != 0;
                 let absolute = cmd == FUTEX_WAIT_BITSET;
@@ -73,15 +72,15 @@ pub fn sys_futex(
                 let deadline = if absolute {
                     if realtime {
                         // Realtime clock.
-                        let duration_ns = ns.saturating_sub(WallTime::now().as_nanos());
-                        now + Duration::from_nanos(duration_ns)
+                        let since_epoch = WallTime::now().since_unix_epoch();
+                        now + timeout.saturating_sub(since_epoch)
                     } else {
                         // Monotonic clock.
-                        MonoTime::from_nanos(ns)
+                        MonoTime::from_duration(timeout)
                     }
                 } else {
                     // Relative time.
-                    now + Duration::from_nanos(ns)
+                    now + timeout
                 };
 
                 Some(deadline)

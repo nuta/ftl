@@ -79,7 +79,7 @@ pub fn boot(mut bootinfo: BootInfo) {
     wait_for_secondary_cpus();
 
     let now = arch::monotime_read();
-    let micros = now.as_nanos() / 1_000;
+    let micros = now.as_duration().as_micros();
     info!(
         "kernel is ready ({}.{:02} ms)",
         micros / 1_000,

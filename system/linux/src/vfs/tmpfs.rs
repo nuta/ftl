@@ -77,9 +77,9 @@ impl Times {
     }
 
     fn fill_stat(&self, stat: &mut Stat) {
-        let atime = TimeSpec::from_nanos(self.atime.as_nanos());
-        let mtime = TimeSpec::from_nanos(self.mtime.as_nanos());
-        let ctime = TimeSpec::from_nanos(self.ctime.as_nanos());
+        let atime = TimeSpec::from_duration(self.atime.since_unix_epoch());
+        let mtime = TimeSpec::from_duration(self.mtime.since_unix_epoch());
+        let ctime = TimeSpec::from_duration(self.ctime.since_unix_epoch());
         stat.st_atime = atime.tv_sec as i64;
         stat.st_atime_nsec = atime.tv_nsec as i64;
         stat.st_mtime = mtime.tv_sec as i64;

@@ -14,8 +14,8 @@ pub fn sys_gettimeofday(
     tz: UserPtr<TimeZone>,
 ) -> Result<SyscallResult, Errno> {
     if !tv.is_null() {
-        let nanos = WallTime::now().as_nanos();
-        tv.write(&TimeVal::from_nanos(nanos))?;
+        let since_epoch = WallTime::now().since_unix_epoch();
+        tv.write(&TimeVal::from_duration(since_epoch))?;
     }
 
     if !tz.is_null() {

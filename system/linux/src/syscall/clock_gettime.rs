@@ -22,17 +22,17 @@ pub fn sys_clock_gettime(
     clockid: c_int,
     tp: UserPtr<TimeSpec>,
 ) -> Result<SyscallResult, Errno> {
-    let nanos = match clockid {
+    let duration = match clockid {
         CLOCK_MONOTONIC | CLOCK_MONOTONIC_RAW | CLOCK_MONOTONIC_COARSE | CLOCK_BOOTTIME => {
-            MonoTime::now().as_nanos()
+            MonoTime::now().as_duration()
         }
-        CLOCK_REALTIME | CLOCK_REALTIME_COARSE => WallTime::now().as_nanos(),
+        CLOCK_REALTIME | CLOCK_REALTIME_COARSE => WallTime::now().since_unix_epoch(),
         _ => {
             warn!("clock_gettime: unsupported clockid: {}", clockid);
             return Err(Errno::EINVAL);
         }
     };
 
-    tp.write(&TimeSpec::from_nanos(nanos))?;
+    tp.write(&TimeSpec::from_duration(duration))?;
     Ok(SyscallResult::Done(0))
 }

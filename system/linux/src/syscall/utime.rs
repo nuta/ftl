@@ -13,8 +13,10 @@ use crate::user::UserCStr;
 use crate::user::UserPtr;
 
 fn to_wall_time(secs: time_t) -> Result<WallTime, Errno> {
-    let nanos = TimeSpec::from_secs(secs).to_nanos().ok_or(Errno::EINVAL)?;
-    Ok(WallTime::from_nanos(nanos))
+    let since_epoch = TimeSpec::from_secs(secs)
+        .to_duration()
+        .ok_or(Errno::EINVAL)?;
+    Ok(WallTime::from_unix_epoch(since_epoch))
 }
 
 pub fn sys_utime(

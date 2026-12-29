@@ -99,7 +99,7 @@ pub fn monotime_read() -> MonoTime {
 
 pub fn walltime_read() -> WallTime {
     let base = UNIX_TIME_BASE_NS.load(Ordering::Relaxed);
-    let uptime = monotime_read().as_nanos();
+    let uptime = monotime_read().as_duration().as_nanos();
     WallTime::from_nanos(uptime.wrapping_add(base))
 }
 
@@ -109,7 +109,10 @@ fn read_wall_clock() {
     } else {
         rtc::read().expect("invalid CMOS RTC date")
     };
-    let offset = now.as_nanos().wrapping_sub(monotime_read().as_nanos());
+
+    let since_epoch = now.since_unix_epoch();
+    let uptime = monotime_read().as_duration().as_nanos();
+    let offset = since_epoch.as_nanos().wrapping_sub(uptime);
     UNIX_TIME_BASE_NS.store(offset, Ordering::Relaxed);
 }
 

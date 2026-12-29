@@ -11,8 +11,8 @@ use crate::user::UserCStr;
 use crate::user::UserPtr;
 
 fn to_wall_time(time: TimeVal) -> Result<WallTime, Errno> {
-    let nanos = time.to_nanos().ok_or(Errno::EINVAL)?;
-    Ok(WallTime::from_nanos(nanos))
+    let since_epoch = time.to_duration().ok_or(Errno::EINVAL)?;
+    Ok(WallTime::from_unix_epoch(since_epoch))
 }
 
 pub fn sys_futimesat(

@@ -243,12 +243,12 @@ impl FileLike for UdpSocket {
             (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(()),
             (SOL_SOCKET, SO_RCVTIMEO) => {
                 let timeval = optval.read_as::<TimeVal>()?;
-                let nanos = timeval.to_nanos().ok_or(Errno::EINVAL)?;
+                let timeout = timeval.to_duration().ok_or(Errno::EINVAL)?;
 
                 let mut mutable = self.mutable.lock();
-                mutable.recv_timeout = match nanos {
-                    0 => None,
-                    _ => Some(Duration::from_nanos(nanos)),
+                mutable.recv_timeout = match timeout {
+                    Duration::ZERO => None,
+                    _ => Some(timeout),
                 };
                 Ok(())
             }

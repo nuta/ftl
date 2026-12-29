@@ -20,8 +20,8 @@ fn to_wall_time(time: TimeSpec) -> Result<Option<WallTime>, Errno> {
         UTIME_NOW => Ok(Some(WallTime::now())),
         UTIME_OMIT => Ok(None),
         _ => {
-            let nanos = time.to_nanos().ok_or(Errno::EINVAL)?;
-            Ok(Some(WallTime::from_nanos(nanos)))
+            let since_epoch = time.to_duration().ok_or(Errno::EINVAL)?;
+            Ok(Some(WallTime::from_unix_epoch(since_epoch)))
         }
     }
 }

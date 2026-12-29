@@ -36,29 +36,30 @@ impl TimeSpec {
     }
 
     pub fn from_nanos(nanos: u64) -> Self {
-        Self {
-            tv_sec: (nanos / 1_000_000_000) as time_t,
-            tv_nsec: (nanos % 1_000_000_000) as c_long,
-        }
+        Self::from_duration(Duration::from_nanos(nanos))
     }
 
     pub fn from_duration(duration: Duration) -> Self {
-        Self::from_nanos(duration.as_nanos())
+        Self {
+            tv_sec: duration.as_secs() as time_t,
+            tv_nsec: duration.subsec_nanos() as c_long,
+        }
     }
 
-    pub fn to_nanos(&self) -> Option<u64> {
+    pub fn to_duration(&self) -> Option<Duration> {
         if self.tv_sec < 0 || self.tv_nsec < 0 || self.tv_nsec >= 1_000_000_000 {
             return None;
         }
 
-        (self.tv_sec as u64)
+        let nanos = (self.tv_sec as u64)
             .checked_mul(1_000_000_000)?
-            .checked_add(self.tv_nsec as u64)
+            .checked_add(self.tv_nsec as u64)?;
+        Some(Duration::from_nanos(nanos))
     }
 
     pub fn to_millis_ceil(&self) -> Option<c_int> {
-        let nanos = self.to_nanos()?;
-        let millis = min(nanos.div_ceil(1_000_000), c_int::MAX as u64);
+        let duration = self.to_duration()?;
+        let millis = min(duration.as_nanos().div_ceil(1_000_000), c_int::MAX as u64);
         Some(millis as c_int)
     }
 }
@@ -74,21 +75,22 @@ pub struct TimeVal {
 unsafe impl Pod for TimeVal {}
 
 impl TimeVal {
-    pub fn from_nanos(nanos: u64) -> Self {
+    pub fn from_duration(duration: Duration) -> Self {
         Self {
-            tv_sec: (nanos / 1_000_000_000) as time_t,
-            tv_usec: (nanos % 1_000_000_000 / 1_000) as c_long,
+            tv_sec: duration.as_secs() as time_t,
+            tv_usec: duration.subsec_micros() as c_long,
         }
     }
 
-    pub fn to_nanos(&self) -> Option<u64> {
+    pub fn to_duration(&self) -> Option<Duration> {
         if self.tv_sec < 0 || self.tv_usec < 0 || self.tv_usec >= 1_000_000 {
             return None;
         }
 
-        (self.tv_sec as u64)
+        let nanos = (self.tv_sec as u64)
             .checked_mul(1_000_000_000)?
-            .checked_add(self.tv_usec as u64 * 1_000)
+            .checked_add(self.tv_usec as u64 * 1_000)?;
+        Some(Duration::from_nanos(nanos))
     }
 }
 

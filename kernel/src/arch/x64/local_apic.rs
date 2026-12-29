@@ -59,16 +59,14 @@ fn measure_lapic_frequency(base: VAddr) -> u64 {
 
     let start = monotime_read();
     let elapsed = loop {
-        let elapsed = monotime_read().as_nanos() - start.as_nanos();
-        if elapsed >= CALIBRATION_DURATION.as_nanos() {
-            break elapsed;
+        match monotime_read().duration_since(start) {
+            Some(elapsed) if elapsed >= CALIBRATION_DURATION => break elapsed,
+            _ => core::hint::spin_loop(),
         }
-
-        core::hint::spin_loop();
     };
 
     let elapsed_ticks = (u32::MAX - read(base, Reg::TimerCurrentCount)) as u64;
-    elapsed_ticks * 1_000_000_000 / elapsed
+    elapsed_ticks * 1_000_000_000 / elapsed.as_nanos()
 }
 
 fn init_lapic_timer(base: VAddr) -> u64 {
@@ -142,13 +140,13 @@ impl LocalApic {
     }
 
     pub fn set_timer(&self, deadline: MonoTime) {
-        let mut nanos = match deadline.duration_since(monotime_read()) {
-            Some(duration) => duration.as_nanos(),
-            None => 0,
+        let mut duration = match deadline.duration_since(monotime_read()) {
+            Some(duration) => duration,
+            None => Duration::ZERO,
         };
 
-        nanos = min(nanos, MAX_TIMER_DURATION.as_nanos());
-        let mut ticks = (nanos * self.timer_hz).div_ceil(1_000_000_000);
+        duration = min(duration, MAX_TIMER_DURATION);
+        let mut ticks = (duration.as_nanos() * self.timer_hz).div_ceil(1_000_000_000);
         if ticks == 0 {
             ticks = 1;
         }

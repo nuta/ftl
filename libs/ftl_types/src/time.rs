@@ -1,6 +1,14 @@
 use core::ops::Add;
 
-// Note: MonoTime wraps at 2^64.
+/// A monotonic time.
+///
+/// It represents the nanoseconds elapsed since the system was booted, and it
+/// is guaranteed to monotonically increase (i.e. it can't be adjusted back
+/// in time).
+///
+/// # Notes
+///
+/// This time wraps at 2^64.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct MonoTime(u64);
@@ -10,8 +18,15 @@ impl MonoTime {
         Self(nanos)
     }
 
-    pub const fn as_nanos(&self) -> u64 {
-        self.0
+    pub const fn from_duration(duration: Duration) -> Self {
+        Self(duration.as_nanos())
+    }
+
+    /// Returns the duration since the system was booted.
+    ///
+    /// This is also known as the *uptime*.
+    pub const fn as_duration(&self) -> Duration {
+        Duration::from_nanos(self.0)
     }
 
     /// Returns the elapsed duration, or None if `earlier` is later than this
@@ -55,8 +70,12 @@ impl WallTime {
         Self(nanos)
     }
 
-    pub const fn as_nanos(&self) -> u64 {
-        self.0
+    pub const fn from_unix_epoch(duration: Duration) -> Self {
+        Self(duration.as_nanos())
+    }
+
+    pub const fn since_unix_epoch(&self) -> Duration {
+        Duration::from_nanos(self.0)
     }
 
     /// Constructs a wall time from UTC date/time.
@@ -185,5 +204,29 @@ impl Duration {
 
     pub const fn as_millis(&self) -> u64 {
         self.0 / 1_000_000
+    }
+
+    pub const fn as_micros(&self) -> u64 {
+        self.0 / 1_000
+    }
+
+    pub const fn as_secs(&self) -> u64 {
+        self.0 / 1_000_000_000
+    }
+
+    pub const fn subsec_micros(&self) -> u32 {
+        self.subsec_nanos() / 1_000
+    }
+
+    pub const fn subsec_nanos(&self) -> u32 {
+        (self.0 % 1_000_000_000) as u32
+    }
+
+    pub const fn saturating_add(self, other: Self) -> Self {
+        Self(self.0.saturating_add(other.0))
+    }
+
+    pub const fn saturating_sub(self, other: Self) -> Self {
+        Self(self.0.saturating_sub(other.0))
     }
 }

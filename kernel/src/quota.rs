@@ -203,7 +203,7 @@ impl Quota {
     }
 
     pub fn charge_periodic<R: Periodic>(&self, now: MonoTime, elapsed: Duration) {
-        let current_period = now.as_nanos() / R::PERIOD.as_nanos();
+        let current_period = now.as_duration().as_nanos() / R::PERIOD.as_nanos();
 
         // Traverse the quota tree and charge the resource from the each level.
         for quota in self.ancestors() {
@@ -212,7 +212,7 @@ impl Quota {
     }
 
     pub fn is_exhausted<R: Periodic>(&self, now: MonoTime) -> bool {
-        let current_period = now.as_nanos() / R::PERIOD.as_nanos();
+        let current_period = now.as_duration().as_nanos() / R::PERIOD.as_nanos();
 
         // Traverse the quota tree and check if any level has used up the resource.
         self.ancestors()

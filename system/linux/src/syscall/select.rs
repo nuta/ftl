@@ -20,12 +20,12 @@ pub fn sys_select(
         -1
     } else {
         let timeval = timeout.read()?;
-        let Some(nanos) = timeval.to_nanos() else {
+        let Some(duration) = timeval.to_duration() else {
             return Err(Errno::EINVAL);
         };
 
         // Round up to milliseconds.
-        let timespec = TimeSpec::from_nanos(nanos);
+        let timespec = TimeSpec::from_duration(duration);
         let Some(millis) = timespec.to_millis_ceil() else {
             return Err(Errno::EINVAL);
         };

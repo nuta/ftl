@@ -77,7 +77,7 @@ pub fn timer_set(deadline: MonoTime) {
 
     // Round up so that when an interrupt is fired, the deadline has been
     // reached.
-    let ticks = (deadline.as_nanos() as u128 * hz).div_ceil(NANOS_PER_SEC as u128);
+    let ticks = (deadline.as_duration().as_nanos() as u128 * hz).div_ceil(NANOS_PER_SEC as u128);
 
     // Fires the interrupt when the counter reaches the deadline. If it's in
     // the past, the interrupt fires immediately.
@@ -95,7 +95,7 @@ pub fn monotime_read() -> MonoTime {
 
 pub fn walltime_read() -> WallTime {
     let base = UNIX_TIME_BASE_NS.load(Ordering::Relaxed);
-    let uptime = monotime_read().as_nanos();
+    let uptime = monotime_read().as_duration().as_nanos();
     WallTime::from_nanos(uptime.wrapping_add(base))
 }
 
@@ -113,7 +113,7 @@ fn read_wall_clock(rtc_base: PAddr) {
     let vaddr = paddr2vaddr(rtc_base).as_usize();
     let secs = unsafe { ptr::read_volatile(vaddr as *const u32) } as u64;
 
-    let offset = (secs * NANOS_PER_SEC).wrapping_sub(monotime_read().as_nanos());
+    let offset = (secs * NANOS_PER_SEC).wrapping_sub(monotime_read().as_duration().as_nanos());
     UNIX_TIME_BASE_NS.store(offset, Ordering::Relaxed);
 }
 
