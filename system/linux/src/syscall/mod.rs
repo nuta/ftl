@@ -22,6 +22,7 @@ mod epoll_create;
 mod epoll_create1;
 mod epoll_ctl;
 mod epoll_pwait;
+mod epoll_pwait2;
 mod epoll_wait;
 mod eventfd;
 mod eventfd2;
@@ -185,6 +186,7 @@ use self::epoll_create::sys_epoll_create;
 use self::epoll_create1::sys_epoll_create1;
 use self::epoll_ctl::sys_epoll_ctl;
 use self::epoll_pwait::sys_epoll_pwait;
+use self::epoll_pwait2::sys_epoll_pwait2;
 use self::epoll_wait::sys_epoll_wait;
 use self::eventfd::sys_eventfd;
 use self::eventfd2::sys_eventfd2;
@@ -358,6 +360,7 @@ use crate::types::sys::syscall::SYS_EPOLL_CREATE;
 use crate::types::sys::syscall::SYS_EPOLL_CREATE1;
 use crate::types::sys::syscall::SYS_EPOLL_CTL;
 use crate::types::sys::syscall::SYS_EPOLL_PWAIT;
+use crate::types::sys::syscall::SYS_EPOLL_PWAIT2;
 use crate::types::sys::syscall::SYS_EPOLL_WAIT;
 use crate::types::sys::syscall::SYS_EVENTFD;
 use crate::types::sys::syscall::SYS_EVENTFD2;
@@ -781,6 +784,16 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 arg1,
                 arg2 as c_int,
                 frame.arg3() as c_int,
+                frame.arg4() as *const c_void,
+            )
+        }
+        SYS_EPOLL_PWAIT2 => {
+            sys_epoll_pwait2(
+                current,
+                arg0 as c_int,
+                arg1,
+                arg2 as c_int,
+                UserPtr::new(frame.arg3()),
                 frame.arg4() as *const c_void,
             )
         }
