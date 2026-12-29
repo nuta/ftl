@@ -23,6 +23,7 @@ use crate::types::sys::ioctl::VEOF;
 use crate::types::sys::ioctl::VERASE;
 use crate::types::sys::ioctl::VKILL;
 use crate::types::sys::ioctl::WinSize;
+use crate::types::sys::poll::POLLIN;
 use crate::types::sys::stat::S_IFCHR;
 use crate::types::sys::stat::Stat;
 use crate::user::UserBuf;
@@ -49,6 +50,10 @@ impl LineBuffer {
             editing: Vec::new(),
             ready_lines: VecDeque::new(),
         }
+    }
+
+    fn is_readable(&self) -> bool {
+        !self.ready_lines.is_empty()
     }
 
     fn push(&mut self, byte: u8) -> Result<(), Errno> {
@@ -160,6 +165,11 @@ impl Tty {
         pos: &mut usize,
         nonblocking: bool,
     ) -> Result<usize, Errno> {
+        if let Some(n) = self.line_buffer.lock().read_line(buf)? {
+            // Read the buffered bytes if any.
+            return Ok(n);
+        }
+
         let mut chunk = [0u8; READ_CHUNK_SIZE];
         let chunk_len = min(buf.remaining(), chunk.len());
         let mut chunk_buf = UserBufMut::from_slice(&mut chunk[..chunk_len]);
@@ -270,7 +280,12 @@ impl FileLike for Tty {
     }
 
     fn poll(&self) -> Result<c_short, Errno> {
-        self.inner.poll()
+        let mut status = self.inner.poll()?;
+        if self.line_buffer.lock().is_readable() {
+            status |= POLLIN;
+        }
+
+        Ok(status)
     }
 
     fn stat(&self) -> Result<Stat, Errno> {
