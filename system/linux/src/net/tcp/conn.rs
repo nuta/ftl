@@ -21,8 +21,10 @@ use crate::types::c_int;
 use crate::types::c_short;
 use crate::types::errno::Errno;
 use crate::types::sys::poll::POLLERR;
+use crate::types::sys::poll::POLLHUP;
 use crate::types::sys::poll::POLLIN;
 use crate::types::sys::poll::POLLOUT;
+use crate::types::sys::poll::POLLRDHUP;
 use crate::types::sys::socket::AF_INET;
 use crate::types::sys::socket::IP_MTU_DISCOVER;
 use crate::types::sys::socket::IP_RECVERR;
@@ -1145,6 +1147,18 @@ impl FileLike for TcpConn {
             && mutable.tx_buffer.writable_len() > 0
         {
             status |= POLLOUT;
+        }
+
+        if mutable.peer_closed || mutable.read_closed {
+            status |= POLLRDHUP;
+        }
+
+        if mutable.write_closed && (mutable.peer_closed || mutable.read_closed) {
+            status |= POLLHUP;
+        }
+
+        if mutable.state == State::Closed {
+            status |= POLLOUT | POLLHUP;
         }
 
         if mutable.error.is_some() {
