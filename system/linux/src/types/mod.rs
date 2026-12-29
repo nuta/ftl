@@ -7,6 +7,7 @@ pub mod limits;
 pub mod signal;
 pub mod sys;
 pub mod unistd;
+pub mod utime;
 
 pub type c_int = i32;
 pub type c_short = i16;

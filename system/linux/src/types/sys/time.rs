@@ -28,6 +28,13 @@ pub struct TimeSpec {
 unsafe impl Pod for TimeSpec {}
 
 impl TimeSpec {
+    pub fn from_secs(secs: time_t) -> Self {
+        Self {
+            tv_sec: secs,
+            tv_nsec: 0,
+        }
+    }
+
     pub fn from_nanos(nanos: u64) -> Self {
         Self {
             tv_sec: (nanos / 1_000_000_000) as time_t,

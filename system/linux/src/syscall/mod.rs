@@ -147,6 +147,7 @@ mod umask;
 mod uname;
 mod unlink;
 mod unlinkat;
+mod utime;
 mod utimensat;
 mod wait4;
 mod write;
@@ -306,6 +307,7 @@ use self::umask::sys_umask;
 use self::uname::sys_uname;
 use self::unlink::sys_unlink;
 use self::unlinkat::sys_unlinkat;
+use self::utime::sys_utime;
 use self::utimensat::sys_utimensat;
 use self::wait4::sys_wait4;
 use self::write::sys_write;
@@ -486,6 +488,7 @@ use crate::types::sys::syscall::SYS_UMASK;
 use crate::types::sys::syscall::SYS_UNAME;
 use crate::types::sys::syscall::SYS_UNLINK;
 use crate::types::sys::syscall::SYS_UNLINKAT;
+use crate::types::sys::syscall::SYS_UTIME;
 use crate::types::sys::syscall::SYS_UTIMENSAT;
 use crate::types::sys::syscall::SYS_VFORK;
 use crate::types::sys::syscall::SYS_WAIT4;
@@ -678,6 +681,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
                 frame.arg3() as c_int,
             )
         }
+        SYS_UTIME => sys_utime(current, UserCStr::new(arg0), UserPtr::new(arg1)),
         SYS_STAT => sys_stat(current, UserCStr::new(arg0), UserPtr::new(arg1)),
         SYS_FSTAT => sys_fstat(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_STATFS => sys_statfs(current, UserCStr::new(arg0), UserPtr::new(arg1)),

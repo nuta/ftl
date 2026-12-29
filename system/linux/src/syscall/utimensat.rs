@@ -66,6 +66,17 @@ pub fn sys_utimensat(
         (to_wall_time(atime)?, to_wall_time(mtime)?)
     };
 
+    update_times(current, dirfd, path, atime, mtime, flags)
+}
+
+pub fn update_times(
+    current: &Thread,
+    dirfd: c_int,
+    path: UserCStr,
+    atime: Option<WallTime>,
+    mtime: Option<WallTime>,
+    flags: c_int,
+) -> Result<SyscallResult, Errno> {
     if atime.is_none() && mtime.is_none() {
         // Nothing to update.
         return Ok(SyscallResult::Done(0));
