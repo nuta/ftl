@@ -72,6 +72,14 @@ impl Signal {
         }
     }
 
+    pub fn is_supported(self, action: SigAction) -> bool {
+        let SigDisposition::Default = action.disposition() else {
+            return true;
+        };
+
+        self.default_action() != DefaultAction::Stop
+    }
+
     pub fn is_uncatchable(self) -> bool {
         self == Self::KILL || self == Self::STOP
     }

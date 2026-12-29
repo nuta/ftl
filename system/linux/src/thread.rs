@@ -397,18 +397,19 @@ impl Thread {
         Ok(old)
     }
 
-    pub fn queue_signal(&self, signal: Signal) -> Result<(), Errno> {
+    pub fn try_send_signal(&self, signal: Signal) -> Result<(), Errno> {
         let process = self.process();
-        match process.get_signal_action(signal).disposition() {
+        let action = process.get_signal_action(signal);
+        if !signal.is_supported(action) {
+            return Err(Errno::ENOTSUP);
+        }
+
+        match action.disposition() {
             SigDisposition::Ignore => return Ok(()),
             SigDisposition::Default => {
                 match signal.default_action() {
                     DefaultAction::Ignore => return Ok(()),
-                    DefaultAction::Stop => {
-                        trace!("unsupported default handling for signal {:?}", signal);
-                        return Err(Errno::ENOTSUP);
-                    }
-                    DefaultAction::Terminate => {}
+                    DefaultAction::Stop | DefaultAction::Terminate => {}
                 }
             }
             SigDisposition::Handler(_) => {}
@@ -417,6 +418,12 @@ impl Thread {
         self.mutable.lock().pending_signals.insert(signal);
         process.signal_wait_queue().notify(None);
         Ok(())
+    }
+
+    pub fn send_signal(&self, signal: Signal) {
+        if let Err(error) = self.try_send_signal(signal) {
+            trace!("failed to send signal {:?}: {:?}", signal, error);
+        }
     }
 
     pub fn is_interrupted(&self) -> bool {

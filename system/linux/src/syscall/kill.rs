@@ -24,7 +24,7 @@ pub fn sys_kill(current: &Thread, pid: c_int, signal: c_int) -> Result<SyscallRe
         .ok_or(Errno::ESRCH)?;
 
     if let Some(signal) = signal {
-        target.queue_signal(signal)?;
+        target.try_send_signal(signal)?;
     }
 
     Ok(SyscallResult::Done(0))

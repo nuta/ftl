@@ -40,7 +40,7 @@ pub fn sys_tgkill(
         .ok_or(Errno::ESRCH)?;
 
     if let Some(signal) = signal {
-        thread.queue_signal(signal)?;
+        thread.try_send_signal(signal)?;
     }
 
     Ok(SyscallResult::Done(0))

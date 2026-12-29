@@ -535,14 +535,14 @@ impl Process {
             drop(child_mutable);
 
             if let Some(signal) = death_signal {
-                let _ = child.queue_signal(signal);
+                child.send_signal(signal);
             }
         }
 
         drop(mutable);
 
         if let Some(parent) = &parent {
-            let _ = parent.queue_signal(Signal::CHLD);
+            parent.send_signal(Signal::CHLD);
         }
 
         // Wake up and interrupt other threads in the same process.
@@ -759,19 +759,19 @@ impl Process {
         old
     }
 
-    pub fn queue_signal(&self, signal: Signal) -> Result<(), Errno> {
+    pub fn try_send_signal(&self, signal: Signal) -> Result<(), Errno> {
         let mut mutable = self.mutable.lock();
         let action = *mutable.signal_actions.get(signal);
+        if !signal.is_supported(action) {
+            return Err(Errno::ENOTSUP);
+        }
+
         match action.disposition() {
             SigDisposition::Ignore => return Ok(()),
             SigDisposition::Default => {
                 match signal.default_action() {
                     DefaultAction::Ignore => return Ok(()),
-                    DefaultAction::Stop => {
-                        trace!("unsupported default handling for signal {:?}", signal);
-                        return Err(Errno::ENOTSUP);
-                    }
-                    DefaultAction::Terminate => {}
+                    DefaultAction::Stop | DefaultAction::Terminate => {}
                 }
             }
             SigDisposition::Handler(_) => {}
@@ -781,6 +781,12 @@ impl Process {
         drop(mutable);
         self.signal_wait.notify(None);
         Ok(())
+    }
+
+    pub fn send_signal(&self, signal: Signal) {
+        if let Err(error) = self.try_send_signal(signal) {
+            trace!("failed to send signal {:?}: {:?}", signal, error);
+        }
     }
 
     pub fn interrupt(&self, blocked: SignalSet) -> Option<Interrupt> {

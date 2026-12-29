@@ -293,7 +293,7 @@ impl OpenFile {
             Err(Errno::EPIPE) => {
                 // On EPIPE, trigger PIPE signal before returning the error.
                 if let Some(thread) = ctx.thread() {
-                    let _ = thread.queue_signal(Signal::PIPE);
+                    thread.send_signal(Signal::PIPE);
                 }
                 Err(Errno::EPIPE)
             }
@@ -406,7 +406,7 @@ impl OpenFile {
                 if flags & MSG_NOSIGNAL == 0
                     && let Some(thread) = ctx.thread()
                 {
-                    let _ = thread.queue_signal(Signal::PIPE);
+                    thread.send_signal(Signal::PIPE);
                 }
 
                 Err(Errno::EPIPE)

@@ -30,7 +30,7 @@ pub fn sys_tkill(current: &Thread, tid: c_int, signal: c_int) -> Result<SyscallR
     let thread = process.get_thread_by_tid(tid).ok_or(Errno::ESRCH)?;
 
     if let Some(signal) = signal {
-        thread.queue_signal(signal)?;
+        thread.try_send_signal(signal)?;
     }
 
     Ok(SyscallResult::Done(0))
