@@ -150,6 +150,7 @@ mod unlink;
 mod unlinkat;
 mod utime;
 mod utimensat;
+mod utimes;
 mod wait4;
 mod write;
 mod writev;
@@ -311,6 +312,7 @@ use self::unlink::sys_unlink;
 use self::unlinkat::sys_unlinkat;
 use self::utime::sys_utime;
 use self::utimensat::sys_utimensat;
+use self::utimes::sys_utimes;
 use self::wait4::sys_wait4;
 use self::write::sys_write;
 use self::writev::sys_writev;
@@ -493,6 +495,7 @@ use crate::types::sys::syscall::SYS_UNLINK;
 use crate::types::sys::syscall::SYS_UNLINKAT;
 use crate::types::sys::syscall::SYS_UTIME;
 use crate::types::sys::syscall::SYS_UTIMENSAT;
+use crate::types::sys::syscall::SYS_UTIMES;
 use crate::types::sys::syscall::SYS_VFORK;
 use crate::types::sys::syscall::SYS_WAIT4;
 use crate::types::sys::syscall::SYS_WRITE;
@@ -685,6 +688,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             )
         }
         SYS_UTIME => sys_utime(current, UserCStr::new(arg0), UserPtr::new(arg1)),
+        SYS_UTIMES => sys_utimes(current, UserCStr::new(arg0), UserPtr::new(arg1)),
         SYS_FUTIMESAT => {
             sys_futimesat(
                 current,
