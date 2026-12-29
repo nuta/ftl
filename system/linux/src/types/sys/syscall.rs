@@ -126,6 +126,7 @@ mod x64 {
     pub const SYS_LCHOWN: usize = 94;
     pub const SYS_UMASK: usize = 95;
     pub const SYS_GETTIMEOFDAY: usize = 96;
+    pub const SYS_TIME: usize = 201;
     pub const SYS_SYSINFO: usize = 99;
     pub const SYS_GETUID: usize = 102;
     pub const SYS_GETRESUID: usize = 118;
@@ -335,4 +336,5 @@ mod arm64 {
     pub const SYS_RENAMEAT2: usize = 276;
     pub const SYS_SELECT: usize = LEGACY_BASE + 23;
     pub const SYS_RENAME: usize = LEGACY_BASE + 82;
+    pub const SYS_TIME: usize = LEGACY_BASE + 201;
 }

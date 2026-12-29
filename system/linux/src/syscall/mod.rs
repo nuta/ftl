@@ -134,6 +134,7 @@ mod symlinkat;
 mod sync;
 mod sysinfo;
 mod tgkill;
+mod time;
 mod tkill;
 mod truncate;
 mod umask;
@@ -286,6 +287,7 @@ use self::symlinkat::sys_symlinkat;
 use self::sync::sys_sync;
 use self::sysinfo::sys_sysinfo;
 use self::tgkill::sys_tgkill;
+use self::time::sys_time;
 use self::tkill::sys_tkill;
 use self::truncate::sys_truncate;
 use self::umask::sys_umask;
@@ -459,6 +461,7 @@ use crate::types::sys::syscall::SYS_SYMLINKAT;
 use crate::types::sys::syscall::SYS_SYNC;
 use crate::types::sys::syscall::SYS_SYSINFO;
 use crate::types::sys::syscall::SYS_TGKILL;
+use crate::types::sys::syscall::SYS_TIME;
 use crate::types::sys::syscall::SYS_TKILL;
 use crate::types::sys::syscall::SYS_TRUNCATE;
 use crate::types::sys::syscall::SYS_UMASK;
@@ -854,6 +857,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_GETRANDOM => sys_getrandom(current, arg0, arg1, arg2 as c_unsigned),
         SYS_CLOCK_GETTIME => sys_clock_gettime(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_GETTIMEOFDAY => sys_gettimeofday(current, UserPtr::new(arg0), UserPtr::new(arg1)),
+        SYS_TIME => sys_time(current, UserPtr::new(arg0)),
         SYS_CLOCK_GETRES => sys_clock_getres(current, arg0 as c_int, UserPtr::new(arg1)),
         SYS_CLOCK_NANOSLEEP => {
             sys_clock_nanosleep(

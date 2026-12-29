@@ -33,6 +33,7 @@ unsafe impl Pod for u32 {}
 unsafe impl Pod for u64 {}
 unsafe impl Pod for i32 {}
 unsafe impl Pod for i64 {}
+unsafe impl Pod for isize {}
 unsafe impl Pod for usize {}
 unsafe impl<T: Pod, const N: usize> Pod for [T; N] {}
 
