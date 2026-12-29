@@ -152,6 +152,7 @@ mod x64 {
     pub const SYS_CLOCK_NANOSLEEP: usize = 230;
     pub const SYS_EXIT_GROUP: usize = 231;
     pub const SYS_EPOLL_WAIT: usize = 232;
+    pub const SYS_EPOLL_CREATE: usize = 213;
     pub const SYS_EPOLL_CTL: usize = 233;
     pub const SYS_PSELECT6: usize = 270;
     pub const SYS_PPOLL: usize = 271;
@@ -320,6 +321,7 @@ mod arm64 {
     pub const SYS_CHOWN: usize = LEGACY_BASE + 92;
     pub const SYS_LCHOWN: usize = LEGACY_BASE + 94;
     pub const SYS_ARCH_PRCTL: usize = LEGACY_BASE + 158;
+    pub const SYS_EPOLL_CREATE: usize = LEGACY_BASE + 213;
     pub const SYS_EPOLL_WAIT: usize = LEGACY_BASE + 232;
     pub const SYS_EVENTFD: usize = LEGACY_BASE + 284;
     pub const SYS_SENDMSG: usize = 211;
