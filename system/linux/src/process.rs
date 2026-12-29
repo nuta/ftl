@@ -11,8 +11,6 @@ use ftl_types::thread::RegsKind;
 use crate::arch::SyscallFrame;
 use crate::arch::restore_regs;
 use crate::credentials::Credentials;
-use crate::credentials::GId;
-use crate::credentials::UId;
 use crate::fd_table::FdTable;
 use crate::global::Global;
 use crate::signal::DefaultAction;
@@ -201,6 +199,8 @@ impl Process {
         for action in mutable.signal_actions.iter_mut() {
             *action = action.reset_on_exec();
         }
+
+        mutable.credentials.update_on_exec();
 
         // This should be done while locking the process's mutable, because the
         // new thread is not yet added to `mutable.threads`, and the thread
@@ -711,30 +711,12 @@ impl Process {
         mutable.credentials
     }
 
-    pub fn set_uid(&self, uid: UId) -> Result<(), Errno> {
+    pub fn update_credentials<F, R>(&self, f: F) -> R
+    where
+        F: FnOnce(&mut Credentials) -> R,
+    {
         let mut mutable = self.mutable.lock();
-        let credentials = &mut mutable.credentials;
-
-        // Only root can change the UID.
-        if credentials.uid != UId::ROOT && credentials.uid != uid {
-            return Err(Errno::EPERM);
-        }
-
-        credentials.uid = uid;
-        Ok(())
-    }
-
-    pub fn set_gid(&self, gid: GId) -> Result<(), Errno> {
-        let mut mutable = self.mutable.lock();
-        let credentials = &mut mutable.credentials;
-
-        // Only root can change the GID.
-        if credentials.uid != UId::ROOT && credentials.gid != gid {
-            return Err(Errno::EPERM);
-        }
-
-        credentials.gid = gid;
-        Ok(())
+        f(&mut mutable.credentials)
     }
 
     pub fn umask(&self) -> u32 {

@@ -36,6 +36,8 @@ mod x64 {
     pub const SYS_STATFS: usize = 137;
     pub const SYS_SETUID: usize = 105;
     pub const SYS_SETGID: usize = 106;
+    pub const SYS_SETRESUID: usize = 117;
+    pub const SYS_SETRESGID: usize = 119;
     pub const SYS_SETGROUPS: usize = 116;
     pub const SYS_SETSID: usize = 112;
     pub const SYS_SETXATTR: usize = 188;
@@ -206,6 +208,8 @@ mod arm64 {
     pub const SYS_STATFS: usize = 43;
     pub const SYS_SETUID: usize = 146;
     pub const SYS_SETGID: usize = 144;
+    pub const SYS_SETRESUID: usize = 147;
+    pub const SYS_SETRESGID: usize = 149;
     pub const SYS_SETGROUPS: usize = 159;
     pub const SYS_SETSID: usize = 157;
     pub const SYS_SETXATTR: usize = 5;

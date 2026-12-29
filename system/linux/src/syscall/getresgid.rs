@@ -9,9 +9,9 @@ pub fn sys_getresgid(
     effective: UserPtr<u32>,
     saved: UserPtr<u32>,
 ) -> Result<SyscallResult, Errno> {
-    let gid = current.process().credentials().gid.as_u32();
-    real.write(&gid)?;
-    effective.write(&gid)?;
-    saved.write(&gid)?;
+    let gid = current.process().credentials().gid;
+    real.write(&gid.real.as_u32())?;
+    effective.write(&gid.effective.as_u32())?;
+    saved.write(&gid.saved.as_u32())?;
     Ok(SyscallResult::Done(0))
 }

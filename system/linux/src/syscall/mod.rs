@@ -121,6 +121,8 @@ mod set_robust_list;
 mod set_tid_address;
 mod setgid;
 mod setgroups;
+mod setresgid;
+mod setresuid;
 mod setsid;
 mod setsockopt;
 mod setuid;
@@ -277,6 +279,8 @@ use self::set_robust_list::sys_set_robust_list;
 use self::set_tid_address::sys_set_tid_address;
 use self::setgid::sys_setgid;
 use self::setgroups::sys_setgroups;
+use self::setresgid::sys_setresgid;
+use self::setresuid::sys_setresuid;
 use self::setsid::sys_setsid;
 use self::setsockopt::sys_setsockopt;
 use self::setuid::sys_setuid;
@@ -453,6 +457,8 @@ use crate::types::sys::syscall::SYS_SET_ROBUST_LIST;
 use crate::types::sys::syscall::SYS_SET_TID_ADDRESS;
 use crate::types::sys::syscall::SYS_SETGID;
 use crate::types::sys::syscall::SYS_SETGROUPS;
+use crate::types::sys::syscall::SYS_SETRESGID;
+use crate::types::sys::syscall::SYS_SETRESUID;
 use crate::types::sys::syscall::SYS_SETSID;
 use crate::types::sys::syscall::SYS_SETSOCKOPT;
 use crate::types::sys::syscall::SYS_SETUID;
@@ -866,6 +872,8 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_SETUID => sys_setuid(current, arg0 as u32),
         SYS_SETGID => sys_setgid(current, arg0 as u32),
+        SYS_SETRESUID => sys_setresuid(current, arg0 as u32, arg1 as u32, arg2 as u32),
+        SYS_SETRESGID => sys_setresgid(current, arg0 as u32, arg1 as u32, arg2 as u32),
         SYS_SETGROUPS => sys_setgroups(current),
         SYS_SETSID => sys_setsid(current),
         SYS_GETPGID => sys_getpgid(current, arg0 as c_int),
