@@ -89,6 +89,7 @@ mod poll;
 mod ppoll;
 mod prctl;
 mod pread64;
+mod preadv;
 mod preadv2;
 mod prlimit64;
 mod pselect6;
@@ -244,6 +245,7 @@ use self::poll::sys_poll;
 use self::ppoll::sys_ppoll;
 use self::prctl::sys_prctl;
 use self::pread64::sys_pread64;
+use self::preadv::sys_preadv;
 use self::preadv2::sys_preadv2;
 use self::prlimit64::sys_prlimit64;
 use self::pselect6::sys_pselect6;
@@ -418,6 +420,7 @@ use crate::types::sys::syscall::SYS_POLL;
 use crate::types::sys::syscall::SYS_PPOLL;
 use crate::types::sys::syscall::SYS_PRCTL;
 use crate::types::sys::syscall::SYS_PREAD64;
+use crate::types::sys::syscall::SYS_PREADV;
 use crate::types::sys::syscall::SYS_PREADV2;
 use crate::types::sys::syscall::SYS_PRLIMIT64;
 use crate::types::sys::syscall::SYS_PSELECT6;
@@ -780,6 +783,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_READV => sys_readv(current, arg0 as c_int, arg1, arg2 as c_int),
         SYS_WRITEV => sys_writev(current, arg0 as c_int, arg1, arg2 as c_int),
+        SYS_PREADV => {
+            sys_preadv(
+                current,
+                arg0 as c_int,
+                arg1,
+                arg2 as c_int,
+                frame.arg3() as off_t,
+            )
+        }
         SYS_PWRITEV => {
             sys_pwritev(
                 current,

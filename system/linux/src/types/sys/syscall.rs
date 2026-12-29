@@ -67,6 +67,7 @@ mod x64 {
     pub const SYS_BRK: usize = 12;
     pub const SYS_READV: usize = 19;
     pub const SYS_WRITEV: usize = 20;
+    pub const SYS_PREADV: usize = 295;
     pub const SYS_PWRITEV: usize = 296;
     pub const SYS_PREADV2: usize = 327;
     pub const SYS_PWRITEV2: usize = 328;
@@ -231,6 +232,7 @@ mod arm64 {
     pub const SYS_BRK: usize = 214;
     pub const SYS_READV: usize = 65;
     pub const SYS_WRITEV: usize = 66;
+    pub const SYS_PREADV: usize = 69;
     pub const SYS_PWRITEV: usize = 70;
     pub const SYS_PREADV2: usize = 286;
     pub const SYS_PWRITEV2: usize = 287;
