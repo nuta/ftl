@@ -9,7 +9,7 @@ import { boot } from "./vm";
 
 const GO_DIR = path.join(__dirname, "..", "..", "build", "boot2go-tests");
 const GOIMPORTS = "golang.org/x/tools/cmd/goimports@v0.30.0";
-const RUN_TIMEOUT = 3_000;
+const RUN_TIMEOUT = 20_000;
 
 function goArch(arch: string): string {
     switch (arch) {

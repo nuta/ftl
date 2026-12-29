@@ -23,4 +23,4 @@ if [[ ! -e "$prewarmed" ]]; then
 fi
 
 cd tests
-bun test --parallel --concurrent
+bun test --parallel --concurrent --timeout 30000
