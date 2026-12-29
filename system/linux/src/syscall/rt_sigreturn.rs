@@ -16,9 +16,7 @@ pub fn sys_rt_sigreturn(current: &Thread, frame: &SyscallFrame) -> Result<Syscal
             process.id().as_int()
         );
 
-        if let Err(errno) = process.exit(ExitStatus::Code(1)) {
-            warn!("failed to exit the process: {:?}", errno);
-        }
+        process.exit(ExitStatus::Code(1));
 
         return Ok(SyscallResult::Exit(ExitReason::Errored));
     };

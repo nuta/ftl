@@ -236,7 +236,7 @@ impl Thread {
     /// Cleans up an exited thread.
     ///
     /// Note: Call this in the system's main loop.
-    pub fn reap(&self) -> Result<(), Errno> {
+    pub fn reap(&self) {
         // Clear the TID, and wake up the waiter.
         let clear_child_tid = self.mutable.lock().clear_child_tid;
         if let Some(uaddr) = clear_child_tid
@@ -245,7 +245,7 @@ impl Thread {
             trace!("failed to clear child TID at {:#x}: {:?}", uaddr, err);
         }
 
-        self.process.on_thread_exit(self)
+        self.process.on_thread_exit(self);
     }
 
     /// Note: Call this in the system's main loop.
@@ -520,7 +520,7 @@ impl Thread {
                 SigDisposition::Default => {
                     match signal.default_action() {
                         DefaultAction::Terminate => {
-                            self.process().exit(ExitStatus::Signaled(signal))?;
+                            self.process().exit(ExitStatus::Signaled(signal));
                             return Ok(Some(SignalDelivery::Terminated));
                         }
                         DefaultAction::Ignore | DefaultAction::Stop => continue,

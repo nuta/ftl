@@ -143,9 +143,7 @@ pub extern "C" fn handle_fault(frame: *mut FaultFrame) -> *mut FaultFrame {
 
     let process = current.process();
 
-    if let Err(errno) = process.exit(status) {
-        warn!("failed to exit the process: {:?}", errno);
-    }
+    process.exit(status);
 
     // ftl::thread::exit() never returns. Drop guards before calling it.
     drop(process);

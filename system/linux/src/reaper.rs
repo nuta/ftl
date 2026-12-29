@@ -59,9 +59,7 @@ impl Reaper {
             return;
         };
 
-        if let Err(err) = thread.reap() {
-            warn!("reaper: failed to reap a thread: {:?}", err);
-        }
+        thread.reap();
 
         // Free the thread's resources.
         drop(thread);

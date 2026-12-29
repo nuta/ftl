@@ -12,6 +12,6 @@ pub fn sys_exit_group(current: &Thread, status: c_int) -> Result<SyscallResult, 
         _ => ExitReason::Errored,
     };
 
-    current.process().exit(ExitStatus::Code(status))?;
+    current.process().exit(ExitStatus::Code(status));
     Ok(SyscallResult::Exit(reason))
 }

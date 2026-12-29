@@ -1147,9 +1147,7 @@ fn try_deliver_pending_signal(current: &Thread, mut ctx: UserContext) -> Option<
                 err
             );
 
-            if let Err(errno) = process.exit(ExitStatus::Code(1)) {
-                warn!("failed to exit the process: {:?}", errno);
-            }
+            process.exit(ExitStatus::Code(1));
 
             Some(SyscallResult::Exit(ExitReason::Errored))
         }

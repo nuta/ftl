@@ -384,7 +384,8 @@ impl Process {
 
             // Check signals that terminate the process.
             if let Some(signal) = current.get_pending_fatal_signal() {
-                return self.exit(ExitStatus::Signaled(signal));
+                self.exit(ExitStatus::Signaled(signal));
+                return Ok(());
             }
 
             wq.wait()?;
@@ -452,7 +453,7 @@ impl Process {
         Ok(tid)
     }
 
-    pub fn on_thread_exit(&self, thread: &Thread) -> Result<(), Errno> {
+    pub fn on_thread_exit(&self, thread: &Thread) {
         if thread.tid() != self.tgid {
             // This is not the main thread. Remove it from the PID table.
             self.global.processes.lock().remove(thread.tid());
@@ -467,12 +468,12 @@ impl Process {
 
         if mutable.exit_status.is_some() {
             // The process has already exited.
-            return Ok(());
+            return;
         }
 
         if !mutable.threads.is_empty() {
             // Preserve the process if there are still threads running.
-            return Ok(());
+            return;
         }
 
         drop(mutable);
@@ -483,11 +484,10 @@ impl Process {
         // TODO: What's the proper exit status if thread has aborted without
         //       exit(2), such as page faults?
         let status = thread.exit_status().unwrap_or(1);
-        self.exit(ExitStatus::Code(status))
+        self.exit(ExitStatus::Code(status));
     }
 
-    // TODO: Should we make this method infallible?
-    pub fn exit(&self, status: ExitStatus) -> Result<(), Errno> {
+    pub fn exit(&self, status: ExitStatus) {
         if self.tgid == PId::new(1) {
             self.global.set_init_exit_status(status.to_exit_code());
         }
@@ -547,7 +547,6 @@ impl Process {
 
         // Wake up and interrupt other threads in the same process.
         self.signal_wait.notify(None);
-        Ok(())
     }
 
     /// Removes the child from this process if `SIGCHLD` is ignored.

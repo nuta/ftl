@@ -96,20 +96,16 @@ impl WaitQueue {
     /// `events` is a `POLL*` bitmask of events that occurred. Specify `None`
     /// to wake up all waiters regardless of their interests.
     pub fn notify(&self, events: Option<c_short>) {
-        if let Err(error) = self.do_notify(events) {
-            // poll_notify may fail on OOM, but callers wouldn't recover
-            // gracefully, and would just log and ignore the error.
-            warn!("failed to notify wait queue: {:?}", error);
-        }
-    }
-
-    fn do_notify(&self, events: Option<c_short>) -> Result<(), ErrorCode> {
         // Notify threads that are waiting on this queue. Clone the list to
         // avoid holding the lock while notifying. Woken threads will acquire
         // the same lock.
         let polls = self.wait_sets.lock().clone();
         for poll in &polls {
-            poll.notify(WAKE_COOKIE)?;
+            if let Err(error) = poll.notify(WAKE_COOKIE) {
+                // poll_notify may fail on OOM, but callers wouldn't recover
+                // gracefully, and would just log and ignore the error.
+                warn!("failed to notify wait queue: {:?}", error);
+            }
         }
 
         // Get the list of listeners that are still alive.
@@ -125,8 +121,6 @@ impl WaitQueue {
                 listener.notify(events);
             }
         }
-
-        Ok(())
     }
 }
 
