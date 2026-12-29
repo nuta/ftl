@@ -1149,6 +1149,10 @@ impl FileLike for TcpConn {
             status |= POLLOUT;
         }
 
+        if mutable.write_closed {
+            status |= POLLOUT;
+        }
+
         if mutable.peer_closed || mutable.read_closed {
             status |= POLLRDHUP;
         }
