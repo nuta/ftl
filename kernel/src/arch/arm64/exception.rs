@@ -336,13 +336,14 @@ fn handle_irq() {
         super::timer::handle_interrupt(now);
         crate::driver::poll(None, now);
     } else if is_console_interrupt(intid) {
-        // Do not hold CONSOLE here: this reads from it.
-        crate::console::handle_interrupt();
-
         let console = CONSOLE.lock();
         if let Some(uart) = console.as_ref() {
             uart.acknowledge_interrupt();
         }
+        drop(console);
+
+        // Do not hold CONSOLE here: this reads from it.
+        crate::console::handle_interrupt();
     } else {
         match u8::try_from(intid.as_u32()) {
             Ok(irq) => crate::driver::poll(Some(irq), now),

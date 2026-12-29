@@ -46,6 +46,12 @@ impl Pl011 {
         uart.write_reg(UART_CR, (1 << 0) | (1 << 8) | (1 << 9));
         // Clear pending interrupts, and enable receive interrupts.
         uart.write_reg(UART_ICR, 0x7ff);
+
+        // Drain the RX buffer.
+        while uart.getchar().is_some() {
+            // Do nothing. Ignore characters.
+        }
+
         uart.write_reg(UART_IMSC, INT_RX | INT_RT);
 
         gic::enable(intid, TriggerMode::Level);
