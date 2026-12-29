@@ -171,6 +171,7 @@ mod x64 {
     pub const SYS_PIPE2: usize = 293;
     pub const SYS_PRLIMIT64: usize = 302;
     pub const SYS_GETRANDOM: usize = 318;
+    pub const SYS_GETRLIMIT: usize = 97;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -347,4 +348,5 @@ mod arm64 {
     pub const SYS_SELECT: usize = LEGACY_BASE + 23;
     pub const SYS_RENAME: usize = LEGACY_BASE + 82;
     pub const SYS_TIME: usize = LEGACY_BASE + 201;
+    pub const SYS_GETRLIMIT: usize = 163;
 }

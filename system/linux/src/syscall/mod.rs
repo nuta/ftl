@@ -59,6 +59,7 @@ mod getpriority;
 mod getrandom;
 mod getresgid;
 mod getresuid;
+mod getrlimit;
 mod getrusage;
 mod getsockname;
 mod getsockopt;
@@ -217,6 +218,7 @@ use self::getpriority::sys_getpriority;
 use self::getrandom::sys_getrandom;
 use self::getresgid::sys_getresgid;
 use self::getresuid::sys_getresuid;
+use self::getrlimit::sys_getrlimit;
 use self::getrusage::sys_getrusage;
 use self::getsockname::sys_getsockname;
 use self::getsockopt::sys_getsockopt;
@@ -388,6 +390,7 @@ use crate::types::sys::syscall::SYS_GETPRIORITY;
 use crate::types::sys::syscall::SYS_GETRANDOM;
 use crate::types::sys::syscall::SYS_GETRESGID;
 use crate::types::sys::syscall::SYS_GETRESUID;
+use crate::types::sys::syscall::SYS_GETRLIMIT;
 use crate::types::sys::syscall::SYS_GETRUSAGE;
 use crate::types::sys::syscall::SYS_GETSOCKNAME;
 use crate::types::sys::syscall::SYS_GETSOCKOPT;
@@ -1029,6 +1032,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         SYS_ARCH_PRCTL => sys_arch_prctl(current, arg0 as c_int, arg1),
         SYS_SET_TID_ADDRESS => sys_set_tid_address(current, arg0 as *mut c_int),
         SYS_SET_ROBUST_LIST => sys_set_robust_list(current, arg0 as *const c_void, arg1),
+        SYS_GETRLIMIT => sys_getrlimit(current, arg0 as u32, UserPtr::new(arg1)),
         SYS_PRLIMIT64 => {
             sys_prlimit64(
                 current,
