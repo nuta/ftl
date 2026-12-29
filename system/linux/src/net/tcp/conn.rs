@@ -1079,6 +1079,7 @@ impl FileLike for TcpConn {
             (SOL_SOCKET, SO_TYPE) => Ok(SOCK_STREAM),
             (SOL_SOCKET, SO_PROTOCOL) => Ok(IPPROTO_TCP),
             (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(TCP_BUFFER_SIZE as c_int),
+            (IPPROTO_TCP, TCP_NODELAY) => Ok(1),
             _ => Err(Errno::ENOPROTOOPT),
         }
     }

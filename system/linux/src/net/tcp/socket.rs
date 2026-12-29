@@ -98,6 +98,13 @@ impl TcpSocket {
         }
     }
 
+    fn bind_options(&self) -> BindOptions {
+        match &*self.state.lock() {
+            State::Init { options, .. } => *options,
+            _ => BindOptions::default(),
+        }
+    }
+
     /// `bind(2)` implementation.
     pub fn do_bind(&self, ip: Ipv4Addr, port: u16) -> Result<(), Errno> {
         let mut state = self.state.lock();
@@ -259,6 +266,9 @@ impl FileLike for TcpSocket {
             (SOL_SOCKET, SO_TYPE) => Ok(SOCK_STREAM),
             (SOL_SOCKET, SO_PROTOCOL) => Ok(IPPROTO_TCP),
             (SOL_SOCKET, SO_RCVBUF | SO_SNDBUF) => Ok(TCP_BUFFER_SIZE as c_int),
+            (SOL_SOCKET, SO_REUSEADDR) => Ok(self.bind_options().reuse_addr as c_int),
+            (SOL_SOCKET, SO_REUSEPORT) => Ok(self.bind_options().reuse_port as c_int),
+            (IPPROTO_TCP, TCP_NODELAY) => Ok(1),
             _ => Err(Errno::ENOPROTOOPT),
         }
     }
