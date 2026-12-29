@@ -1146,18 +1146,22 @@ impl FileLike for TcpConn {
             && (mutable.state == State::Established || mutable.state == State::CloseWait)
             && mutable.tx_buffer.writable_len() > 0
         {
+            // The TX buffer has room for more data.
             status |= POLLOUT;
         }
 
         if mutable.write_closed {
+            // Write won't block since it would fail with EPIPE immediately.
             status |= POLLOUT;
         }
 
         if mutable.peer_closed || mutable.read_closed {
+            // No more data will arrive.
             status |= POLLRDHUP;
         }
 
         if mutable.write_closed && (mutable.peer_closed || mutable.read_closed) {
+            // Both directions are shut down.
             status |= POLLHUP;
         }
 
