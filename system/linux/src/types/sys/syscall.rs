@@ -178,6 +178,7 @@ mod x64 {
     pub const SYS_GETDENTS: usize = 78;
     pub const SYS_FADVISE64: usize = 221;
     pub const SYS_EPOLL_PWAIT2: usize = 441;
+    pub const SYS_PAUSE: usize = 34;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -361,4 +362,5 @@ mod arm64 {
     pub const SYS_GETDENTS: usize = LEGACY_BASE + 78;
     pub const SYS_FADVISE64: usize = 223;
     pub const SYS_EPOLL_PWAIT2: usize = 441;
+    pub const SYS_PAUSE: usize = LEGACY_BASE + 34;
 }

@@ -88,6 +88,7 @@ mod nanosleep;
 mod newfstatat;
 mod open;
 mod openat;
+mod pause;
 mod pipe;
 mod pipe2;
 mod poll;
@@ -253,6 +254,7 @@ use self::nanosleep::sys_nanosleep;
 use self::newfstatat::sys_newfstatat;
 use self::open::sys_open;
 use self::openat::sys_openat;
+use self::pause::sys_pause;
 use self::pipe::sys_pipe;
 use self::pipe2::sys_pipe2;
 use self::poll::sys_poll;
@@ -437,6 +439,7 @@ use crate::types::sys::syscall::SYS_NANOSLEEP;
 use crate::types::sys::syscall::SYS_NEWFSTATAT;
 use crate::types::sys::syscall::SYS_OPEN;
 use crate::types::sys::syscall::SYS_OPENAT;
+use crate::types::sys::syscall::SYS_PAUSE;
 use crate::types::sys::syscall::SYS_PIPE;
 use crate::types::sys::syscall::SYS_PIPE2;
 use crate::types::sys::syscall::SYS_POLL;
@@ -988,6 +991,7 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
             )
         }
         SYS_RT_SIGSUSPEND => sys_rt_sigsuspend(current, frame, UserPtr::new(arg0), arg1),
+        SYS_PAUSE => sys_pause(current),
         SYS_SIGALTSTACK => sys_sigaltstack(current, frame, UserPtr::new(arg0), UserPtr::new(arg1)),
         SYS_TGKILL => sys_tgkill(current, arg0 as c_int, arg1 as c_int, arg2 as c_int),
         SYS_TKILL => sys_tkill(current, arg0 as c_int, arg1 as c_int),
