@@ -30,6 +30,7 @@ mod exit;
 mod exit_group;
 mod faccessat;
 mod faccessat2;
+mod fadvise64;
 mod fallocate;
 mod fchdir;
 mod fchmod;
@@ -192,6 +193,7 @@ use self::exit::sys_exit;
 use self::exit_group::sys_exit_group;
 use self::faccessat::sys_faccessat;
 use self::faccessat2::sys_faccessat2;
+use self::fadvise64::sys_fadvise64;
 use self::fallocate::sys_fallocate;
 use self::fchdir::sys_fchdir;
 use self::fchmod::sys_fchmod;
@@ -364,6 +366,7 @@ use crate::types::sys::syscall::SYS_EXIT;
 use crate::types::sys::syscall::SYS_EXIT_GROUP;
 use crate::types::sys::syscall::SYS_FACCESSAT;
 use crate::types::sys::syscall::SYS_FACCESSAT2;
+use crate::types::sys::syscall::SYS_FADVISE64;
 use crate::types::sys::syscall::SYS_FALLOCATE;
 use crate::types::sys::syscall::SYS_FCHDIR;
 use crate::types::sys::syscall::SYS_FCHMOD;
@@ -551,6 +554,15 @@ fn do_handle_syscall(frame: &mut SyscallFrame) -> SyscallResult {
         }
         SYS_FSYNC => sys_fsync(current, arg0 as c_int),
         SYS_FDATASYNC => sys_fsync(current, arg0 as c_int),
+        SYS_FADVISE64 => {
+            sys_fadvise64(
+                current,
+                arg0 as c_int,
+                arg1 as off_t,
+                arg2 as off_t,
+                frame.arg3() as c_int,
+            )
+        }
         SYS_FLOCK => sys_flock(current, arg0 as c_int, arg1 as c_int),
         SYS_PREAD64 => sys_pread64(current, arg0 as c_int, arg1, arg2, frame.arg3() as off_t),
         SYS_PWRITE64 => sys_pwrite64(current, arg0 as c_int, arg1, arg2, frame.arg3() as off_t),
