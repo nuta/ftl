@@ -26,7 +26,7 @@ use crate::scheduler;
 use crate::scheduler::Dispatch;
 use crate::scheduler::Resched;
 
-pub(super) const XSTATE_MASK: u64 = (1 << 0) | (1 << 1); // x87 | SSE
+pub(super) const XSTATE_MASK: u64 = (1 << 0) | (1 << 1) | (1 << 2); // x87 | SSE | AVX
 pub(super) const MXCSR_INIT: u32 = 0x1f80; // All exceptions masked.
 
 /// Initializes an XSAVE area.

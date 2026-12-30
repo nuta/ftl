@@ -77,6 +77,7 @@ fn check_cpu_features() {
     let ext1 = __cpuid(0x8000_0001);
     let features = [
         ("xsave", leaf1.ecx & (1 << 26)),
+        ("avx", leaf1.ecx & (1 << 28)),
         ("rdrand", leaf1.ecx & (1 << 30)),
         ("fsgsbase", leaf7.ebx & (1 << 0)),
         ("smep", leaf7.ebx & (1 << 7)),
