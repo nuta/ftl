@@ -14,7 +14,9 @@
       "start",
       "--image-base=0x7fff00000000",
       "-z",
-      "separate-loadable-segments"
+      "separate-loadable-segments",
+      "-z",
+      "max-page-size=4096"
     ]
   },
   "llvm-target": "aarch64-unknown-none",
