@@ -76,6 +76,7 @@ pub(super) static BOOT_L1: Table = {
 };
 
 /// An empty L0 table, for TTBR0 when no user VM space is active.
+#[unsafe(link_section = ".bss.empty_l0")]
 static EMPTY_L0: Table = Table([Pte(0); ENTRIES_PER_TABLE]);
 
 /// A page table, at any level (L0, L1, L2, L3).
