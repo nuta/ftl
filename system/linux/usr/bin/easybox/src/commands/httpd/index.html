@@ -285,19 +285,19 @@ FTL                                   Linux
       </section>
       <section>
         <h2>Small and Fast</h2>
-        <p>The userspace OS for Linux applications is only <span class="highlight">31% of the size of glibc</span> (GNU C Library):</p>
+        <p>The userspace OS for Linux applications is only <span class="highlight">24% of the size of glibc</span> (GNU C Library):</p>
 
-<pre class="ascii-diagram" role="img" aria-label="Binary sizes: userspace OS 0.5 MB, glibc 1.7 MB, OpenSSL 4.5 MB">
-<span class="green highlight">Userspace OS  █████  0.5 MB wow!</span></span>
-glibc         █████████████████  1.7 MB
-OpenSSL       █████████████████████████████████████████████  4.5 MB
+<pre class="ascii-diagram" role="img" aria-label="Binary sizes: userspace OS 0.44 MB, glibc 1.8 MB, OpenSSL 5.9 MB">
+<span class="green highlight">Userspace OS  ███▍  0.44 MB wow!</span>
+glibc         █████████████▋  1.8 MB
+OpenSSL       █████████████████████████████████████████████  5.9 MB
 </pre>
 
         <p>Since most of the OS features are in userspace, the kernel image size is on par with microkernels and small hypervisors in size:</p>
 
-<pre class="ascii-diagram" aria-label="Kernel sizes: seL4 0.13 MB, FTL kernel 0.26 MB, GNU Mach (Hurd) 0.55 MB, Linux (allnoconfig) 3.8 MB, Linux (Firecracker) 18.3 MB">
+<pre class="ascii-diagram" aria-label="Kernel sizes: seL4 0.13 MB, FTL kernel 0.21 MB, GNU Mach (Hurd) 0.55 MB, Linux (allnoconfig) 3.8 MB, Linux (Firecracker) 18.3 MB">
 seL4                 ▎  0.13 MB
-<span class="green highlight">FTL kernel           ▋  0.26 MB</span>
+<span class="green highlight">FTL kernel           ▌  0.21 MB</span>
 BitVisor             ▉  0.38 MB
 GNU Mach (Hurd)      █▎  0.55 MB
 Redox OS             ██  0.88 MB
