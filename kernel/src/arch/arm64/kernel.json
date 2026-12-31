@@ -10,7 +10,9 @@
   "pre-link-args": {
     "ld.lld": [
       "-T",
-      "kernel/src/arch/arm64/kernel.ld"
+      "kernel/src/arch/arm64/kernel.ld",
+      "-z",
+      "max-page-size=4096"
     ]
   },
   "llvm-target": "aarch64-unknown-none",
