@@ -36,6 +36,7 @@ impl GlobalAllocator {
 }
 
 unsafe impl GlobalAlloc for GlobalAllocator {
+    #[inline(never)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let mut inner = self.inner.lock();
         if let Some(ptr) = inner.malloc(layout.size(), layout.align()) {
@@ -77,6 +78,7 @@ unsafe impl GlobalAlloc for GlobalAllocator {
         null_mut()
     }
 
+    #[inline(never)]
     unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
         unsafe {
             self.inner.lock().free(ptr);
