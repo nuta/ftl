@@ -75,7 +75,7 @@ impl HandleSpace {
     pub fn insert<H: Into<AnyHandle>>(&self, handle: H) -> Result<HandleId, ErrorCode> {
         let mut mutable = self.mutable.lock();
         let id = Self::find_free_id(&mutable)?;
-        self.do_insert(&mut mutable, id, handle)?;
+        self.do_insert(&mut mutable, id, handle.into())?;
         Ok(id)
     }
 
@@ -144,14 +144,14 @@ impl HandleSpace {
 
     pub fn insert_at<H: Into<AnyHandle>>(&self, id: HandleId, handle: H) -> Result<(), ErrorCode> {
         let mut mutable = self.mutable.lock();
-        self.do_insert(&mut mutable, id, handle)
+        self.do_insert(&mut mutable, id, handle.into())
     }
 
-    fn do_insert<H: Into<AnyHandle>>(
+    fn do_insert(
         &self,
         mutable: &mut Mutable,
         id: HandleId,
-        handle: H,
+        handle: AnyHandle,
     ) -> Result<(), ErrorCode> {
         if mutable.destroyed {
             return Err(ErrorCode::Destroyed);
@@ -170,7 +170,7 @@ impl HandleSpace {
             .handles
             .reserve_slot()
             .map_err(|_| ErrorCode::OutOfMemory)?
-            .insert(raw_id, handle.into());
+            .insert(raw_id, handle);
 
         if raw_id == mutable.allocate_id_from {
             mutable.allocate_id_from = raw_id + 1;
@@ -180,14 +180,18 @@ impl HandleSpace {
     }
 
     pub fn get<T: Handleable>(&self, id: HandleId) -> Result<Handle<T>, ErrorCode> {
+        self.get_any(id)?
+            .downcast::<T>()
+            .ok_or(ErrorCode::InvalidHandleType)
+    }
+
+    fn get_any(&self, id: HandleId) -> Result<AnyHandle, ErrorCode> {
         let mutable = self.mutable.lock();
         mutable
             .handles
             .get(&id.as_usize())
             .cloned()
-            .ok_or(ErrorCode::HandleNotFound)?
-            .downcast::<T>()
-            .ok_or(ErrorCode::InvalidHandleType)
+            .ok_or(ErrorCode::HandleNotFound)
     }
 
     pub fn get2<T1: Handleable, T2: Handleable>(
